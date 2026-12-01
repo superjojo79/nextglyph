@@ -37,6 +37,9 @@ sealed interface PopupAction {
 
     /** Ouvre l'historique du presse-papiers (issue #35). */
     data object Clipboard : PopupAction
+
+    /** Affiche le panneau Navigation à la place des lettres (§5.12, issue #37). */
+    data object NavKeys : PopupAction
 }
 
 /** Menu de l'appui long sur `?123`, selon la disposition affichée (§4, §5.6, §7.1). */
@@ -187,15 +190,17 @@ object KeyPopups {
         AdaptationMode.ELASTIC to "Élastique",
     )
 
+    /** Libellé de la case qui ouvre le panneau Navigation (§5.12). */
+    const val NAV_LABEL: String = "✥"
+
     /**
-     * Menu rapide du bouton `⚙` de la barre (issue #27), sans quitter le clavier :
+     * Cases de réglage rapide du tiroir `>` (issue #70, §5.4), sans quitter le clavier :
      *
-     * 1. `⚙` : ouvre les réglages (choisi par un simple tap, la première case étant sous le doigt) ;
-     * 2. le mode d'adaptation suivant dans l'ordre Fixe → Calme → Renforcé → Élastique → Fixe ;
-     * 3. l'autre disposition (AZERTY ↔ QWERTY) ;
-     * 4. selon [symbolsMenu], l'échappatoire « Classique » du §4 ou le retour « Adaptative ».
+     * 1. le mode d'adaptation suivant dans l'ordre Fixe → Calme → Renforcé → Élastique → Fixe ;
+     * 2. l'autre disposition (AZERTY ↔ QWERTY) ;
+     * 3. selon [symbolsMenu], l'échappatoire « Classique » du §4 ou le retour « Adaptative ».
      */
-    fun settingsMenu(mode: AdaptationMode, kind: LayoutKind, symbolsMenu: SymbolsMenu): List<PopupItem> {
+    fun quickSettings(mode: AdaptationMode, kind: LayoutKind, symbolsMenu: SymbolsMenu): List<PopupItem> {
         val modes = ADAPTATION_LABELS.keys.toList()
         val next = modes[(modes.indexOf(mode) + 1) % modes.size]
         val other = if (kind == LayoutKind.AZERTY) LayoutKind.QWERTY else LayoutKind.AZERTY
@@ -205,11 +210,32 @@ object KeyPopups {
             else -> emptyList()
         }
         return listOf(
-            PopupItem(SETTINGS_LABEL, PopupAction.OpenSettings),
-            PopupItem(CLIPBOARD_LABEL, PopupAction.Clipboard),
             PopupItem(ADAPTATION_LABELS.getValue(next), PopupAction.SetAdaptation(next)),
             PopupItem(other.name, PopupAction.SetLayout(other)),
         ) + classic
+    }
+
+    /**
+     * Cases du tiroir `>` de la barre (issue #70, §5.4), dans l'ordre : `☺` émojis (profils à barre), `📋`
+     * presse-papiers, `✥` Navigation (si le champ a une couche `?123` : [hasSymbols]), `PC` (seulement si le menu
+     * de `?123` le propose, §5.10), `⚙` réglages, puis les [quickSettings]. Vide sans barre ([showsBar] faux :
+     * mot de passe, pavés, URL) : il n'y a alors pas de tiroir.
+     */
+    fun drawer(showsBar: Boolean, hasSymbols: Boolean, mode: AdaptationMode, kind: LayoutKind, symbolsMenu: SymbolsMenu): List<PopupItem> {
+        if (!showsBar) return emptyList()
+        val panels = buildList {
+            add(PopupItem(EMOJI_LABEL, PopupAction.EmojiPanel))
+            add(PopupItem(CLIPBOARD_LABEL, PopupAction.Clipboard))
+            if (hasSymbols) add(PopupItem(NAV_LABEL, PopupAction.NavKeys))
+            if (hasSymbols && symbolsMenu == SymbolsMenu.QUICK_PUNCTUATION_AND_CLASSIC) add(PopupItem(PC_LABEL, PopupAction.PcKeys))
+        }
+        return panels + PopupItem(SETTINGS_LABEL, PopupAction.OpenSettings) + quickSettings(mode, kind, symbolsMenu)
+    }
+
+    /** Vrai si [action] ouvre un panneau ou les réglages : le tiroir se referme (les réglages rapides le laissent ouvert). */
+    fun closesDrawer(action: PopupAction): Boolean = when (action) {
+        PopupAction.EmojiPanel, PopupAction.Clipboard, PopupAction.NavKeys, PopupAction.PcKeys, PopupAction.OpenSettings -> true
+        else -> false
     }
 
     private fun symbolsMenu(menu: SymbolsMenu): List<PopupItem> = when (menu) {
