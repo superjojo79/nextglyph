@@ -2,12 +2,12 @@
 
 Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWERTY compacte et facile à reconnaître, et met en avant, à chaque lettre tapée, les lettres qui peuvent encore former un mot valide.
 
-> Statut : conception. Aucune version n'est encore publiée.
+> Statut : version 0.1.0 publiée ([APK signé](https://github.com/superjojo79/nextglyph/releases)). Inclusion F-Droid en cours de revue ; test fermé Google Play en préparation.
 
 - Objectif : gagner en vitesse et en place à l'écran, sans perte de confort.
 - Langues de la V1 : français et anglais.
-- Respect de la vie privée : aucune permission réseau, tout reste sur l'appareil.
-- Distribution prévue : F-Droid et Google Play.
+- Respect de la vie privée : tout reste sur l'appareil ; aucune permission réseau dans la variante F-Droid (la variante Google Play n'utilise INTERNET que pour la mise à jour facultative des dictionnaires, à la demande).
+- Distribution : GitHub Releases ; F-Droid et Google Play à venir.
 
 ## Documentation
 
