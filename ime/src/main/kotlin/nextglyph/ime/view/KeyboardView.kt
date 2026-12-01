@@ -24,6 +24,7 @@ import nextglyph.engine.adapt.AdaptiveKeyboard
 import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.adapt.DistributionSource
 import nextglyph.engine.adapt.TapDecoding
+import nextglyph.engine.clipboard.ClipChip
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.emoji.EmojiCatalog
 import nextglyph.engine.input.DragSteps
@@ -55,7 +56,8 @@ import java.util.Locale
 import kotlin.math.min
 
 /**
- * Clavier dessiné sur Canvas : barre (suggestions, ponctuation ou raccourcis, §5.4, §5.6, §9.1) puis
+ * Clavier dessiné sur Canvas : barre (bouton `>` du tiroir de fonctions, suggestions, ponctuation ou raccourcis,
+ * puce `📋`, §5.4, §5.6, §9.1, §5.13) puis
  * les rangées de la disposition du champ ([FieldKeyboard] : compacte adaptée §5.2, mot de passe §7.1,
  * pavés §8) ou de sa couche `?123` (au repos). Les pavés n'ont ni barre ni couche ; le mot de passe n'a
  * pas de barre. Une couche plus courte que la disposition principale est alignée en bas (`ABC` à la place
@@ -131,6 +133,8 @@ class KeyboardView(context: Context) : View(context) {
             field = value
             letters = createLetters()
             rebuildGeometry()
+            // La case « mode suivant » du tiroir change de libellé.
+            refreshDrawer()
             invalidate()
         }
 
@@ -249,6 +253,30 @@ class KeyboardView(context: Context) : View(context) {
     private var barPressed = NONE
     private var barLongPressed = false
 
+    // Tiroir `>` de la barre (issue #70) : état logique, avancement de l'animation, défilement et appui en cours.
+    private var drawerOpen = false
+    private var drawerItems: List<PopupItem> = emptyList()
+
+    /** Bords gauches cumulés des cases du tiroir (une valeur de plus que de cases), relatifs au début de la rangée. */
+    private var drawerLefts: FloatArray = FloatArray(1)
+    private var drawerScroll = 0f
+    private var drawerProgress = 0f
+    private var drawerAnimating = false
+    private var drawerAnimFrom = 0f
+    private var drawerAnimStart = 0L
+    private var drawerPointer = NONE
+    private var drawerPressed = NONE
+    private var drawerDownX = 0f
+    private var drawerLastX = 0f
+    private var drawerDragging = false
+
+    // Bouton `>` / `<` et puce `📋` : appui suivi par pointeur, validé au relâchement.
+    private var buttonPointer = NONE
+    private var buttonId = NONE
+    private var buttonLongPressed = false
+    private var clipChipLabel: String? = null
+    private var clipChipPx = 0f
+
     // Menu d'appui long.
     private var popupItems: List<PopupItem> = emptyList()
     private var popupPointer = NONE
@@ -265,6 +293,7 @@ class KeyboardView(context: Context) : View(context) {
     private val explorationListener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
         touchExploration = enabled
         applyRestOnly()
+        layoutDrawer()
         invalidate()
     }
 
@@ -351,6 +380,10 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (layoutsChanged || labelChanged) prepareLabels()
         if (layoutsChanged) accessibility.invalidateNodes()
+        // Pas de barre (mot de passe, pavés, URL) : pas de tiroir. Un changement de disposition ou de réglage le laisse ouvert.
+        if (!keyboard.showsBar) setDrawerOpen(false, animate = false)
+        refreshDrawer()
+        updateClipChip()
         val newBar = if (keyboard.showsBar) KeyboardMetrics.SUGGESTION_BAR_DP * density else 0f
         val newRow = keyboard.rowHeightDp * density
         if (newBar != barPx || newRow != rowHeightPx || layoutsChanged) {
@@ -426,7 +459,7 @@ class KeyboardView(context: Context) : View(context) {
         showSymbols(true)
     }
 
-    /** Panneau Navigation (issue #37), ouvert par `✥` à droite de la barre ; un deuxième appui ramène aux lettres. */
+    /** Panneau Navigation (issue #37), ouvert par la case `✥` du tiroir ; un deuxième choix de la case ramène aux lettres. */
     private fun toggleNavKeys() {
         if (fieldKeyboard.symbols == null) return
         if (navShown) {
@@ -484,6 +517,126 @@ class KeyboardView(context: Context) : View(context) {
             clipPanel.recents = value
             if (gridPanel === clipPanel) invalidate()
         }
+
+    /**
+     * Texte copié il y a moins de deux minutes (issue #70, §5.13), proposé par la puce `📋` à droite de la barre ;
+     * `null` : pas de puce. Le service le rafraîchit à chaque copie, à chaque champ et à l'expiration.
+     */
+    var recentClipText: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            updateClipChip()
+            accessibility.invalidateNodes()
+            invalidate()
+        }
+
+    /** Ferme le tiroir sans animation (nouveau champ). */
+    fun closeDrawer() = setDrawerOpen(false, animate = false)
+
+    private fun toggleDrawer() {
+        if (!fieldKeyboard.showsBar || drawerItems.isEmpty()) return
+        setDrawerOpen(!drawerOpen, animate = true)
+    }
+
+    /** Ouvre ou ferme le tiroir ; l'animation (glissement de gauche à droite) est supprimée si [animate] est faux ou si l'animation système est coupée. */
+    private fun setDrawerOpen(open: Boolean, animate: Boolean) {
+        if (drawerOpen == open) return
+        drawerOpen = open
+        drawerPointer = NONE
+        drawerPressed = NONE
+        drawerDragging = false
+        if (open) drawerScroll = 0f
+        // Suggestion en cours d'appui : abandonnée (elles sont masquées pendant que le tiroir est ouvert).
+        removeCallbacks(barLongPress)
+        barPointer = NONE
+        barPressed = NONE
+        if (animate && animatorScale > 0f && width > 0) {
+            drawerAnimFrom = drawerProgress
+            drawerAnimStart = now()
+            drawerAnimating = true
+        } else {
+            drawerProgress = if (open) 1f else 0f
+            drawerAnimating = false
+        }
+        accessibility.invalidateNodes()
+        invalidate()
+    }
+
+    /** Recompose les cases du tiroir (mode, disposition, profil) ; le tiroir reste ouvert. */
+    private fun refreshDrawer() {
+        val items = KeyPopups.drawer(
+            fieldKeyboard.showsBar, fieldKeyboard.symbols != null, adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu,
+        )
+        if (items == drawerItems) return
+        drawerItems = items
+        layoutDrawer()
+        accessibility.invalidateNodes()
+        invalidate()
+    }
+
+    private fun drawerItemPx(label: String): Float = (if (label.length <= 2) DRAWER_ICON_DP else DRAWER_TEXT_DP) * density
+
+    /** Position des cases ; avec TalkBack, pas de défilement : toutes les cases tiennent (réduites au besoin). */
+    private fun layoutDrawer() {
+        val count = drawerItems.size
+        val lefts = FloatArray(count + 1)
+        for (i in 0 until count) lefts[i + 1] = lefts[i] + drawerItemPx(drawerItems[i].label)
+        val area = width - drawerButtonPx
+        if (touchExploration && area > 0f && lefts[count] > area) {
+            val factor = area / lefts[count]
+            for (i in 0..count) lefts[i] *= factor
+        }
+        drawerLefts = lefts
+        drawerScroll = drawerScroll.coerceIn(0f, drawerMaxScroll())
+    }
+
+    private fun drawerMaxScroll(): Float = maxOf(0f, drawerLefts[drawerLefts.size - 1] - (width - drawerButtonPx))
+
+    /** Case du tiroir à l'abscisse [x] (défilement compris), ou [NONE]. */
+    private fun drawerIndexAt(x: Float): Int {
+        val relative = x - drawerButtonPx + drawerScroll
+        if (relative < 0f) return NONE
+        for (i in drawerItems.indices) if (relative < drawerLefts[i + 1]) return i
+        return NONE
+    }
+
+    /** Choix de la case [index] du tiroir : les panneaux et les réglages referment le tiroir, les réglages rapides le laissent ouvert. */
+    private fun onDrawerItem(index: Int) {
+        val action = drawerItems.getOrNull(index)?.action ?: return
+        when (action) {
+            PopupAction.PcKeys -> showPcKeys()
+            PopupAction.EmojiPanel -> showEmoji(true)
+            PopupAction.Clipboard -> showClipboard()
+            PopupAction.NavKeys -> toggleNavKeys()
+            else -> listener?.onPopup(action)
+        }
+        if (KeyPopups.closesDrawer(action)) setDrawerOpen(false, animate = gridPanel == null)
+    }
+
+    /** Insère le texte de la puce `📋` au curseur, comme un choix dans le panneau du presse-papiers. */
+    private fun pasteChip() {
+        val text = recentClipText ?: return
+        listener?.onClipText(text)
+    }
+
+    /** Libellé de la puce (début du texte, tronqué) et sa largeur réservée, ou aucune puce. */
+    private fun updateClipChip() {
+        val text = recentClipText
+        if (text == null || width <= 0 || !fieldKeyboard.showsBar) {
+            clipChipLabel = null
+            clipChipPx = 0f
+        } else {
+            val margin = 2 * CHIP_PADDING_DP * density
+            val maxPx = width * CLIP_CHIP_MAX_SHARE
+            barPaint.textSize = barTextPx
+            val label = ClipChip.label(text) { barPaint.measureText(it) <= maxPx - margin }
+            clipChipLabel = label
+            clipChipPx = minOf(maxPx, barPaint.measureText(label) + margin)
+        }
+        // Les suggestions se partagent la largeur restante.
+        measureBar()
+    }
 
     /** Affiche l'historique du presse-papiers (issue #35). */
     private fun showClipboard() {
@@ -557,7 +710,7 @@ class KeyboardView(context: Context) : View(context) {
     override fun dispatchHoverEvent(event: MotionEvent): Boolean =
         (touchExploration && accessibility.onHover(event)) || super.dispatchHoverEvent(event)
 
-    /** Nœuds d'accessibilité : les touches de la couche affichée, puis les cases de la barre. */
+    /** Nœuds d'accessibilité : les touches de la couche affichée, puis la barre (suggestions, `>`, puce) et le tiroir. */
     private inner class AccessibilityHost : KeyboardAccessibility.Host {
         private val keyCount: Int get() = keyboardLayout.rows.sumOf { it.keys.size }
         private val emojiRect = RectF()
@@ -595,14 +748,13 @@ class KeyboardView(context: Context) : View(context) {
             return true
         }
 
-        // Le bouton `⚙` (issue #27) est le dernier nœud quand la barre est affichée.
+        // Après les touches et les suggestions : le bouton `>` / `<`, la puce `📋`, puis les cases du tiroir (issue #70).
         override val count: Int get() = emoji?.let { it.tabLabels.size + it.pageItems().size }
-            ?: (keyCount + if (fieldKeyboard.showsBar) barTexts.size + 2 else 0)
+            ?: (keyCount + if (fieldKeyboard.showsBar) barTexts.size + 2 + drawerItems.size else 0)
 
-        private val gearId: Int get() = keyCount + barTexts.size
-
-        // Le bouton `✥` (issue #37) suit `⚙`.
-        private val navId: Int get() = gearId + 1
+        private val toggleId: Int get() = keyCount + barTexts.size
+        private val chipId: Int get() = toggleId + 1
+        private val drawerBaseId: Int get() = toggleId + 2
 
         private fun keyRow(id: Int): Int {
             var rest = id
@@ -626,19 +778,31 @@ class KeyboardView(context: Context) : View(context) {
             emoji?.let { return emojiBounds(it, id, out) }
             val rest = restGeometry ?: return false
             if (id < 0 || id >= count) return false
-            if (id == gearId) {
-                out.set(0, 0, gearPx.toInt(), barPx.toInt())
+            if (id == toggleId) {
+                out.set(0, 0, drawerButtonPx.toInt(), barPx.toInt())
                 return true
             }
-            if (id == navId) {
-                out.set((width - gearPx).toInt(), 0, width, barPx.toInt())
+            if (id == chipId) {
+                if (chipPx <= 0f || drawerOpen) return false
+                out.set((width - chipPx).toInt(), 0, width, barPx.toInt())
+                return true
+            }
+            if (id >= drawerBaseId) {
+                if (!drawerOpen) return false
+                val j = id - drawerBaseId
+                val left = maxOf(drawerButtonPx, drawerButtonPx + drawerLefts[j] - drawerScroll)
+                val right = min(width.toFloat(), drawerButtonPx + drawerLefts[j + 1] - drawerScroll)
+                if (right <= left) return false
+                out.set(left.toInt(), 0, right.toInt(), barPx.toInt())
                 return true
             }
             if (id >= keyCount) {
+                // Suggestions masquées pendant que le tiroir est ouvert.
+                if (drawerOpen) return false
                 val slot = barSlotPx()
                 val i = id - keyCount
                 if (barItems.getOrNull(i) == null) return false
-                out.set((gearPx + i * slot).toInt(), 0, (gearPx + (i + 1) * slot).toInt(), barPx.toInt())
+                out.set((drawerButtonPx + i * slot).toInt(), 0, (drawerButtonPx + (i + 1) * slot).toInt(), barPx.toInt())
                 return true
             }
             val rect = rest.rows[keyRow(id)][keyIndex(id)]
@@ -649,8 +813,9 @@ class KeyboardView(context: Context) : View(context) {
 
         override fun description(id: Int): String? {
             emoji?.let { return emojiDescription(it, id) }
-            if (id == gearId) return context.getString(R.string.a11y_settings)
-            if (id == navId) return context.getString(R.string.a11y_navigation)
+            if (id == toggleId) return descriptions.drawerToggle(drawerOpen)
+            if (id == chipId) return recentClipText?.let { descriptions.clipChip(ClipChip.spoken(it)) }
+            if (id >= drawerBaseId) return drawerItems.getOrNull(id - drawerBaseId)?.let { descriptions.drawerItem(it) }
             if (id >= keyCount) return barItems.getOrNull(id - keyCount)?.let { descriptions.suggestion(it.text) }
             val r = keyRow(id)
             if (r == NONE) return null
@@ -662,6 +827,7 @@ class KeyboardView(context: Context) : View(context) {
 
         override fun state(id: Int): String? {
             if (emoji != null) return null
+            if (id == toggleId && fieldKeyboard.showsBar) return descriptions.drawerState(drawerOpen)
             val r = keyRow(id)
             if (r == NONE) return null
             return if (keyboardLayout.rows[r].keys[keyIndex(id)].kind == KeyKind.SHIFT) descriptions.shiftState(shift) else null
@@ -677,8 +843,12 @@ class KeyboardView(context: Context) : View(context) {
             val rest = restGeometry ?: return View.NO_ID
             if (y < barPx) {
                 if (!fieldKeyboard.showsBar) return View.NO_ID
-                if (x < gearPx) return gearId
-                if (x >= width - gearPx) return navId
+                if (x < drawerButtonPx) return toggleId
+                if (drawerOpen) {
+                    val item = drawerIndexAt(x)
+                    return if (item == NONE) View.NO_ID else drawerBaseId + item
+                }
+                if (chipPx > 0f && x >= width - chipPx) return chipId
                 val i = barIndexAt(x)
                 return if (i == NONE || barItems[i] == null) View.NO_ID else keyCount + i
             }
@@ -692,12 +862,16 @@ class KeyboardView(context: Context) : View(context) {
         override fun click(id: Int): Boolean {
             emoji?.let { return emojiClick(it, id) }
             if (id < 0 || id >= count) return false
-            if (id == gearId) {
-                listener?.onPopup(PopupAction.OpenSettings)
+            if (id == toggleId) {
+                toggleDrawer()
                 return true
             }
-            if (id == navId) {
-                toggleNavKeys()
+            if (id == chipId) {
+                pasteChip()
+                return true
+            }
+            if (id >= drawerBaseId) {
+                onDrawerItem(id - drawerBaseId)
                 return true
             }
             if (id >= keyCount) {
@@ -737,6 +911,7 @@ class KeyboardView(context: Context) : View(context) {
         context.getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(explorationListener)
         keyboard.cancelPointers(now())
         removeCallbacks(longPress)
+        removeCallbacks(toggleLongPress)
         super.onDetachedFromWindow()
     }
 
@@ -781,7 +956,8 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         rebuildGeometry()
-        measureBar()
+        layoutDrawer()
+        updateClipChip()
         layoutEmoji()
     }
 
@@ -843,14 +1019,24 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawBar(canvas: Canvas) {
-        if (fieldKeyboard.showsBar) drawGear(canvas)
+        if (fieldKeyboard.showsBar) drawToggle(canvas)
+        advanceDrawer(now())
+        // Suggestions et puce sont masquées une fois le tiroir ouvert ; elles restent calculées.
+        if (drawerProgress < 1f) {
+            drawSuggestions(canvas)
+            if (chipPx > 0f && !drawerOpen) drawChip(canvas)
+        }
+        if (drawerProgress > 0f) drawDrawer(canvas, drawerProgress)
+    }
+
+    private fun drawSuggestions(canvas: Canvas) {
         val count = barTexts.size
         if (count == 0) return
         val slot = barSlotPx()
         val pad = BAR_PADDING_DP * density
         for (i in 0 until count) {
             val item = barItems[i] ?: continue
-            val left = gearPx + i * slot
+            val left = drawerButtonPx + i * slot
             if (item.highlighted || i == barPressed) {
                 keyRect.set(left + pad, pad, left + slot - pad, barPx - pad)
                 fillPaint.color = pressedColor
@@ -864,48 +1050,93 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
-    /** Bouton `⚙` à gauche de la barre : menu rapide (issue #27). */
-    private fun drawGear(canvas: Canvas) {
-        functionPaint.textSize = functionTextPx
-        functionPaint.alpha = Color.alpha(labelColor)
-        canvas.drawText(KeyPopups.SETTINGS_LABEL, gearPx / 2f, barPx / 2f + baselineOffset(functionPaint), functionPaint)
-        // `✥` à droite (issue #37), surligné pendant que le panneau Navigation est affiché.
-        if (navShown) {
+    /** Bouton `>` à gauche de la barre (`<` tiroir ouvert, issue #70). */
+    private fun drawToggle(canvas: Canvas) {
+        if (buttonPointer != NONE && buttonId == BUTTON_TOGGLE) {
             val pad = BAR_PADDING_DP * density
-            keyRect.set(width - gearPx + pad, pad, width - pad, barPx - pad)
+            keyRect.set(pad, pad, drawerButtonPx - pad, barPx - pad)
             fillPaint.color = pressedColor
             fillPaint.alpha = Color.alpha(pressedColor)
             canvas.drawRoundRect(keyRect, cornerPx, cornerPx, fillPaint)
         }
-        canvas.drawText(NAV_LABEL, width - gearPx / 2f, barPx / 2f + baselineOffset(functionPaint), functionPaint)
+        letterPaint.textSize = letterTextPx
+        letterPaint.alpha = Color.alpha(labelColor)
+        canvas.drawText(if (drawerOpen) DRAWER_CLOSE_LABEL else DRAWER_OPEN_LABEL, drawerButtonPx / 2f, barPx / 2f + letterBaseline, letterPaint)
     }
 
-    /** Largeur du bouton `⚙`, nulle sans barre. */
-    private val gearPx: Float get() = if (fieldKeyboard.showsBar) GEAR_DP * density else 0f
+    /** Puce `📋` à droite de la barre : début du texte copié récemment (§5.13). */
+    private fun drawChip(canvas: Canvas) {
+        val label = clipChipLabel ?: return
+        val pad = BAR_PADDING_DP * density
+        keyRect.set(width - chipPx + pad, pad, width - pad, barPx - pad)
+        val color = if (buttonPointer != NONE && buttonId == BUTTON_CHIP) pressedColor else keyColor
+        fillPaint.color = color
+        fillPaint.alpha = Color.alpha(color)
+        canvas.drawRoundRect(keyRect, cornerPx, cornerPx, fillPaint)
+        barPaint.textSize = barTextPx
+        barPaint.alpha = Color.alpha(labelColor)
+        canvas.drawText(label, keyRect.centerX(), barPx / 2f + baselineOffset(barPaint), barPaint)
+    }
 
-    /** Largeur d'une case de la barre, entre les boutons `⚙` et `✥` (de même largeur). */
-    private fun barSlotPx(): Float = if (barTexts.isEmpty()) 0f else (width - 2 * gearPx) / barTexts.size
+    /** Fait avancer le glissement du tiroir (≈160 ms, supprimé si l'animation système est coupée). */
+    private fun advanceDrawer(now: Long) {
+        if (!drawerAnimating) return
+        val target = if (drawerOpen) 1f else 0f
+        val duration = DRAWER_ANIM_MS * animatorScale
+        val t = if (duration <= 0f) 1f else ((now - drawerAnimStart) / duration).coerceIn(0f, 1f)
+        if (t >= 1f) {
+            drawerProgress = target
+            drawerAnimating = false
+        } else {
+            drawerProgress = drawerAnimFrom + (target - drawerAnimFrom) * t
+            postInvalidateOnAnimation()
+        }
+    }
 
-    /** Case de la barre à l'abscisse [x], ou [NONE] (bouton `⚙`, barre vide). */
+    /** Rangée des cases du tiroir, par-dessus la barre, à droite du bouton ; [progress] : 0 replié à gauche, 1 ouvert. */
+    private fun drawDrawer(canvas: Canvas, progress: Float) {
+        val start = drawerButtonPx
+        val pad = BAR_PADDING_DP * density
+        canvas.save()
+        canvas.clipRect(start, 0f, width.toFloat(), barPx)
+        fillPaint.color = backgroundColor
+        canvas.drawRect(start, 0f, width.toFloat(), barPx, fillPaint)
+        canvas.translate((progress - 1f) * (width - start), 0f)
+        for (i in drawerItems.indices) {
+            keyRect.set(start + drawerLefts[i] - drawerScroll + pad, pad, start + drawerLefts[i + 1] - drawerScroll - pad, barPx - pad)
+            val color = if (i == drawerPressed) pressedColor else keyColor
+            fillPaint.color = color
+            fillPaint.alpha = Color.alpha(color)
+            canvas.drawRoundRect(keyRect, cornerPx, cornerPx, fillPaint)
+            drawFittedLabel(canvas, drawerItems[i].label, keyRect)
+        }
+        canvas.restore()
+    }
+
+    /** Libellé centré dans [rect], réduit s'il est trop long pour la case (« Classique »). */
+    private fun drawFittedLabel(canvas: Canvas, label: String, rect: RectF) {
+        val paint = if (label.length <= 2) letterPaint else functionPaint
+        paint.textSize = if (paint === letterPaint) letterTextPx else functionTextPx
+        val available = rect.width() - 2 * SMALL_MARGIN_DP * density
+        val measured = paint.measureText(label)
+        if (measured > available) paint.textSize *= maxOf(MIN_BAR_SCALE, available / measured)
+        paint.alpha = Color.alpha(labelColor)
+        canvas.drawText(label, rect.centerX(), rect.centerY() + baselineOffset(paint), paint)
+    }
+
+    /** Largeur du bouton `>` / `<`, nulle sans barre. */
+    private val drawerButtonPx: Float get() = if (fieldKeyboard.showsBar) DRAWER_BUTTON_DP * density else 0f
+
+    /** Largeur réservée à la puce `📋` (nulle sans puce), à droite de la barre. */
+    private val chipPx: Float get() = if (fieldKeyboard.showsBar && clipChipLabel != null) clipChipPx else 0f
+
+    /** Largeur d'une case de suggestion : la largeur restante entre le bouton `>` et la puce, partagée. */
+    private fun barSlotPx(): Float = if (barTexts.isEmpty()) 0f else (width - drawerButtonPx - chipPx) / barTexts.size
+
+    /** Case de suggestion à l'abscisse [x], ou [NONE] (bouton, puce, tiroir ouvert, barre vide). */
     private fun barIndexAt(x: Float): Int {
-        if (barTexts.isEmpty() || x < gearPx || x >= width - gearPx) return NONE
-        return ((x - gearPx) / barSlotPx()).toInt().coerceIn(0, barTexts.size - 1)
-    }
-
-    /**
-     * Ouvre le menu rapide sous le doigt [pointer] posé sur `⚙` : glisser puis relâcher choisit une case ; un
-     * simple tap choisit la première, `⚙` (réglages).
-     */
-    private fun openSettingsMenu(pointer: Int, x: Float) {
-        val items = KeyPopups.settingsMenu(adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu)
-        popupItems = items
-        popupPointer = pointer
-        popupItemWidth = min(width.toFloat() / items.size, POPUP_WIDE_DP * density)
-        popupLeft = 0f
-        popupTop = barPx
-        popupSelected = KeyPopups.indexAt(x, popupLeft, popupItemWidth, items.size)
-        hapticTap()
-        invalidate()
+        if (drawerOpen || barTexts.isEmpty() || x < drawerButtonPx || x >= width - chipPx) return NONE
+        return ((x - drawerButtonPx) / barSlotPx()).toInt().coerceIn(0, barTexts.size - 1)
     }
 
     private fun drawKey(
@@ -1007,15 +1238,7 @@ class KeyboardView(context: Context) : View(context) {
             fillPaint.color = color
             fillPaint.alpha = Color.alpha(color)
             canvas.drawRoundRect(keyRect, cornerPx, cornerPx, fillPaint)
-            val label = popupItems[i].label
-            val paint = if (label.length <= 2) letterPaint else functionPaint
-            paint.textSize = if (paint === letterPaint) letterTextPx else functionTextPx
-            // Libellé long (« Classique ») : réduit pour tenir dans la case.
-            val available = keyRect.width() - 2 * SMALL_MARGIN_DP * density
-            val measured = paint.measureText(label)
-            if (measured > available) paint.textSize *= maxOf(MIN_BAR_SCALE, available / measured)
-            paint.alpha = Color.alpha(labelColor)
-            canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baselineOffset(paint), paint)
+            drawFittedLabel(canvas, popupItems[i].label, keyRect)
         }
     }
 
@@ -1048,14 +1271,28 @@ class KeyboardView(context: Context) : View(context) {
                 val x = event.getX(index)
                 val y = event.getY(index)
                 if (y < barPx && popupItems.isEmpty() && fieldKeyboard.showsBar) {
-                    if (x < gearPx) {
-                        keyboard.pointerDown(now)
-                        openSettingsMenu(id, x)
+                    val onToggle = x < drawerButtonPx
+                    val onChip = !drawerOpen && chipPx > 0f && x >= width - chipPx
+                    if ((onToggle || onChip) && id < MAX_POINTERS && buttonPointer == NONE) {
+                        // `>` / `<` : tap au relâchement ; appui long (tiroir fermé) : panneau du presse-papiers.
+                        buttonPointer = id
+                        buttonId = if (onToggle) BUTTON_TOGGLE else BUTTON_CHIP
+                        buttonLongPressed = false
+                        if (onToggle && !drawerOpen) postDelayed(toggleLongPress, longPressMs)
+                        hapticTap()
+                        invalidate()
                         return true
                     }
-                    if (x >= width - gearPx) {
-                        hapticTap()
-                        toggleNavKeys()
+                    if (drawerOpen) {
+                        if (id < MAX_POINTERS && drawerPointer == NONE) {
+                            drawerPointer = id
+                            drawerDownX = x
+                            drawerLastX = x
+                            drawerDragging = false
+                            drawerPressed = drawerIndexAt(x)
+                            if (drawerPressed != NONE) hapticTap()
+                            invalidate()
+                        }
                         return true
                     }
                     if (id < MAX_POINTERS && barTexts.isNotEmpty()) {
@@ -1067,6 +1304,8 @@ class KeyboardView(context: Context) : View(context) {
                     }
                     return true
                 }
+                // Toucher une touche referme le tiroir.
+                if (drawerOpen) setDrawerOpen(false, animate = true)
                 // Un deuxième doigt valide le menu ouvert, comme un relâchement.
                 if (popupItems.isNotEmpty()) commitPopup()
                 keyboard.pointerDown(now)
@@ -1087,6 +1326,10 @@ class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 for (index in 0 until event.pointerCount) {
                     val id = event.getPointerId(index)
+                    if (id == drawerPointer) {
+                        onDrawerMove(event.getX(index))
+                        continue
+                    }
                     if (id == popupPointer) {
                         val selected = KeyPopups.indexAt(event.getX(index), popupLeft, popupItemWidth, popupItems.size)
                         if (selected != popupSelected) {
@@ -1105,6 +1348,32 @@ class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val index = event.actionIndex
                 val id = event.getPointerId(index)
+                if (id == buttonPointer) {
+                    val button = buttonId
+                    val longPressed = buttonLongPressed
+                    buttonPointer = NONE
+                    buttonId = NONE
+                    buttonLongPressed = false
+                    removeCallbacks(toggleLongPress)
+                    invalidate()
+                    if (!longPressed && event.getY(index) < barPx + rowGapPx) {
+                        if (button == BUTTON_TOGGLE && event.getX(index) < drawerButtonPx) {
+                            toggleDrawer()
+                        } else if (button == BUTTON_CHIP && !drawerOpen && event.getX(index) >= width - chipPx) {
+                            pasteChip()
+                        }
+                    }
+                    return true
+                }
+                if (id == drawerPointer) {
+                    val item = drawerPressed
+                    drawerPointer = NONE
+                    drawerPressed = NONE
+                    drawerDragging = false
+                    invalidate()
+                    if (item != NONE && event.getY(index) < barPx + rowGapPx) onDrawerItem(item)
+                    return true
+                }
                 if (id == barPointer) {
                     val item = barPressed
                     barPointer = NONE
@@ -1162,6 +1431,13 @@ class KeyboardView(context: Context) : View(context) {
                 barPointer = NONE
                 barPressed = NONE
                 removeCallbacks(barLongPress)
+                buttonPointer = NONE
+                buttonId = NONE
+                buttonLongPressed = false
+                removeCallbacks(toggleLongPress)
+                drawerPointer = NONE
+                drawerPressed = NONE
+                drawerDragging = false
                 cancelPendingPopup()
                 closePopup()
                 keyboard.cancelPointers(now)
@@ -1170,6 +1446,19 @@ class KeyboardView(context: Context) : View(context) {
             else -> return false
         }
         return true
+    }
+
+    /** Doigt du tiroir en [x] : au-delà du seuil, la rangée défile et la case enfoncée est abandonnée. */
+    private fun onDrawerMove(x: Float) {
+        if (!drawerDragging && kotlin.math.abs(x - drawerDownX) > touchSlop) {
+            drawerDragging = true
+            drawerPressed = NONE
+        }
+        if (drawerDragging) {
+            drawerScroll = (drawerScroll - (x - drawerLastX)).coerceIn(0f, drawerMaxScroll())
+        }
+        drawerLastX = x
+        invalidate()
     }
 
     /**
@@ -1216,6 +1505,14 @@ class KeyboardView(context: Context) : View(context) {
             HapticLevel.STRONG -> HapticFeedbackConstants.LONG_PRESS
         }
         performHapticFeedback(constant)
+    }
+
+    /** Appui long sur `>` (tiroir fermé) : ouvre directement le panneau du presse-papiers, sans tiroir. */
+    private val toggleLongPress = Runnable {
+        if (buttonPointer == NONE || buttonId != BUTTON_TOGGLE || drawerOpen) return@Runnable
+        buttonLongPressed = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        showClipboard()
     }
 
     private val barLongPress = Runnable {
@@ -1345,12 +1642,26 @@ class KeyboardView(context: Context) : View(context) {
         /** Taille des émojis du panneau. */
         private const val EMOJI_TEXT_SP = 24f
 
-        /** Largeur du bouton `⚙` de la barre (issue #27). */
-        private const val GEAR_DP = 40f
-        private const val SWIPE_UP_ROWS = 0.6f
+        /** Largeur du bouton `>` / `<` du tiroir (issue #70) et libellés des deux états. */
+        private const val DRAWER_BUTTON_DP = 40f
+        private const val DRAWER_OPEN_LABEL = ">"
+        private const val DRAWER_CLOSE_LABEL = "<"
 
-        /** Bouton du panneau Navigation, à droite de la barre (issue #37). */
-        const val NAV_LABEL: String = "✥"
+        /** Largeur d'une case du tiroir : icône (un signe) ou texte (« Classique »). */
+        private const val DRAWER_ICON_DP = 48f
+        private const val DRAWER_TEXT_DP = 72f
+
+        /** Durée du glissement du tiroir, avant l'échelle d'animation du système. */
+        private const val DRAWER_ANIM_MS = 160f
+
+        /** Boutons de la barre suivis par pointeur. */
+        private const val BUTTON_TOGGLE = 0
+        private const val BUTTON_CHIP = 1
+
+        /** Puce `📋` : part maximale de la largeur de la vue et marge intérieure (§5.13). */
+        private const val CLIP_CHIP_MAX_SHARE = 0.34f
+        private const val CHIP_PADDING_DP = 8f
+        private const val SWIPE_UP_ROWS = 0.6f
 
         /** Gestes d'édition (§5.9) : touches concernées, seuil d'activation et longueur d'un pas, en unités. */
         private val DRAG_KINDS = setOf(KeyKind.SPACE, KeyKind.BACKSPACE)

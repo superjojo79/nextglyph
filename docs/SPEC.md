@@ -216,7 +216,25 @@ La barre a deux états :
 
 Un tap sur une suggestion valide ce mot et ajoute une espace automatique (pas d'espace après une élision, `j'`). Pour un mot suivant, le tap insère le mot, ou le groupe, suivi de cette espace. Glisser vers le haut sur l'espace fait de même avec la suggestion centrale (§5.9), sans viser la barre.
 
-**Menu rapide `⚙`** (issue #27). À gauche de la barre, un bouton `⚙` (40 dp) ouvre dès l'appui un menu sur la première rangée : `⚙` (ouvre les réglages ; un simple tap le choisit), `📋` (historique du presse-papiers, §5.13), le mode d'adaptation suivant (Fixe → Calme → Renforcé → Élastique), l'autre disposition (AZERTY ↔ QWERTY), et « Classique » (échappatoire du §4) dans les profils qui la proposent. On glisse jusqu'à la case et on relâche, comme pour un menu d'appui long. Les choix sont enregistrés comme réglages (§14) et appliqués aussitôt. À droite, un bouton `✥` de même largeur ouvre le panneau Navigation (§5.12) ; les trois cases de suggestions se partagent la largeur restante.
+**Tiroir `>`** (issues #27 et #70). À gauche de la barre, un bouton `>` (40 dp) ouvre un tiroir par-dessus la barre ; ouvert, il devient `<` et referme. La barre est alors `>`, les 3 suggestions (elles se partagent la largeur restante) et, à droite, éventuellement la puce `📋` du §5.13 ; ni bouton ni tiroir quand la barre est absente (mot de passe, pavés, URL).
+
+Le tiroir est une rangée de la hauteur de la barre, à droite de `<` ; elle glisse de gauche à droite en 160 ms environ (sans animation si l'échelle d'animation du système est à 0) et défile horizontalement si elle déborde. Les suggestions sont masquées pendant qu'il est ouvert (elles restent calculées). Cases, dans l'ordre ; une case sans objet n'est pas affichée :
+
+| Case | Effet | Condition |
+|---|---|---|
+| `☺` Émojis | Panneau des émojis (§5.11) | profils à barre |
+| `📋` Presse-pap. | Historique du presse-papiers (§5.13) | profils à barre |
+| `✥` Navigation | Panneau Navigation (§5.12) | champ qui a une couche `?123` |
+| `PC` Touches | Panneau des touches PC (§5.10) | profils qui le proposent (menu de `?123`) |
+| `⚙` Réglages | Ouvre l'activité des réglages (§14) | toujours |
+| Mode suivant | Fixe → Calme → Renforcé → Élastique → Fixe | toujours |
+| Autre disposition | AZERTY ↔ QWERTY | toujours |
+| « Classique » (ou « Adaptative ») | Échappatoire du §4 (ou retour) | profils qui la proposent |
+
+- Les cases `☺`, `📋`, `✥`, `PC` et `⚙` ouvrent leur panneau (ou les réglages) **puis referment** le tiroir. Les trois cases de réglage rapide enregistrent le choix comme réglage (§14), appliqué aussitôt, et laissent le tiroir **ouvert**.
+- Taper une touche de la zone des touches referme le tiroir. Un changement de champ le referme sans animation.
+- Un appui long sur `>` (tiroir fermé) ouvre directement le panneau du presse-papiers, sans tiroir.
+- Accessibilité (§13) : `>` / `<` est annoncé « Ouvrir / Fermer le tiroir de fonctions » (état déployé ou replié) ; chaque case et la puce sont des nœuds virtuels. Avec TalkBack, la rangée ne défile pas : toutes les cases tiennent.
 
 ### 5.5 Validation par espace
 
@@ -330,6 +348,8 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 | Appui long sur `?123` | Menu ponctuation rapide / panneau « PC » (§5.10) / « Disposition classique » |
 | Appui long sur une lettre | Variantes accentuées |
 | Appui long sur `↵` | Panneau des émojis (§5.11), dans les profils qui affichent la barre de suggestions |
+| Tap sur `>` | Ouvre le tiroir de fonctions (§5.4) ; `<` le referme |
+| Appui long sur `>` | Panneau du presse-papiers (§5.13), sans tiroir |
 
 ### 5.10 Panneau des touches PC
 
@@ -358,7 +378,7 @@ Issue #26. Ouvert par un appui long sur `↵` (un indice `☺` dans le coin de l
 
 ### 5.12 Panneau Navigation
 
-Issue #37. Le bouton `✥` à droite de la barre (§5.4) remplace les lettres par le panneau Navigation ; un deuxième appui sur `✥`, ou `ABC`, ramène aux lettres.
+Issue #37. La case `✥` du tiroir `>` (§5.4) remplace les lettres par le panneau Navigation ; la même case choisie une seconde fois, ou `ABC`, ramène aux lettres. Le tiroir se referme à l'ouverture du panneau.
 
 ```
 Mot ←  ↑  Mot →  | Tout  Copier  Couper
@@ -376,7 +396,8 @@ Issue #35. Tant qu'il est le clavier actif, NextGlyph écoute les changements du
 
 - **En mémoire seulement** : jamais écrit sur disque ni journalisé ; perdu quand le clavier s'arrête.
 - Non alimenté en incognito, dans un champ qui ne lit pas le texte (mot de passe, pavés) ni pour un contenu marqué sensible (`ClipDescription.EXTRA_IS_SENSITIVE`).
-- Ouvert par la case `📋` du menu rapide `⚙` (§5.4) : même panneau que les émojis (§5.11), onglets `ABC`, `📋`, `⌫`, grille de 2 × 3 textes sur une ligne, raccourcis avec `…`. Un tap insère le texte au curseur, après validation du mot en cours tel quel.
+- Ouvert par la case `📋` du tiroir `>` (§5.4) ou par un appui long sur `>` : même panneau que les émojis (§5.11), onglets `ABC`, `📋`, `⌫`, grille de 2 × 3 textes sur une ligne, raccourcis avec `…`. Un tap insère le texte au curseur, après validation du mot en cours tel quel.
+- **Puce `📋`** (issue #70) : tiroir fermé, la 4ᵉ case de la barre, à droite des 3 suggestions, affiche `📋 ` et le début du texte le plus récent de l'historique (une ligne, tronqué avec `…`, 34 % de la largeur au plus) s'il a été copié il y a **moins de 2 minutes**. Un tap l'insère au curseur, comme dans le panneau. Sans texte récent, la puce n'existe pas et les 3 suggestions reprennent toute la largeur. L'horodatage de l'entrée la plus récente reste **en mémoire seulement** (jamais sur disque) ; la puce suit les règles de confidentialité ci-dessus (historique vide, incognito et contenu sensible : aucune puce) et disparaît à l'expiration des 2 minutes.
 
 ---
 

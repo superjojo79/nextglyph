@@ -1,9 +1,13 @@
 package nextglyph.ime.view
 
+import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.session.EnterKeyLabel
+import nextglyph.engine.session.PopupAction
+import nextglyph.engine.session.PopupItem
 import nextglyph.ime.R
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -21,6 +25,11 @@ class KeyDescriptionsTest {
         R.string.a11y_enter_done to "terminé", R.string.a11y_symbols to "symboles", R.string.a11y_letters to "lettres",
         R.string.a11y_shift to "majuscule", R.string.a11y_shift_on to "activée", R.string.a11y_shift_locked to "verrouillée",
         R.string.a11y_suggestion to "suggestion", R.string.a11y_inserted to "inséré",
+        R.string.a11y_drawer_open to "ouvrir", R.string.a11y_drawer_close to "fermer", R.string.a11y_drawer_expanded to "déployé",
+        R.string.a11y_drawer_collapsed to "replié", R.string.a11y_drawer_emoji to "émojis", R.string.a11y_clipboard to "presse-papiers",
+        R.string.a11y_navigation to "navigation", R.string.a11y_drawer_pc to "touches PC", R.string.a11y_settings to "réglages",
+        R.string.a11y_drawer_adaptation to "mode", R.string.a11y_drawer_layout to "disposition", R.string.a11y_drawer_classic to "classique",
+        R.string.a11y_drawer_adaptive to "adaptative", R.string.a11y_clip_chip to "coller",
     )
     private val descriptions = KeyDescriptions { id, arg -> names.getValue(id) + (arg?.let { "($it)" } ?: "") }
 
@@ -69,6 +78,35 @@ class KeyDescriptionsTest {
             assertThat(descriptions.suggestion("Gwen")).isEqualTo("suggestion(Gwen)")
             assertThat(descriptions.inserted("Bonjour")).isEqualTo("inséré(Bonjour)")
         }
+
+        @Test
+        fun `bouton du tiroir - ouvrir ou fermer, déployé ou replié`() {
+            assertThat(descriptions.drawerToggle(false)).isEqualTo("ouvrir")
+            assertThat(descriptions.drawerToggle(true)).isEqualTo("fermer")
+            assertThat(descriptions.drawerState(false)).isEqualTo("replié")
+            assertThat(descriptions.drawerState(true)).isEqualTo("déployé")
+        }
+
+        @Test
+        fun `cases du tiroir`() {
+            val expected = mapOf(
+                PopupItem("☺", PopupAction.EmojiPanel) to "émojis",
+                PopupItem("📋", PopupAction.Clipboard) to "presse-papiers",
+                PopupItem("✥", PopupAction.NavKeys) to "navigation",
+                PopupItem("PC", PopupAction.PcKeys) to "touches PC",
+                PopupItem("⚙", PopupAction.OpenSettings) to "réglages",
+                PopupItem("Calme", PopupAction.SetAdaptation(AdaptationMode.CALM)) to "mode(Calme)",
+                PopupItem("QWERTY", PopupAction.SetLayout(LayoutKind.QWERTY)) to "disposition(QWERTY)",
+                PopupItem("Classique", PopupAction.ClassicLayout(true)) to "classique",
+                PopupItem("Adaptative", PopupAction.ClassicLayout(false)) to "adaptative",
+            )
+            for ((item, text) in expected) assertThat(descriptions.drawerItem(item)).isEqualTo(text)
+        }
+
+        @Test
+        fun `puce du presse-papiers`() {
+            assertThat(descriptions.clipChip("bonjour")).isEqualTo("coller(bonjour)")
+        }
     }
 
     @Nested
@@ -77,6 +115,11 @@ class KeyDescriptionsTest {
         @Test
         fun `un emplacement vide n'a pas de nœud`() {
             assertThat(describe(KeyKind.EMPTY, "")).isNull()
+        }
+
+        @Test
+        fun `une case de tiroir sans description propre se lit par son libellé`() {
+            assertThat(descriptions.drawerItem(PopupItem("é", PopupAction.Text("é")))).isEqualTo("é")
         }
 
         @Test
@@ -98,6 +141,11 @@ class KeyDescriptionsTest {
             }
 
             assertThat(descriptions.shiftState(shift)).isEqualTo(expected)
+        }
+
+        @Test
+        fun `puce d'un texte vide`() {
+            assertThat(descriptions.clipChip("")).isEqualTo("coller()")
         }
 
         @Test

@@ -4,6 +4,8 @@ import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.session.EnterKeyLabel
+import nextglyph.engine.session.PopupAction
+import nextglyph.engine.session.PopupItem
 import nextglyph.ime.R
 import java.util.Locale
 
@@ -37,6 +39,28 @@ class KeyDescriptions(private val text: (id: Int, arg: String?) -> String) {
 
     /** Description d'une suggestion de la barre. */
     fun suggestion(word: String): String = text(R.string.a11y_suggestion, word)
+
+    /** Description du bouton `>` / `<` du tiroir (issue #70) selon que le tiroir est [open]. */
+    fun drawerToggle(open: Boolean): String = text(if (open) R.string.a11y_drawer_close else R.string.a11y_drawer_open, null)
+
+    /** État du bouton du tiroir : déployé ou replié. */
+    fun drawerState(open: Boolean): String = text(if (open) R.string.a11y_drawer_expanded else R.string.a11y_drawer_collapsed, null)
+
+    /** Description d'une case du tiroir. */
+    fun drawerItem(item: PopupItem): String = when (val action = item.action) {
+        PopupAction.EmojiPanel -> text(R.string.a11y_drawer_emoji, null)
+        PopupAction.Clipboard -> text(R.string.a11y_clipboard, null)
+        PopupAction.NavKeys -> text(R.string.a11y_navigation, null)
+        PopupAction.PcKeys -> text(R.string.a11y_drawer_pc, null)
+        PopupAction.OpenSettings -> text(R.string.a11y_settings, null)
+        is PopupAction.SetAdaptation -> text(R.string.a11y_drawer_adaptation, item.label)
+        is PopupAction.SetLayout -> text(R.string.a11y_drawer_layout, item.label)
+        is PopupAction.ClassicLayout -> text(if (action.enabled) R.string.a11y_drawer_classic else R.string.a11y_drawer_adaptive, null)
+        else -> item.label
+    }
+
+    /** Description de la puce `📋` : coller [clipText] (déjà abrégé pour la lecture). */
+    fun clipChip(clipText: String): String = text(R.string.a11y_clip_chip, clipText)
 
     /** Annonce d'un mot inséré par la validation par espace (§13). */
     fun inserted(word: String): String = text(R.string.a11y_inserted, word)

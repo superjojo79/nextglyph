@@ -18,6 +18,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import nextglyph.engine.adapt.DistributionSource
 import nextglyph.engine.clipboard.ClipboardHistory
+import nextglyph.engine.clipboard.RecentClip
 import nextglyph.engine.contacts.ContactName
 import nextglyph.engine.emoji.EmojiRecents
 import nextglyph.engine.input.EnterBehavior
@@ -113,6 +114,10 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Historique du presse-papiers (issue #35), en mémoire seulement. */
     private val clipHistory = ClipboardHistory()
+
+    /** Fraîcheur du dernier texte copié (puce `📋` de la barre, issue #70) : horodatage en mémoire seulement. */
+    private val recentClip = RecentClip({ SystemClock.elapsedRealtime() })
+    private val refreshClipChip = Runnable { updateClipChip() }
     private var clipboard: ClipboardManager? = null
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
 
@@ -209,6 +214,8 @@ class NextglyphInputMethodService : InputMethodService() {
         services.saveStats()
         services.saveHeatmap()
         clipHistory.clear()
+        recentClip.clear()
+        handler.removeCallbacks(refreshClipChip)
         services.preferences.unregisterOnSharedPreferenceChangeListener(preferencesListener)
         services.learned.removeListener(learnedListener)
         services.contacts.removeListener(contactsListener)
@@ -231,6 +238,7 @@ class NextglyphInputMethodService : InputMethodService() {
         languages = session.predictor?.languages.orEmpty()
         recentEmojis = emojiRecents.list
         clipTexts = clipHistory.list
+        recentClipText = currentRecentClip()
         listener = object : KeyboardView.Listener {
             override fun onKey(key: Key, upper: Boolean, offset: TapOffset?) = onKeyPressed(key, upper, offset)
 
@@ -249,6 +257,8 @@ class NextglyphInputMethodService : InputMethodService() {
                 // Le panneau des émojis aussi.
                 PopupAction.EmojiPanel -> Unit
                 PopupAction.Clipboard -> Unit
+                // Le panneau Navigation aussi.
+                PopupAction.NavKeys -> Unit
             }
 
             override fun onEmoji(emoji: String) = onEmojiChosen(emoji)
@@ -278,7 +288,23 @@ class NextglyphInputMethodService : InputMethodService() {
         val clip = runCatching { clipboard?.primaryClip }.getOrNull() ?: return
         if (clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true || clip.itemCount == 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
-        if (clipHistory.add(text)) keyboardView?.clipTexts = clipHistory.list
+        // Même texte recopié : l'historique ne change pas, mais la copie est de nouveau récente.
+        val added = clipHistory.add(text)
+        if (added || clipHistory.list.firstOrNull() == text) recentClip.onCopied(text)
+        if (added) keyboardView?.clipTexts = clipHistory.list
+        updateClipChip()
+    }
+
+    /** Texte récent à proposer, ou `null` : rien de copié depuis moins de deux minutes, ou champ en incognito. */
+    private fun currentRecentClip(): String? =
+        if (field.profile.incognito) null else recentClip.current(clipHistory.list.firstOrNull())
+
+    /** Met à jour la puce `📋` de la vue et planifie son retrait à l'expiration des deux minutes. */
+    private fun updateClipChip() {
+        handler.removeCallbacks(refreshClipChip)
+        val text = currentRecentClip()
+        keyboardView?.recentClipText = text
+        if (text != null) handler.postDelayed(refreshClipChip, recentClip.remainingMs(text))
     }
 
     /** Insère [emoji] et, hors incognito et champs sans apprentissage, le place en tête des récents. */
@@ -311,7 +337,10 @@ class NextglyphInputMethodService : InputMethodService() {
         showModifiers()
         navSelection.reset()
         keyboardView?.navSelecting = false
+        // Nouveau champ : tiroir fermé, puce selon le profil (rien en incognito).
+        keyboardView?.closeDrawer()
         startField(enter, info.initialSelStart, info.initialSelEnd)
+        updateClipChip()
     }
 
     override fun onFinishInput() {
@@ -346,12 +375,12 @@ class NextglyphInputMethodService : InputMethodService() {
         session.onStartInput(field, selStart, selEnd)
     }
 
-    /** Menu rapide `⚙` (issue #27) : ouvre l'activité des réglages. */
+    /** Case `⚙` du tiroir (issue #27, #70) : ouvre l'activité des réglages. */
     private fun openSettings() {
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** Menu rapide `⚙` : enregistre un réglage, appliqué aussitôt par l'écouteur des préférences (§14). */
+    /** Réglages rapides du tiroir : enregistre un réglage, appliqué aussitôt par l'écouteur des préférences (§14). */
     private fun savePreference(key: String, value: String) {
         services.preferences.edit().putString(key, value).apply()
     }

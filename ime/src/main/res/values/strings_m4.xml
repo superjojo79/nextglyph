@@ -115,10 +115,21 @@
     <string name="pref_stats_privacy">Measured on this device only; no text is recorded, nothing in incognito or password fields.</string>
     <string name="pref_stats_reset">Reset measurements</string>
     <string name="pref_section_gestures">Gestures</string>
-    <string name="pref_gestures_help">• Capital letter: swipe up on a letter.\n• Caps lock: ?123, then long press on ABC (⇪).\n• Accents: long press on a vowel or on c.\n• Related symbols: on the ?123 layer, long press on a symbol; the small sign in the corner shows the first one (_ on -, = on +…).\n• Accept the middle suggestion: swipe up on the space bar.\n• Quick punctuation, PC keys (Ctrl, Alt, F1…F12) and classic layout (with ⇧): long press on ?123.\n• Emojis: long press on ↵ (☺).\n• Settings, clipboard history (📋), mode and layout: ⚙ at the left of the suggestion bar.\n• Arrows, selection, copy and paste: ✥ at the right of the suggestion bar.\n• Move the cursor: swipe sideways on the space bar.\n• Delete word by word: swipe left from ⌫.\n• Language: long press on the space bar.\n• Forget a learned word: long press on the suggestion.</string>
+    <string name="pref_gestures_help">• Capital letter: swipe up on a letter.\n• Caps lock: ?123, then long press on ABC (⇪).\n• Accents: long press on a vowel or on c.\n• Related symbols: on the ?123 layer, long press on a symbol; the small sign in the corner shows the first one (_ on -, = on +…).\n• Accept the middle suggestion: swipe up on the space bar.\n• Quick punctuation, PC keys (Ctrl, Alt, F1…F12) and classic layout (with ⇧): long press on ?123.\n• Emojis: long press on ↵ (☺).\n• Drawer of functions: > at the left of the suggestion bar opens a row with emojis (☺), clipboard history (📋), arrows, selection and copy-paste (✥), PC keys, settings (⚙), adaptation mode and layout; < closes it. Long press on > opens the clipboard history directly.\n• Text copied in the last two minutes: tap the 📋 chip at the right of the suggestion bar to paste it.\n• Move the cursor: swipe sideways on the space bar.\n• Delete word by word: swipe left from ⌫.\n• Language: long press on the space bar.\n• Forget a learned word: long press on the suggestion.</string>
     <string name="a11y_navigation">Navigation: arrows, selection, copy and paste</string>
     <string name="a11y_clipboard">Clipboard history</string>
     <string name="clipboard_empty">Copied texts will appear here.</string>
-    <string name="a11y_settings">Quick settings</string>
+    <string name="a11y_settings">Settings</string>
+    <string name="a11y_drawer_open">Open the function drawer</string>
+    <string name="a11y_drawer_close">Close the function drawer</string>
+    <string name="a11y_drawer_expanded">expanded</string>
+    <string name="a11y_drawer_collapsed">collapsed</string>
+    <string name="a11y_drawer_emoji">Emojis</string>
+    <string name="a11y_drawer_pc">PC keys: Ctrl, Alt, function keys</string>
+    <string name="a11y_drawer_adaptation">Adaptation mode: %1$s</string>
+    <string name="a11y_drawer_layout">Layout: %1$s</string>
+    <string name="a11y_drawer_classic">Classic layout</string>
+    <string name="a11y_drawer_adaptive">Adaptive layout</string>
+    <string name="a11y_clip_chip">Paste: %1$s</string>
     <string name="a11y_emoji_recents">Recent emojis</string>
 </resources>
