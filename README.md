@@ -1,13 +1,36 @@
+<p align="center">
+  <img src="docs/brand/nextglyph-horizontal-fr-dark.svg" alt="NextGlyph, votre clavier next gen" width="420">
+</p>
+
 # NextGlyph
 
 Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWERTY compacte et facile à reconnaître, et met en avant, à chaque lettre tapée, les lettres qui peuvent encore former un mot valide.
 
-> Statut : version 0.1.0 publiée ([APK signé](https://github.com/superjojo79/nextglyph/releases)). Inclusion F-Droid en cours de revue ; test fermé Google Play en préparation.
-
 - Objectif : gagner en vitesse et en place à l'écran, sans perte de confort.
 - Langues de la V1 : français et anglais.
 - Respect de la vie privée : tout reste sur l'appareil ; aucune permission réseau dans la variante F-Droid (la variante Google Play n'utilise INTERNET que pour la mise à jour facultative des dictionnaires, à la demande).
-- Distribution : GitHub Releases ; F-Droid et Google Play à venir.
+
+## Aperçu
+
+<table>
+<tr><td align="center"><img src="fastlane/metadata/android/fr-FR/images/phoneScreenshots/1.png" width="180" alt="Les lettres probables passent devant"><br><sub>Les lettres probables passent devant</sub></td><td align="center"><img src="fastlane/metadata/android/fr-FR/images/phoneScreenshots/2.png" width="180" alt="Le mot suivant, déjà proposé"><br><sub>Le mot suivant, déjà proposé</sub></td><td align="center"><img src="fastlane/metadata/android/fr-FR/images/phoneScreenshots/3.png" width="180" alt="Fautes corrigées, annulables d'un appui"><br><sub>Fautes corrigées, annulables d'un appui</sub></td><td align="center"><img src="fastlane/metadata/android/fr-FR/images/phoneScreenshots/4.png" width="180" alt="Rien ne quitte votre téléphone"><br><sub>Rien ne quitte votre téléphone</sub></td><td align="center"><img src="fastlane/metadata/android/fr-FR/images/phoneScreenshots/5.png" width="180" alt="Il apprend votre façon de taper"><br><sub>Il apprend votre façon de taper</sub></td></tr>
+</table>
+
+## Vidéo de présentation (34 s)
+
+Les vidéos sont dans le dépôt ; GitHub les lit directement dans son visionneur au clic sur l'image.
+
+[![Vidéo de présentation de NextGlyph](docs/media/nextglyph-promo-fr-FR.jpg)](docs/media/nextglyph-promo-fr-FR.mp4)
+
+Version anglaise : [English promo video](docs/media/nextglyph-promo-en-US.mp4).
+
+## Installation
+
+| Canal | État |
+| --- | --- |
+| [GitHub Releases](https://github.com/superjojo79/nextglyph/releases) | Disponible : version 0.1.0, APK signé |
+| F-Droid | Inclusion en cours de revue |
+| Google Play | Test fermé en préparation |
 
 ## Documentation
 
