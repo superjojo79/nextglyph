@@ -18,11 +18,11 @@ Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWE
 
 ## Vidéo de présentation (34 s)
 
-Les vidéos sont dans le dépôt ; GitHub les lit directement dans son visionneur au clic sur l'image.
+<p align="center">
+  <img src="docs/media/nextglyph-promo-fr-FR.gif" alt="Vidéo de présentation de NextGlyph" width="320">
+</p>
 
-[![Vidéo de présentation de NextGlyph](docs/media/nextglyph-promo-fr-FR.jpg)](docs/media/nextglyph-promo-fr-FR.mp4)
-
-Version anglaise : [English promo video](docs/media/nextglyph-promo-en-US.mp4).
+Aperçu animé ci-dessus ; version complète en [MP4 (français)](docs/media/nextglyph-promo-fr-FR.mp4) et en anglais : [aperçu animé](docs/media/nextglyph-promo-en-US.gif), [MP4](docs/media/nextglyph-promo-en-US.mp4).
 
 ## Installation
 
