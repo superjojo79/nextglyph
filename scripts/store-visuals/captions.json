@@ -12,11 +12,15 @@
     "subtitle": "Français et anglais, sans changer de clavier",
     "video": {
       "intro": "Votre clavier next gen",
-      "steps": [
-        "Les lettres probables passent devant",
-        "Une suggestion, et le mot est fini",
-        "Français et anglais, sans changer de clavier"
-      ],
+      "chapters": {
+        "adaptatif": "Les lettres probables passent devant",
+        "raccourci": "Vos raccourcis texte, un tap suffit",
+        "tiroir": "Le tiroir > : émojis et fonctions",
+        "presse-papiers": "Presse-papiers à portée de pouce",
+        "fonctions": "Navigation, Ctrl, Alt, touches F",
+        "extreme-classique": "Mode extrême : seules les bonnes lettres restent",
+        "extreme-alphabetique": "Ou en grille alphabétique"
+      },
       "outro": [
         "Libre et open source",
         "Aucun accès au réseau",
@@ -37,11 +41,15 @@
     "subtitle": "English and French, no switching",
     "video": {
       "intro": "Your next-gen keyboard",
-      "steps": [
-        "Likely letters stand out",
-        "Tap a suggestion to finish the word",
-        "English and French, no switching"
-      ],
+      "chapters": {
+        "adaptatif": "Likely letters stand out",
+        "raccourci": "Text shortcuts, one tap",
+        "tiroir": "The > drawer: emoji and functions",
+        "presse-papiers": "Clipboard at your fingertips",
+        "fonctions": "Navigation, Ctrl, Alt, F keys",
+        "extreme-classique": "Extreme mode: only the right letters stay",
+        "extreme-alphabetique": "Or in an alphabetical grid"
+      },
       "outro": [
         "Free and open source",
         "No network access",

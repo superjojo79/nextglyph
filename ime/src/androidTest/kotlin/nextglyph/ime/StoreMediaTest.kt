@@ -11,6 +11,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import nextglyph.ime.AppServices
 import nextglyph.ime.debug.ShowcaseActivity
 import nextglyph.ime.settings.HeatmapActivity
 import nextglyph.ime.settings.SettingsActivity
@@ -94,14 +95,86 @@ class StoreMediaTest {
         fun video_scenario() {
             // Laisse le temps à l'enregistrement d'écran (lancé par le script juste avant ce test) de démarrer.
             Thread.sleep(2_000)
-            val words = texts.sentence.split(' ')
-            for ((index, word) in words.withIndex()) {
-                if (index == texts.acceptedWordIndex) typeWordAcceptingSuggestion(word) else typeText(word, VIDEO_KEY_PAUSE_MS)
-                if (index < words.lastIndex && !fieldText().endsWith(" ")) tapSpace(VIDEO_KEY_PAUSE_MS)
+            // Chaque chapitre est horodaté (epoch ms de l'appareil) dans chapters.tsv : le montage en tire les légendes.
+            // Un chapitre qui échoue est sauté (et journalisé), sans faire échouer le reste de la vidéo.
+            chapter("adaptatif") {
+                val words = texts.sentence.split(' ')
+                for ((index, word) in words.withIndex()) {
+                    if (index == texts.acceptedWordIndex) typeWordAcceptingSuggestion(word) else typeText(word, VIDEO_KEY_PAUSE_MS)
+                    if (index < words.lastIndex && !fieldText().endsWith(" ")) tapSpace(VIDEO_KEY_PAUSE_MS)
+                }
+                Thread.sleep(1_500)
+                capture("07-video-fin.png")
+                assertTrue("La phrase doit être dans le champ : « ${fieldText()} ».", fieldText().isNotBlank())
             }
-            Thread.sleep(2_500)
-            capture("07-video-fin.png")
-            assertTrue("La phrase doit être dans le champ : « ${fieldText()} ».", fieldText().isNotBlank())
+            chapter("raccourci") {
+                clearField()
+                onMain { AppServices.get(context).shortcuts.put(texts.shortcutAbbreviation, texts.shortcutText) }
+                Thread.sleep(600)
+                typeText(texts.shortcutAbbreviation, VIDEO_KEY_PAUSE_MS)
+                Thread.sleep(1_200)
+                val chip = device.wait(Until.findObject(By.descContains(texts.shortcutText.take(8))), TIMEOUT_MS)
+                    ?: throw IllegalStateException("Raccourci texte non proposé.")
+                chip.click()
+                device.waitForIdle()
+                Thread.sleep(1_800)
+                assertTrue(fieldText(), fieldText().contains(texts.shortcutText))
+            }
+            chapter("tiroir") {
+                clearField()
+                openDrawer()
+                Thread.sleep(2_200)
+                tap(Pattern.quote(string(R.string.a11y_drawer_emoji)), "la case Émojis du tiroir", 1_000)
+                Thread.sleep(1_200)
+                for (emoji in listOf("😀", "😂", "👍", "🎉")) {
+                    runCatching { tap(Pattern.quote(emoji), "l'émoji $emoji", 700, 2_000) }
+                }
+                Thread.sleep(800)
+                backToLetters()
+            }
+            chapter("presse-papiers") {
+                clearField()
+                onMain {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("nextglyph", texts.clipText))
+                }
+                Thread.sleep(1_500)
+                val prefix = string(R.string.a11y_clip_chip).substringBefore("%")
+                val chip = device.wait(Until.findObject(By.descStartsWith(prefix)), TIMEOUT_MS)
+                    ?: throw IllegalStateException("Puce du presse-papiers absente.")
+                Thread.sleep(1_200)
+                chip.click()
+                device.waitForIdle()
+                Thread.sleep(1_800)
+                assertTrue(fieldText(), fieldText().contains(texts.clipText.take(6)))
+            }
+            chapter("fonctions") {
+                openDrawer()
+                tap(Pattern.quote(string(R.string.a11y_navigation)), "la case Navigation du tiroir", 1_200)
+                Thread.sleep(2_000)
+                backToLetters()
+                openDrawer()
+                tap(Pattern.quote(string(R.string.a11y_drawer_pc)), "la case Touches PC du tiroir", 1_200)
+                Thread.sleep(2_200)
+                backToLetters()
+            }
+            chapter("extreme-classique") {
+                clearField()
+                setExtreme("classic")
+                typeText(texts.extremeWordClassic, EXTREME_KEY_PAUSE_MS)
+                Thread.sleep(1_500)
+                tapSpace(VIDEO_KEY_PAUSE_MS)
+            }
+            chapter("extreme-alphabetique") {
+                clearField()
+                setExtreme("alphabetic")
+                typeText(texts.extremeWordAlphabetic, EXTREME_KEY_PAUSE_MS)
+                Thread.sleep(1_500)
+                tapSpace(VIDEO_KEY_PAUSE_MS)
+                Thread.sleep(1_000)
+            }
+            writeChapters()
+            assertTrue("Au moins un chapitre doit réussir.", chapters.isNotEmpty())
         }
     }
 
@@ -152,7 +225,7 @@ class StoreMediaTest {
     abstract class StoreMediaFixture {
         private val instrumentation = InstrumentationRegistry.getInstrumentation()
         protected val context: Context = instrumentation.targetContext
-        private val device: UiDevice = UiDevice.getInstance(instrumentation)
+        protected val device: UiDevice = UiDevice.getInstance(instrumentation)
         private var scenario: ActivityScenario<ShowcaseActivity>? = null
         private var previousIme: String? = null
 
@@ -160,8 +233,10 @@ class StoreMediaTest {
         val testName = TestName()
 
         internal val texts: StoreTexts = when (context.resources.configuration.locales.get(0)?.language) {
-            "fr" -> StoreTexts("Bonj", "Bonjour", "bonjoir", "Bonjour Camille je passe vers sept heures et on se retrouve devant le cinema", 10)
-            else -> StoreTexts("Hel", "Hello", "helli", "Hi Camille I will come around seven and we can meet in front of the cinema", 5)
+            "fr" -> StoreTexts("Bonj", "Bonjour", "bonjoir", "Salut Camille on se retrouve devant le cinema", 7,
+                "adr", "12 rue des Lilas, 69003 Lyon", "Rendez-vous a 19 h devant le cinema", "demain", "bonsoir")
+            else -> StoreTexts("Hel", "Hello", "helli", "Hi Camille let us meet in front of the cinema", 9,
+                "adr", "12 Lilac Street, Springfield", "Meet at 7 pm in front of the cinema", "tomorrow", "tonight")
         }
 
         @Before
@@ -186,7 +261,44 @@ class StoreMediaTest {
         @After
         fun close() {
             scenario?.close()
+            AppServices.get(context).preferences.edit().remove("adaptation").remove("extreme_layout").commit()
             previousIme?.let { if (it != IME_ID) shell("ime set $it") }
+        }
+
+        private val chapters = ArrayList<String>()
+
+        protected fun onMain(block: () -> Unit) {
+            scenario?.onActivity { block() }
+        }
+
+        /** Exécute [block] en notant son début et sa fin ; en cas d'échec le chapitre est sauté et le clavier remis à plat. */
+        protected fun chapter(name: String, block: () -> Unit) {
+            val start = System.currentTimeMillis()
+            val ok = runCatching(block).onFailure { Log.w(TAG, "Chapitre $name ignoré : ${it.message}") }.isSuccess
+            if (ok) chapters += "$name\t$start\t${System.currentTimeMillis()}" else runCatching { backToLetters(); clearField() }
+        }
+
+        /** Écrit chapters.tsv (nom, début, fin en ms epoch de l'appareil) à côté des captures. */
+        protected fun writeChapters() {
+            shell("mkdir -p $OUTPUT_DIR")
+            shell("sh -c 'printf \"${chapters.joinToString("\\n")}\\n\" > $OUTPUT_DIR/chapters.tsv'")
+        }
+
+        protected fun openDrawer() = tap(Pattern.quote(string(R.string.a11y_drawer_open)), "le bouton du tiroir", 900)
+
+        /** Quitte un panneau (émojis, navigation, touches PC) par sa touche « Lettres ». */
+        protected fun backToLetters() {
+            val letters = Pattern.quote(string(R.string.a11y_letters))
+            if (find(letters) != null) tap(letters, "la touche Lettres", 600)
+            waitForKeyboard()
+        }
+
+        /** Active le mode extrême avec la disposition [layout] (`classic` ou `alphabetic`) et laisse le clavier se redessiner. */
+        protected fun setExtreme(layout: String) {
+            AppServices.get(context).preferences.edit()
+                .putString("adaptation", "extreme").putString("extreme_layout", layout).commit()
+            Thread.sleep(1_500)
+            waitForKeyboard()
         }
 
         protected fun string(id: Int): String = context.getString(id)
@@ -367,6 +479,7 @@ class StoreMediaTest {
         const val KEY_PAUSE_MS = 120L
         const val ERASE_PAUSE_MS = 60L
         const val VIDEO_KEY_PAUSE_MS = 250L
+        const val EXTREME_KEY_PAUSE_MS = 900L
         const val HOLD_MS = 1_200L
         const val MOVE_STEPS = 8
         const val MOVE_PAUSE_MS = 300L
@@ -381,4 +494,9 @@ internal class StoreTexts(
     val typo: String,
     val sentence: String,
     val acceptedWordIndex: Int,
+    val shortcutAbbreviation: String,
+    val shortcutText: String,
+    val clipText: String,
+    val extremeWordClassic: String,
+    val extremeWordAlphabetic: String,
 )
