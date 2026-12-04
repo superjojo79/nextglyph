@@ -73,6 +73,29 @@ class WordListsTest {
         }
 
         @Test
+        fun `anglais - sous le plafond, les occurrences sont gardées telles quelles`() {
+            val sentences = List(500) { listOf("Tom", "the") }
+            val counter = counterOf(*sentences.toTypedArray())
+            val scowl = listOf(ScowlEntry("Tom", 50, ScowlCategory.WORD), ScowlEntry("the", 10, ScowlCategory.WORD))
+
+            val result = EnglishWordList.build(scowl, counter)
+
+            // Tom : 500 occurrences, sous le plafond de 6 200 : intactes ; the : 500 + a priori 1000.
+            assertThat(frequencies(result)).containsOnly(
+                java.util.AbstractMap.SimpleEntry("Tom", 562L), java.util.AbstractMap.SimpleEntry("the", 1500L),
+            )
+            assertThat(result.counters).containsEntry("formes aux occurrences plafonnées (biais du corpus)", 0)
+        }
+
+        @Test
+        fun `anglais - plafond des occurrences à 100 fois l'a priori dès le niveau 30`() {
+            assertThat(EnglishWordList.cappedOccurrences(414_561L, 50)).isEqualTo(6_200L)
+            assertThat(EnglishWordList.cappedOccurrences(414_561L, 10)).isEqualTo(414_561L)
+            assertThat(EnglishWordList.cappedOccurrences(414_561L, 25)).isEqualTo(414_561L)
+            assertThat(EnglishWordList.cappedOccurrences(100L, 50)).isEqualTo(100L)
+        }
+
+        @Test
         fun `anglais - a priori par niveau`() {
             assertThat(listOf(10, 20, 35, 40, 50, 55, 60, 70, 80, 95).map(EnglishWordList::prior))
                 .containsExactly(1000L, 500L, 176L, 125L, 62L, 44L, 31L, 15L, 7L, 2L)
@@ -269,6 +292,26 @@ class WordListsTest {
             val entries = filterEntries(listOf("a" to 0L, "b" to -4L, "c" to Long.MAX_VALUE, "d" to 7L), ExclusionLog())
 
             assertThat(entries.map { it.frequency }).containsExactly(1L, 1L, Int.MAX_VALUE.toLong(), 7L)
+        }
+
+        @Test
+        fun `anglais - plafond atteint exactement et dépassé d'une occurrence`() {
+            assertThat(EnglishWordList.CAP_FROM_LEVEL).isEqualTo(30)
+            // Niveau 30 : a priori 250, plafond 25 000.
+            assertThat(EnglishWordList.cappedOccurrences(25_000L, 30)).isEqualTo(25_000L)
+            assertThat(EnglishWordList.cappedOccurrences(25_001L, 30)).isEqualTo(25_000L)
+            assertThat(EnglishWordList.cappedOccurrences(29L, 29)).isEqualTo(29L)
+        }
+
+        @Test
+        fun `anglais - une forme plafonnée est comptée dans les statistiques`() {
+            val counter = counterOf(*List(7_000) { listOf("Tom") }.toTypedArray())
+            val scowl = listOf(ScowlEntry("Tom", 50, ScowlCategory.WORD))
+
+            val result = EnglishWordList.build(scowl, counter)
+
+            assertThat(frequencies(result)).containsOnly(java.util.AbstractMap.SimpleEntry("Tom", 6_262L))
+            assertThat(result.counters).containsEntry("formes aux occurrences plafonnées (biais du corpus)", 1)
         }
 
         @Test

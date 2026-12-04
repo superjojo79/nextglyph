@@ -167,7 +167,21 @@ object EnglishWordList {
     fun prior(level: Int): Long = (1000.0 * 0.5.pow((level - 10) / 10.0)).toLong().coerceAtLeast(1L)
 
     /**
-     * Fréquence = occurrences dans la partie entraînement + a priori du niveau (le plus courant
+     * Niveau à partir duquel les occurrences du corpus sont plafonnées (biais de Tatoeba) : en dessous (10 à 25), le mot est
+     * courant dans toute langue écrite et Tatoeba est cru ; au-dessus, un mot très fréquent dans Tatoeba mais rare
+     * ailleurs (`Tom`, `Mary`, niveau 50 : 414 561 et 141 969 occurrences) est un biais du corpus, pas de l'anglais.
+     */
+    const val CAP_FROM_LEVEL: Int = 30
+
+    /** Plafond des occurrences pour un mot de niveau ≥ [CAP_FROM_LEVEL] : cette fois son a priori de niveau. */
+    const val MAX_OCCURRENCES_PER_PRIOR: Long = 100L
+
+    /** Occurrences retenues pour une forme de niveau [level] : plafonnées à [MAX_OCCURRENCES_PER_PRIOR] × a priori dès [CAP_FROM_LEVEL]. */
+    fun cappedOccurrences(count: Long, level: Int): Long =
+        if (level >= CAP_FROM_LEVEL) minOf(count, MAX_OCCURRENCES_PER_PRIOR * prior(level)) else count
+
+    /**
+     * Fréquence = occurrences dans la partie entraînement (plafonnées, voir [cappedOccurrences]) + a priori du niveau (le plus courant
      * des niveaux de la forme). Un mot sans occurrence reçoit donc exactement le plancher de son niveau.
      *
      * Un premier mot de phrase capitalisé (`The`, `Tom`) est compté pour la forme d'affichage
@@ -190,7 +204,8 @@ object EnglishWordList {
                 if (capitalized != form && capitalized !in levels) counter.initialOccurrences(capitalized) else 0L
             counter.occurrences(form) + initialOfCapitalized
         }
-        val candidates = levels.map { (form, level) -> form to counts.getValue(form) + prior(level) }
+        val candidates = levels.map { (form, level) -> form to cappedOccurrences(counts.getValue(form), level) + prior(level) }
+        val capped = levels.count { (form, level) -> cappedOccurrences(counts.getValue(form), level) < counts.getValue(form) }
         val entries = filterEntries(candidates, log) { form ->
             val possessive = form.endsWith("'s") && form !in contractions
             if (possessive && counts.getValue(form) == 0L) EXCLUSION_POSSESSIVE else null
@@ -199,7 +214,11 @@ object EnglishWordList {
         return WordListResult(
             entries,
             log.asMap(),
-            mapOf("formes SCOWL" to levels.size, "formes sans occurrence (plancher de niveau)" to unseen),
+            mapOf(
+                "formes SCOWL" to levels.size,
+                "formes sans occurrence (plancher de niveau)" to unseen,
+                "formes aux occurrences plafonnées (biais du corpus)" to capped,
+            ),
         )
     }
 }

@@ -82,7 +82,7 @@ Constats sur Android 16 : un `EditText` `numberDecimal` refuse la virgule en `fr
 ## Problèmes ouverts
 
 - **Licences des lexiques français** : levé en M2, un fichier par source (`docs/DATA.md`) ; une relecture juridique de l'ensemble des attributions reste prévue avant M5.
-- **Fréquences anglaises** : tirées de Tatoeba (biais « Tom », « Mary ») ; chercher une meilleure source à licence compatible.
+- **Fréquences anglaises** : tirées de Tatoeba ; le biais « Tom », « Mary » est plafonné (`docs/analysis/M76-english-frequencies.md`). Aucune source de fréquences conversationnelles à licence compatible (OANC et Common Voice écartés, `docs/DATA.md`).
 - **Prototype** : n'implémente pas encore la correction des préfixes connus du §5.5 révisé ; ses valeurs par défaut sont alignées sur la spec.
 - **SCOWL** : mention de données COCA dans son README, à relire avant publication.
 - **TalkBack** : à vérifier sur un appareil ou une image avec TalkBack (exploration, « relâcher pour saisir », annonces) ; l'ordre « lettres probables d'abord » du §13 n'est pas réalisé.
