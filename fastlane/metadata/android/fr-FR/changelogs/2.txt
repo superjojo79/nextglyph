@@ -1,0 +1,5 @@
+• Mode extrême (expérimental) : les lettres qui ne peuvent pas prolonger le mot s'éteignent et ne se tapent plus. Disposition classique ou alphabétique, touche ✦ pour les mots rares.
+• Tiroir « > » : émojis, touches PC, navigation, presse-papiers, réglages rapides.
+• Raccourcis texte proposés dans la barre.
+• Prédiction du mot suivant, corrections plus fines, zones de frappe personnalisées, carte de chaleur.
+• Dictionnaires mis à jour par paquets signés.
