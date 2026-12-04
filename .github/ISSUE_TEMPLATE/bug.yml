@@ -1,0 +1,35 @@
+name: Signaler un défaut
+description: Quelque chose ne se passe pas comme prévu au clavier.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: quoi
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous avez tapé, ce que le clavier a fait, ce que vous attendiez. Ne collez pas de texte privé.
+    validations:
+      required: true
+  - type: input
+    id: appareil
+    attributes:
+      label: Appareil et version d'Android
+      placeholder: "Pixel 8, Android 15"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de NextGlyph et canal
+      placeholder: "0.1.0, F-Droid / Google Play / GitHub"
+    validations:
+      required: true
+  - type: input
+    id: appli
+    attributes:
+      label: Application ou type de champ concerné
+      description: Messagerie, navigateur, champ mot de passe, champ numérique...
+  - type: input
+    id: reglages
+    attributes:
+      label: Réglages utiles
+      description: Disposition (AZERTY ou QWERTY), langues, prudence de l'autocorrection, mode d'adaptation.
