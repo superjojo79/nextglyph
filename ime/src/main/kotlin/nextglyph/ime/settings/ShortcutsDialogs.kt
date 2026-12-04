@@ -86,7 +86,7 @@ class ShortcutsDialogs(private val activity: Activity, private val store: Shortc
         val abbr = abbreviation.trim()
         val renamed = existing != null && !existing.abbreviation.equals(abbr, ignoreCase = true)
         if (store.put(abbr, expansion)) {
-            if (renamed) store.remove(existing!!.abbreviation)
+            if (renamed) store.remove(existing.abbreviation)
             onChanged()
         } else {
             val message = if (!TextShortcuts.validAbbreviation(abbr) || !TextShortcuts.validExpansion(expansion)) {
