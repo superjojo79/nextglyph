@@ -128,7 +128,9 @@ class StoreMediaTest {
                 // Les cases d'émojis n'ont pas de nœud d'accessibilité : appuis par position (deux premières rangées).
                 for ((x, y) in listOf(0.30f to 0.40f, 0.55f to 0.64f, 0.80f to 0.40f, 0.42f to 0.64f)) tapAt(x, y, 900L)
                 Thread.sleep(800)
-                backToLetters()
+                // L'onglet « ABC » du panneau émojis n'est pas un nœud d'accessibilité : appui par position.
+                tapAt(0.035f, BAR_Y, 900L)
+                waitForKeyboard()
             }
             chapter("presse-papiers") {
                 clearField()
