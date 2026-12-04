@@ -265,7 +265,7 @@ class StoreMediaTest {
             previousIme?.let { if (it != IME_ID) shell("ime set $it") }
         }
 
-        private val chapters = ArrayList<String>()
+        protected val chapters = ArrayList<String>()
 
         protected fun onMain(block: () -> Unit) {
             scenario?.onActivity { block() }
