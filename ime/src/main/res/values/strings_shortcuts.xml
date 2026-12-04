@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Text shortcuts (issue #34). -->
+    <string name="pref_section_shortcuts">Text shortcuts</string>
+    <string name="pref_section_shortcuts_summary">Short abbreviations that the bar offers to replace with a full text.</string>
+    <string name="pref_section_shortcuts_info">Define an abbreviation such as \"@@\" or \"adr\" and the text it stands for (an e-mail address, a postal address, a closing phrase). When the last word before the cursor is an abbreviation, the bar offers the text; a tap replaces the abbreviation, the space key keeps what you typed, and ⌫ right after the replacement brings the abbreviation back. Nothing is ever replaced without your tap. Shortcuts are written by you, never learned from what you type, and stay in the app\'s private storage, excluded from backups. They are not erased by \"Erase learned data\". They are not offered in password or numeric fields. Capitalization of the abbreviation does not matter.</string>
+    <string name="pref_shortcuts_open">Manage shortcuts</string>
+    <string name="pref_shortcuts_export">Export shortcuts</string>
+    <string name="pref_shortcuts_import">Import shortcuts</string>
+    <string name="shortcuts_none">No shortcut defined.</string>
+    <plurals name="shortcuts_count">
+        <item quantity="one">%1$d shortcut defined.</item>
+        <item quantity="other">%1$d shortcuts defined.</item>
+    </plurals>
+    <plurals name="shortcuts_import_done">
+        <item quantity="one">%1$d shortcut imported, %2$d line(s) skipped.</item>
+        <item quantity="other">%1$d shortcuts imported, %2$d line(s) skipped.</item>
+    </plurals>
+    <string name="shortcuts_export_done">Shortcuts exported.</string>
+    <string name="shortcut_item">%1$s → %2$s</string>
+    <string name="shortcut_add">Add</string>
+    <string name="shortcut_edit">Edit shortcut</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_delete">Delete</string>
+    <string name="shortcut_abbreviation_hint">Abbreviation (no space, 12 characters at most)</string>
+    <string name="shortcut_text_hint">Full text (500 characters at most)</string>
+    <string name="shortcut_privacy_note">Stored on this device only.</string>
+    <string name="shortcut_invalid">Invalid shortcut: the abbreviation must have 1 to 12 characters without a space, and the text must not be empty.</string>
+    <string name="shortcut_full">Too many shortcuts (100 at most). Delete one first.</string>
+</resources>

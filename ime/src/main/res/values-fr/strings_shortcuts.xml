@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Raccourcis texte (issue #34). -->
+    <string name="pref_section_shortcuts">Raccourcis texte</string>
+    <string name="pref_section_shortcuts_summary">Abréviations courtes que la barre propose de remplacer par un texte complet.</string>
+    <string name="pref_section_shortcuts_info">Définissez une abréviation comme \"@@\" ou \"adr\" et le texte qu\'elle représente (une adresse e-mail, une adresse postale, une formule de politesse). Quand le dernier mot avant le curseur est une abréviation, la barre propose le texte ; un tap remplace l\'abréviation, la touche espace garde ce que vous avez tapé, et ⌫ juste après le remplacement rend l\'abréviation. Rien n\'est jamais remplacé sans votre tap. Les raccourcis sont écrits par vous, jamais appris de votre saisie, et restent dans le stockage privé de l\'application, exclus des sauvegardes. \"Effacer les données apprises\" ne les efface pas. Ils ne sont pas proposés dans les champs de mot de passe ou numériques. La casse de l\'abréviation importe peu.</string>
+    <string name="pref_shortcuts_open">Gérer les raccourcis</string>
+    <string name="pref_shortcuts_export">Exporter les raccourcis</string>
+    <string name="pref_shortcuts_import">Importer des raccourcis</string>
+    <string name="shortcuts_none">Aucun raccourci défini.</string>
+    <plurals name="shortcuts_count">
+        <item quantity="one">%1$d raccourci défini.</item>
+        <item quantity="other">%1$d raccourcis définis.</item>
+    </plurals>
+    <plurals name="shortcuts_import_done">
+        <item quantity="one">%1$d raccourci importé, %2$d ligne(s) ignorée(s).</item>
+        <item quantity="other">%1$d raccourcis importés, %2$d ligne(s) ignorée(s).</item>
+    </plurals>
+    <string name="shortcuts_export_done">Raccourcis exportés.</string>
+    <string name="shortcut_item">%1$s → %2$s</string>
+    <string name="shortcut_add">Ajouter</string>
+    <string name="shortcut_edit">Modifier le raccourci</string>
+    <string name="shortcut_save">Enregistrer</string>
+    <string name="shortcut_delete">Supprimer</string>
+    <string name="shortcut_abbreviation_hint">Abréviation (sans espace, 12 caractères au plus)</string>
+    <string name="shortcut_text_hint">Texte complet (500 caractères au plus)</string>
+    <string name="shortcut_privacy_note">Stocké uniquement sur cet appareil.</string>
+    <string name="shortcut_invalid">Raccourci invalide : l\'abréviation doit compter de 1 à 12 caractères sans espace, et le texte ne doit pas être vide.</string>
+    <string name="shortcut_full">Trop de raccourcis (100 au plus). Supprimez-en un d\'abord.</string>
+</resources>

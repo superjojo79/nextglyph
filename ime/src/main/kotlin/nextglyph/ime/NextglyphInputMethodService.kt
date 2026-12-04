@@ -160,6 +160,8 @@ class NextglyphInputMethodService : InputMethodService() {
         session.onWordReplaced = { word -> keyboardView?.announceInserted(word) }
         session.stats = services.stats
         session.heatmap = services.heatmap
+        session.textShortcuts = services.shortcuts.shortcuts
+        services.shortcuts.load()
         val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-lexicon").apply { isDaemon = true } }
         worker = executor
         // Les deux chargeurs lisent le paquet de dictionnaires installé (§10.7) sur le fil d'arrière-plan, au moment

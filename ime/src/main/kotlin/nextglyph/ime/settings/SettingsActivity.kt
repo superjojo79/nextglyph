@@ -67,6 +67,8 @@ class SettingsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var learnedSummary: TextView
     private lateinit var refusalsSummary: TextView
+    private lateinit var shortcutsSummary: TextView
+    private val shortcutsDialogs by lazy { ShortcutsDialogs(this, services.shortcuts) { updateShortcutsSummary() } }
     private lateinit var zonesSummary: TextView
     private lateinit var statsSummary: TextView
     private lateinit var contactsSwitch: Switch
@@ -103,6 +105,17 @@ class SettingsActivity : Activity() {
         }
         buildPreferences(findViewById(R.id.settings_preferences))
         services.learned.load { updateLearnedSummary() }
+        services.shortcuts.load { updateShortcutsSummary() }
+    }
+
+    private fun updateShortcutsSummary() {
+        if (!::shortcutsSummary.isInitialized) return
+        val count = services.shortcuts.shortcuts.size
+        shortcutsSummary.text = if (count == 0) {
+            getString(R.string.shortcuts_none)
+        } else {
+            resources.getQuantityString(R.plurals.shortcuts_count, count, count)
+        }
     }
 
     override fun onResume() {
@@ -287,6 +300,12 @@ class SettingsActivity : Activity() {
         label(root, R.string.pref_touch_zones, R.string.pref_touch_zones_summary, R.string.pref_touch_zones_info)
         zonesSummary = text(root, "")
         button(root, R.string.pref_heatmap_open) { startActivity(Intent(this, HeatmapActivity::class.java)) }
+
+        section(root, R.string.pref_section_shortcuts, R.string.pref_section_shortcuts_summary, R.string.pref_section_shortcuts_info)
+        shortcutsSummary = text(root, "")
+        button(root, R.string.pref_shortcuts_open) { shortcutsDialogs.showList() }
+        button(root, R.string.pref_shortcuts_export) { shortcutsDialogs.startExport() }
+        button(root, R.string.pref_shortcuts_import) { shortcutsDialogs.startImport() }
 
         section(root, R.string.pref_section_stats, R.string.pref_section_stats_summary, R.string.pref_section_stats_info)
         statsSummary = text(root, "")
@@ -494,6 +513,7 @@ class SettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) return
+        if (shortcutsDialogs.onActivityResult(requestCode, uri)) return
         when (requestCode) {
             REQUEST_EXPORT -> services.learned.exportTsv({ contentResolver.openOutputStream(uri, "wt") }) { ok ->
                 Toast.makeText(this, if (ok) R.string.export_done else R.string.export_failed, Toast.LENGTH_SHORT).show()

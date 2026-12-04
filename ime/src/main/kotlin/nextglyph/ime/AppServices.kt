@@ -14,6 +14,7 @@ import nextglyph.ime.contacts.ContactsRepository
 import nextglyph.ime.contacts.ContactsSource
 import nextglyph.ime.learn.LearnedStore
 import nextglyph.ime.settings.KeyboardSettings
+import nextglyph.ime.shortcut.ShortcutStore
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -35,6 +36,9 @@ class AppServices private constructor(context: Context) {
 
     /** État appris, dans le stockage privé non sauvegardé. */
     val learned = LearnedStore(File(app.noBackupFilesDir, LEARNED_FILE), io, main)
+
+    /** Raccourcis texte de l'utilisateur (issue #34), dans le stockage privé non sauvegardé. */
+    val shortcuts = ShortcutStore(File(app.noBackupFilesDir, SHORTCUTS_FILE), io, main)
 
     /**
      * Paquet de dictionnaires installé (issue #62, §10.7), dans le stockage privé non sauvegardé. Les lectures et
@@ -116,6 +120,7 @@ class AppServices private constructor(context: Context) {
     companion object {
         const val PREFERENCES = "nextglyph_settings"
         const val LEARNED_FILE = "learned.ngls"
+        const val SHORTCUTS_FILE = "shortcuts.tsv"
         const val PACKS_DIRECTORY = "packs"
         const val STATS_PREFERENCES = "nextglyph_stats"
         private const val KEY_STATS = "typing_stats"

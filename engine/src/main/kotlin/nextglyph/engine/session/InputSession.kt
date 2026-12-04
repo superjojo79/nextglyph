@@ -37,6 +37,7 @@ import nextglyph.engine.profile.FieldKey
 import nextglyph.engine.profile.SeparatorEditor
 import nextglyph.engine.learn.LearningPolicy
 import nextglyph.engine.learn.SpatialModel
+import nextglyph.engine.shortcut.TextShortcuts
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.stats.TypingStats
 import nextglyph.engine.text.WordPrefix
@@ -86,6 +87,19 @@ class InputSession(
 
     // La barre affichée propose les mots suivants (et non les suggestions du mot en cours) : un tap les insère.
     private var nextWordBar = false
+
+    /**
+     * Raccourcis texte de l'utilisateur (issue #34), ou `null` : aucun. Quand le dernier mot avant le curseur en est
+     * un, la barre propose son texte (un tap le substitue) ; rien n'est jamais remplacé sans ce tap, et ⌫ juste
+     * après rend l'abréviation. Sans effet dans les champs qui ne lisent pas le texte (mot de passe, pavés).
+     */
+    var textShortcuts: TextShortcuts? = null
+
+    // Raccourci proposé par la barre affichée, et dernier raccourci substitué (pour l'annuler par ⌫).
+    private var offeredShortcut: TextShortcuts.Match? = null
+    private var shortcutUndo: ShortcutUndo? = null
+
+    private class ShortcutUndo(val typed: String, val expansion: String, val cursorAfter: Int)
 
     /** Mesures locales (issue #36), ou `null` ; alimentées seulement dans les champs qui apprennent (§9.2). */
     var stats: TypingStats? = null
@@ -203,6 +217,7 @@ class InputSession(
         composing = ""
         editState = EditState.INITIAL
         undo = null
+        shortcutUndo = null
         manualShift = ShiftState.OFF
         lastShiftTapMs = null
         pending.clear()
@@ -422,8 +437,11 @@ class InputSession(
      */
     fun onBackspace() {
         val pendingUndo = undo
+        val pendingShortcut = shortcutUndo
         undo = null
+        shortcutUndo = null
         editState = EditState.INITIAL
+        if (field.readsText && pendingShortcut != null && undoShortcut(pendingShortcut)) return
         if (!field.readsText) {
             measuring?.onBackspace()
             heatmap?.forgetRecent()
@@ -557,6 +575,12 @@ class InputSession(
     fun onBarItem(index: Int) {
         val bar = state.bar
         val item = bar.items.getOrNull(index) ?: return
+        offeredShortcut?.let {
+            if (bar.mode == BarMode.SHORTCUTS) {
+                expandShortcut(it)
+                return
+            }
+        }
         when (bar.mode) {
             BarMode.WORDS -> pickBarWord(item)
             BarMode.PUNCTUATION -> onCharacter(item.text)
@@ -658,6 +682,35 @@ class InputSession(
         val base = letter.lowercase(Locale.ROOT).singleOrNull()
         val counted = offset != null && base != null && map.onTap(base, offset.dx, offset.dy, field.prediction)
         if (!counted) map.onUntracked()
+    }
+
+    /** Remplace l'abréviation [match], qui précède le curseur, par son texte ; ⌫ la rétablira. */
+    private fun expandShortcut(match: TextShortcuts.Match) {
+        undo = null
+        editState = EditState.INITIAL
+        heatmap?.forgetRecent()
+        batch {
+            finishComposing()
+            target.deleteBefore(match.typed.length)
+            move(-match.typed.length)
+            commit(match.expansion)
+        }
+        shortcutUndo = ShortcutUndo(match.typed, match.expansion, cursor)
+        refresh()
+    }
+
+    /** ⌫ juste après un raccourci : rend l'abréviation tapée. Faux si le texte a changé depuis (rien n'est alors modifié). */
+    private fun undoShortcut(undoing: ShortcutUndo): Boolean {
+        val before = target.textBeforeCursor(undoing.expansion.length) ?: return false
+        if (before.toString() != undoing.expansion) return false
+        if (cursor != UNKNOWN && cursor != undoing.cursorAfter) return false
+        batch {
+            target.deleteBefore(undoing.expansion.length)
+            move(-undoing.expansion.length)
+            commit(undoing.typed)
+        }
+        refresh()
+        return true
     }
 
     private fun pickBarWord(item: BarItem) {
@@ -877,6 +930,7 @@ class InputSession(
 
     private fun refresh() {
         state = if (!field.readsText) {
+            offeredShortcut = null
             prediction = null
             wordTaps.clear()
             KeyboardState(shortcutsOrEmpty(), null, null, manualShift, null, languageVersion)
@@ -891,7 +945,11 @@ class InputSession(
             val prefix = if (field.adaptation && lang != null) WordPrefix.of(before, selectionLength, elisionLanguage()) else null
             val following = if (p?.word.isNullOrEmpty()) nextWordSuggestions(lang, shift != ShiftState.OFF) else emptyList()
             nextWordBar = following.isNotEmpty() && field.shortcuts.isEmpty() && (p == null || p.bar.isEmpty)
-            KeyboardState(bar(p, following), p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion)
+            val offered = offerShortcut(before)
+            offeredShortcut = offered
+            val bar = if (offered != null) shortcutBar(offered) else bar(p, following)
+            if (offered != null) nextWordBar = false
+            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion)
         }
         onStateChanged?.invoke(state)
     }
@@ -916,6 +974,19 @@ class InputSession(
             Bar(BarMode.PUNCTUATION, PUNCTUATION_BAR.map { BarItem(it) })
         else -> Bar.EMPTY
     }
+
+    /** Raccourci texte (issue #34) dont l'abréviation termine le texte avant le curseur, si le curseur est à la fin d'un mot. */
+    private fun offerShortcut(before: CharSequence?): TextShortcuts.Match? {
+        val shortcuts = textShortcuts ?: return null
+        if (shortcuts.isEmpty || selectionLength > 0) return null
+        val after = target.textAfterCursor(1)
+        if (!after.isNullOrEmpty() && !after[0].isWhitespace()) return null
+        return shortcuts.match(before)
+    }
+
+    /** Une seule case : le texte du raccourci sur une ligne, en évidence ; un tap le substitue. */
+    private fun shortcutBar(match: TextShortcuts.Match): Bar =
+        Bar(BarMode.SHORTCUTS, listOf(BarItem(match.expansion.replace(Regex("\\s+"), " ").trim(), highlighted = true)))
 
     private fun shortcutsOrEmpty(): Bar =
         if (field.shortcuts.isEmpty()) Bar.EMPTY else Bar(BarMode.SHORTCUTS, field.shortcuts.map { BarItem(it) })

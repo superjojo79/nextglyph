@@ -399,6 +399,16 @@ Issue #35. Tant qu'il est le clavier actif, NextGlyph écoute les changements du
 - Ouvert par la case `📋` du tiroir `>` (§5.4) ou par un appui long sur `>` : même panneau que les émojis (§5.11), onglets `ABC`, `📋`, `⌫`, grille de 2 × 3 textes sur une ligne, raccourcis avec `…`. Un tap insère le texte au curseur, après validation du mot en cours tel quel.
 - **Puce `📋`** (issue #70) : tiroir fermé, la 4ᵉ case de la barre, à droite des 3 suggestions, affiche `📋 ` et le début du texte le plus récent de l'historique (une ligne, tronqué avec `…`, 34 % de la largeur au plus) s'il a été copié il y a **moins de 2 minutes**. Un tap l'insère au curseur, comme dans le panneau. Sans texte récent, la puce n'existe pas et les 3 suggestions reprennent toute la largeur. L'horodatage de l'entrée la plus récente reste **en mémoire seulement** (jamais sur disque) ; la puce suit les règles de confidentialité ci-dessus (historique vide, incognito et contenu sensible : aucune puce) et disparaît à l'expiration des 2 minutes.
 
+### 5.14 Raccourcis texte
+
+Une abréviation que l'utilisateur définit (« @@ », « adr ») que la barre propose de remplacer par un texte complet (issue #34).
+
+- **Définition** : dans les réglages (« Raccourcis texte »), l'utilisateur écrit lui-même l'abréviation (1 à 12 caractères, sans espace ; comparée sans tenir compte de la casse) et son texte (1 à 500 caractères, retours à la ligne admis) ; 100 raccourcis au plus. Export et import d'un fichier TSV (`abréviation<TAB>texte`, `\n` pour un retour à la ligne).
+- **Proposition** : quand le dernier mot avant le curseur (au sens des espaces) est une abréviation et que le curseur est à la fin d'un mot, sans sélection, la barre n'affiche qu'une case : le texte sur une ligne, en évidence. Elle a priorité sur les suggestions et les raccourcis de la barre e-mail / URL.
+- **Aucun remplacement silencieux** : un tap sur la case remplace l'abréviation par le texte (sans espace ajoutée) ; la touche espace garde l'abréviation telle quelle. `⌫` juste après le remplacement rend l'abréviation tapée ; elle ne le fait plus dès que le texte a changé ou que le curseur a bougé.
+- **Exclusions** : aucune proposition dans les champs qui ne lisent pas le texte (mot de passe, pavés numériques, §7, §8).
+- **Données** : écrites par l'utilisateur, jamais apprises de sa saisie ; aucun compteur d'usage, aucune séquence, aucun horodatage. Fichier à part (`shortcuts.tsv`) dans le stockage privé non sauvegardé ; « Effacer les données apprises » ne les touche pas.
+
 ---
 
 ## 6. Noms et prénoms des contacts
