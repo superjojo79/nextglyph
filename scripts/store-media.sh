@@ -89,7 +89,7 @@ echo "Enregistrement vidéo"
 record_start="$(adb shell 'date +%s%3N' | tr -d '\r')"
 case "$record_start" in *[!0-9]*|"") record_start="$(( $(adb shell 'date +%s' | tr -d '\r') * 1000 ))" ;; esac
 echo "$record_start" > "$dest/record-start.txt"
-adb shell screenrecord --bit-rate 8000000 --time-limit 170 "$remote_video" &
+adb shell screenrecord --bit-rate 8000000 --time-limit 178 "$remote_video" &
 record_pid=$!
 sleep 3
 video_status=0

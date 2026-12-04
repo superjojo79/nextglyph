@@ -233,10 +233,10 @@ class StoreMediaTest {
         val testName = TestName()
 
         internal val texts: StoreTexts = when (context.resources.configuration.locales.get(0)?.language) {
-            "fr" -> StoreTexts("Bonj", "Bonjour", "bonjoir", "Salut Camille on se retrouve devant le cinema", 7,
-                "adr", "12 rue des Lilas, 69003 Lyon", "Rendez-vous a 19 h devant le cinema", "demain", "bonsoir")
-            else -> StoreTexts("Hel", "Hello", "helli", "Hi Camille let us meet in front of the cinema", 9,
-                "adr", "12 Lilac Street, Springfield", "Meet at 7 pm in front of the cinema", "tomorrow", "tonight")
+            "fr" -> StoreTexts("Bonj", "Bonjour", "bonjoir", "Salut Camille", 1,
+                "adr", "12 rue des Lilas, 69003 Lyon", "Rendez-vous a 19 h devant le cinema", "demain", "merci")
+            else -> StoreTexts("Hel", "Hello", "helli", "Hi Camille", 1,
+                "adr", "12 Lilac Street, Springfield", "Meet at 7 pm in front of the cinema", "today", "thanks")
         }
 
         @Before
@@ -281,7 +281,11 @@ class StoreMediaTest {
         /** Écrit chapters.tsv (nom, début, fin en ms epoch de l'appareil) à côté des captures. */
         protected fun writeChapters() {
             shell("mkdir -p $OUTPUT_DIR")
-            shell("sh -c 'printf \"${chapters.joinToString("\\n")}\\n\" > $OUTPUT_DIR/chapters.tsv'")
+            // `tee` lit l'entrée standard : pas besoin d'interpréteur pour rediriger (executeShellCommand n'en lance pas).
+            val pipes = instrumentation.uiAutomation.executeShellCommandRw("tee $OUTPUT_DIR/chapters.tsv")
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use { it.write((chapters.joinToString("\n") + "\n").toByteArray()) }
+            FileInputStream(pipes[0].fileDescriptor).use { it.readBytes() }
+            pipes[0].close()
         }
 
         protected fun openDrawer() = tap(Pattern.quote(string(R.string.a11y_drawer_open)), "le bouton du tiroir", 900)
@@ -479,7 +483,7 @@ class StoreMediaTest {
         const val KEY_PAUSE_MS = 120L
         const val ERASE_PAUSE_MS = 60L
         const val VIDEO_KEY_PAUSE_MS = 250L
-        const val EXTREME_KEY_PAUSE_MS = 900L
+        const val EXTREME_KEY_PAUSE_MS = 300L
         const val HOLD_MS = 1_200L
         const val MOVE_STEPS = 8
         const val MOVE_PAUSE_MS = 300L
