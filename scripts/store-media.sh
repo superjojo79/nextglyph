@@ -85,11 +85,15 @@ fi
 
 # --- Vidéo ---------------------------------------------------------------------------------------------------
 echo "Enregistrement vidéo"
-adb shell screenrecord --bit-rate 8000000 --time-limit 60 "$remote_video" &
+# Heure de l'appareil au lancement de l'enregistrement (ms) : le montage la compare à chapters.tsv pour caler les légendes.
+record_start="$(adb shell 'date +%s%3N' | tr -d '\r')"
+case "$record_start" in *[!0-9]*|"") record_start="$(( $(adb shell 'date +%s' | tr -d '\r') * 1000 ))" ;; esac
+echo "$record_start" > "$dest/record-start.txt"
+adb shell screenrecord --bit-rate 8000000 --time-limit 178 "$remote_video" &
 record_pid=$!
 sleep 3
 video_status=0
-timeout 300 adb shell am instrument -w -r \
+timeout 480 adb shell am instrument -w -r \
   -e storeMedia true \
   -e storeVideo true \
   -e class "$test_class" \
