@@ -337,8 +337,12 @@ class StoreMediaTest {
         protected fun setExtreme(layout: String) {
             AppServices.get(context).preferences.edit()
                 .putString("adaptation_mode", "extreme").putString("extreme_layout", layout).commit()
+            // L'arbre d'accessibilité garde un temps les positions de l'ancienne disposition : on laisse le clavier se
+            // redessiner et on attend que les touches aient bougé avant de taper (sinon les appuis tombent à côté).
             Thread.sleep(1_500)
             waitForKeyboard()
+            device.waitForWindowUpdate(null, 2_000)
+            Thread.sleep(2_500)
         }
 
         protected fun string(id: Int): String = context.getString(id)
