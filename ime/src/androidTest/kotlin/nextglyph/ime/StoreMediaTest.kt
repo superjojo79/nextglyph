@@ -151,11 +151,11 @@ class StoreMediaTest {
                 openDrawer()
                 tap(Pattern.quote(string(R.string.a11y_navigation)), "la case Navigation du tiroir", 1_200)
                 Thread.sleep(2_000)
-                backToLetters()
+                backToLetters(force = true)
                 openDrawer()
                 tap(Pattern.quote(string(R.string.a11y_drawer_pc)), "la case Touches PC du tiroir", 1_200)
                 Thread.sleep(2_200)
-                backToLetters()
+                backToLetters(force = true)
             }
             chapter("extreme-classique") {
                 clearField()
@@ -307,10 +307,14 @@ class StoreMediaTest {
 
         protected fun openDrawer() = tap(Pattern.quote(string(R.string.a11y_drawer_open)), "le bouton du tiroir", 900)
 
-        /** Quitte un panneau (émojis, navigation, touches PC) par sa touche « Lettres ». */
-        protected fun backToLetters() {
-            val letters = Pattern.quote(string(R.string.a11y_letters))
-            if (find(letters) != null) tap(letters, "la touche Lettres", 600)
+        /**
+         * Quitte un panneau (navigation, touches PC) par sa touche « ABC » (nœud « Lettres » ou « ABC » selon le panneau) ;
+         * avec [force], appui par position (coin bas gauche) si aucun nœud n'est trouvé.
+         */
+        protected fun backToLetters(force: Boolean = false) {
+            val letters = Pattern.quote(string(R.string.a11y_letters)) + "|ABC"
+            if (find(letters) != null) tap(letters, "la touche Lettres", 700)
+            else if (force) tapAt(0.04f, 0.90f, 700L)
             waitForKeyboard()
         }
 
