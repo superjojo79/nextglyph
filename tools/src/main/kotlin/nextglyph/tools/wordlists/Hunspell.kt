@@ -11,13 +11,13 @@ class HunspellAffixes private constructor(
 ) {
 
     /** Un drapeau d'affixe : ses règles et s'il se combine avec ceux de l'autre sorte (`Y`). */
-    class AffixGroup(val flag: Char, val crossProduct: Boolean, val rules: List<AffixRule>)
+    class AffixGroup(val crossProduct: Boolean, val rules: List<AffixRule>)
 
     /**
      * Une règle : [strip] est retiré (côté mot), [add] ajouté, si le mot satisfait [condition].
      * [add] peut porter des drapeaux supplémentaires (`/ABC`) : ils sont lus mais ignorés.
      */
-    class AffixRule(val prefix: Boolean, val strip: String, val add: String, condition: String) {
+    class AffixRule(private val prefix: Boolean, val strip: String, val add: String, condition: String) {
         private val pattern: Regex = Regex(if (prefix) "^(?:$condition)" else "(?:$condition)$")
 
         fun matches(word: String): Boolean =
@@ -49,7 +49,7 @@ class HunspellAffixes private constructor(
                     if (target.containsKey(flag)) throw WordListException("Fichier d'affixes ligne ${index + 1} : drapeau $kind $flag défini deux fois")
                     val rules = ArrayList<AffixRule>()
                     pending[key] = (parts[2] == "Y") to rules
-                    target[flag] = AffixGroup(flag, parts[2] == "Y", rules)
+                    target[flag] = AffixGroup(parts[2] == "Y", rules)
                 } else {
                     val group = pending[key] ?: throw WordListException("Fichier d'affixes ligne ${index + 1} : règle $kind $flag sans en-tête")
                     if (parts.size < 5) throw WordListException("Fichier d'affixes ligne ${index + 1} : règle incomplète « $line »")
@@ -74,7 +74,7 @@ class HunspellAffixes private constructor(
 object HunspellExpander {
 
     /** Entrée vide, ou ligne de commentaire. */
-    private fun isBlank(line: String) = line.isBlank() || line.startsWith("#")
+    private fun isBlank(line: String) = line.isBlank() || line.trimStart().startsWith("#")
 
     /**
      * Formes d'une ligne `mot/DRAPEAUX` : le mot lui-même, chaque forme suffixée, préfixée, et les

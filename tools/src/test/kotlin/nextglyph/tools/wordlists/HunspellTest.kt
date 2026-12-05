@@ -79,6 +79,24 @@ class HunspellTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `numéro de ligne - cité pour chaque erreur de lecture`() {
+            assertThatThrownBy { affixes("# a", "", "SFX S 0 s .") }.hasMessageContaining("ligne 3")
+            assertThatThrownBy { affixes("SFX S Y 1", "SFX S 0 s .", "SFX S Y 1") }.hasMessageContaining("ligne 3")
+            assertThatThrownBy { affixes("SFX S Y 1", "SFX S 0 s") }.hasMessageContaining("ligne 2")
+            assertThatThrownBy { affixes("SFX SS Y 1") }.hasMessageContaining("ligne 1")
+            assertThatThrownBy { affixes("SFX S Y") }.isInstanceOf(WordListException::class.java).hasMessageContaining("ligne 1")
+        }
+
+        @Test
+        fun `drapeaux inconnus - comptés par drapeau et par occurrence`() {
+            val unknown = LinkedHashMap<Char, Int>()
+
+            HunspellExpander.expandAll(sequenceOf("a/QQ", "b/Q", "c/XS"), spanish, unknown)
+
+            assertThat(unknown).containsEntry('Q', 3).containsEntry('X', 1).hasSize(2)
+        }
+
+        @Test
         fun `drapeau inconnu - ignoré et compté`() {
             val unknown = LinkedHashMap<Char, Int>()
 
@@ -117,6 +135,25 @@ class HunspellTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `préfixe avec retrait - appliqué seulement si le mot commence par le retrait`() {
+            val parsed = affixes("PFX P Y 1", "PFX P a de a", "SFX S Y 1", "SFX S 0 s .")
+
+            assertThat(HunspellExpander.expand("ama/P", parsed)).containsExactly("ama", "dema")
+            assertThat(HunspellExpander.expand("bama/P", parsed)).containsExactly("bama")
+            assertThat(HunspellExpander.expand("ama/PS", parsed)).containsExactly("ama", "amas", "dema", "demas")
+        }
+
+        @Test
+        fun `entrée blanche ou commentaire - aucune forme`() {
+            assertThat(HunspellExpander.expandAll(sequenceOf("   ", "\t", "#casa/S", " # casa"), spanish)).isEmpty()
+        }
+
+        @Test
+        fun `drapeaux et morphologie après un blanc - ignorés`() {
+            assertThat(HunspellExpander.expand("casa/S po:nom", spanish)).containsExactly("casa", "casas")
+        }
+
         @Test
         fun `entrée vide ou réduite au drapeau - aucune forme`() {
             assertThat(HunspellExpander.expand("", spanish)).isEmpty()
