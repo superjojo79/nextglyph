@@ -40,6 +40,9 @@ sealed interface PopupAction {
 
     /** Affiche le panneau Navigation à la place des lettres (§5.12, issue #37). */
     data object NavKeys : PopupAction
+
+    /** Verrouille la saisie libre de la touche `✦` du mode extrême (§5.15). */
+    data object FreeLock : PopupAction
 }
 
 /** Menu de l'appui long sur `?123`, selon la disposition affichée (§4, §5.6, §7.1). */
@@ -104,6 +107,9 @@ object KeyPopups {
         ":" to listOf(";"),
     )
 
+    /** Appui long sur la touche de ponctuation dynamique du mode extrême (§5.15), les plus fréquents d'abord. */
+    val CONTEXT_SIGNS: List<String> = listOf("'", ",", ".", "-", "?", "!", ":", "…")
+
     /** Libellé de la majuscule verrouillée. */
     const val CAPS_LOCK_LABEL: String = "⇪"
 
@@ -116,6 +122,9 @@ object KeyPopups {
     /** Libellé de la case qui revient de la disposition classique à la disposition du champ (§4). */
     const val ADAPTIVE_LABEL: String = "Adaptative"
 
+    /** Libellé de la case qui verrouille la saisie libre (appui long sur `✦`, §5.15). */
+    const val FREE_LOCK_LABEL: String = "🔒"
+
     /** Libellé de la case « mode automatique » du menu des langues. */
     const val AUTOMATIC_LABEL: String = "Auto"
 
@@ -126,6 +135,7 @@ object KeyPopups {
      * @param languages langues actives (menu de l'espace seulement s'il y en a plusieurs).
      * @param symbolsMenu contenu du menu de `?123`.
      * @param emoji le panneau des émojis est proposé (appui long sur `↵`, profils texte, §5.11).
+     * @param signs ordre des signes de la touche de ponctuation dynamique (les plus utilisés d'abord).
      */
     fun forKey(
         key: Key,
@@ -133,6 +143,7 @@ object KeyPopups {
         languages: List<String>,
         symbolsMenu: SymbolsMenu = SymbolsMenu.QUICK_PUNCTUATION,
         emoji: Boolean = false,
+        signs: List<String> = CONTEXT_SIGNS,
     ): List<PopupItem> = when (key.kind) {
         KeyKind.LETTER -> ACCENTS[key.label[0]].orEmpty().map { variant ->
             val text = if (upper) variant.uppercase(Locale.ROOT) else variant
@@ -148,6 +159,8 @@ object KeyPopups {
         KeyKind.CHARACTER -> SYMBOLS[key.label].orEmpty().map { PopupItem(it, PopupAction.Text(it)) }
         KeyKind.LETTERS -> listOf(PopupItem(CAPS_LOCK_LABEL, PopupAction.CapsLock))
         KeyKind.ENTER -> if (emoji) listOf(PopupItem(EMOJI_LABEL, PopupAction.EmojiPanel)) else emptyList()
+        KeyKind.FREE -> listOf(PopupItem(FREE_LOCK_LABEL, PopupAction.FreeLock))
+        KeyKind.CONTEXT_SIGN -> signs.map { PopupItem(it, PopupAction.Text(it)) }
         else -> emptyList()
     }
 
@@ -170,6 +183,7 @@ object KeyPopups {
         KeyKind.ENTER -> if (emoji) EMOJI_LABEL else null
         KeyKind.LETTERS -> CAPS_LOCK_LABEL
         KeyKind.SYMBOLS -> if (symbolsMenu == SymbolsMenu.NONE) null else MENU_HINT
+        KeyKind.CONTEXT_SIGN -> MENU_HINT
         else -> null
     }
 

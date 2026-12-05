@@ -11,6 +11,10 @@
     <string name="pref_adaptation_calm">Calme</string>
     <string name="pref_adaptation_calm_reinforced">Calme renforcé</string>
     <string name="pref_adaptation_elastic">Élastique</string>
+    <string name="pref_adaptation_extreme">Extrême (expérimental)</string>
+    <string name="pref_extreme_layout">Disposition du mode extrême</string>
+    <string name="pref_extreme_layout_classic">Classique</string>
+    <string name="pref_extreme_layout_alphabetic">Alphabétique</string>
     <string name="pref_row_height">Hauteur des rangées</string>
     <string name="pref_row_height_value">%1$d dp</string>
     <string name="pref_bottom_margin">Marge basse (au-dessus des boutons système)</string>
@@ -105,6 +109,10 @@
     <string name="a11y_shift">Majuscule</string>
     <string name="a11y_shift_on">activée</string>
     <string name="a11y_shift_locked">verrouillée</string>
+    <string name="a11y_free">Lettres libres</string>
+    <string name="a11y_free_word">pour un mot</string>
+    <string name="a11y_free_locked">verrouillées</string>
+    <string name="a11y_key_inactive">%1$s, inactive</string>
     <string name="a11y_suggestion">Suggestion %1$s</string>
     <string name="a11y_inserted">Inséré : %1$s</string>
     <string name="pref_section_stats">Mesures de saisie</string>

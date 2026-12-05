@@ -312,3 +312,35 @@ tasks.register<JavaExec>("buildDictionaryPack") {
 pitest {
     excludedClasses.add("nextglyph.tools.pack.BuildDictionaryPackMainKt")
 }
+
+// ---------------------------------------------------------------------------
+// Simulation X1 du mode extrême (cadrage mode-extreme §11.2, package nextglyph.tools.analysis.extreme, testée).
+// ---------------------------------------------------------------------------
+
+// Rejoue le corpus de TEST (build/corpus) avec les listes de mots de buildWordLists (lues comme l'application) et le
+// Predictor réel : lettres actives, mots bloqués ou hors dictionnaire, zones de frappe, modèle de vitesse, taps
+// bruités, frappes réellement tapées, verdict du go/no-go 1 ; écrit build/analysis/X1-mode-extreme.md.
+// Échantillon déterministe (défaut 5 %) : -PanalysisSample=<1..100>, comme analyzeEngine.
+tasks.register<JavaExec>("analyzeExtreme") {
+    group = "data"
+    description = "Simulation X1 du mode extrême : grille alphabétique, zones de frappe, vitesse, go/no-go 1."
+    dependsOn("buildWordLists")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.extreme.AnalyzeExtremeMainKt")
+    maxHeapSize = "4g"
+    val sample = providers.gradleProperty("analysisSample")
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("wordlists").get().asFile.path,
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.file("analysis/X1-mode-extreme.md").get().asFile.path,
+            sample.orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+// Point d'entrée sans logique (délègue à AnalyzeExtremeCli), exclu de PIT comme les autres.
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.extreme.AnalyzeExtremeMainKt")
+}

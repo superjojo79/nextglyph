@@ -34,6 +34,9 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
 
         fun click(id: Int): Boolean
 
+        /** Faux pour une touche désactivée (lettre inactive du mode extrême, §5.15) : décrite « inactive », non activable. */
+        fun isEnabled(id: Int): Boolean = true
+
         /** Faux pour une vue en lecture seule (carte de frappe) : les nœuds ne se déclarent pas activables. */
         val clickable: Boolean get() = true
     }
@@ -68,11 +71,12 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
         if (state != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) info.stateDescription = state else info.contentDescription = "${info.contentDescription}, $state"
         }
-        info.isEnabled = true
+        val enabled = host.isEnabled(virtualViewId)
+        info.isEnabled = enabled
         info.isVisibleToUser = true
-        info.isClickable = host.clickable
+        info.isClickable = host.clickable && enabled
         info.isFocusable = true
-        if (host.clickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+        if (host.clickable && enabled) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
         if (focused == virtualViewId) {
             info.isAccessibilityFocused = true
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
@@ -99,6 +103,7 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
                 send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
             }
             AccessibilityNodeInfo.ACTION_CLICK -> {
+                if (!host.isEnabled(virtualViewId)) return false
                 val done = host.click(virtualViewId)
                 if (done) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
                 done

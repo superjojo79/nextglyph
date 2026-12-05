@@ -49,6 +49,31 @@ class KeyStyleTest {
 
     @Nested
     inner class HappyPath {
+        @ParameterizedTest(name = "opacité {0}")
+        @ValueSource(floats = [0.0f, 0.64f])
+        fun `une lettre inactive du mode extrême et une active à l'opacité minimale gardent 3 pour 1 (§5-15)`(opacity: Float) {
+            for (folder in listOf("values", "values-night")) {
+                assertThat(labelContrast(folder, opacity)).`as`("$folder à $opacity").isGreaterThanOrEqualTo(3.0)
+            }
+        }
+
+        @Test
+        fun `une lettre active du mode extrême à l'opacité minimale garde 4,5 pour 1`() {
+            for (folder in listOf("values", "values-night")) {
+                assertThat(labelContrast(folder, 0.64f)).`as`(folder).isGreaterThanOrEqualTo(4.5)
+            }
+        }
+
+        @Test
+        fun `le contour pointillé d'une lettre inactive garde 3 pour 1 sur le fond du clavier`() {
+            for (folder in listOf("values", "values-night")) {
+                val c = colors(folder)
+                val outline = blend(c.getValue("key_label"), KeyStyle.INACTIVE_OUTLINE_ALPHA / 255f, c.getValue("keyboard_background"))
+
+                assertThat(contrast(outline, c.getValue("keyboard_background"))).`as`(folder).isGreaterThanOrEqualTo(3.0)
+            }
+        }
+
 
         @Test
         fun `le libellé suit l'opacité de la touche au-dessus du plancher`() {
@@ -129,6 +154,11 @@ class KeyStyleTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `une lettre inactive est dessinée au plancher du libellé`() {
+            assertThat(KeyStyle.labelOpacity(0f)).isEqualTo(KeyStyle.MIN_LABEL_OPACITY)
+        }
+
 
         @Test
         fun `le plancher du libellé est de 0,55`() {

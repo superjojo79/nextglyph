@@ -8,7 +8,7 @@ const FINAL = new Set(['.', '?', '!', '…']);
 
 /** Espaces avant / après un signe (tableau du §5.6). */
 export function spacingFor(sign, french) {
-  if (sign === "'") return { before: '', after: '' };
+  if (sign === "'" || sign === '-') return { before: '', after: '' };
   if (!french) return { before: '', after: ' ' };
   switch (sign) {
     case ';':
@@ -39,7 +39,7 @@ export function applySign(text, sign, { autoSpace, french }) {
   let base = autoSpace && text.endsWith(' ') ? text.slice(0, -1) : text;
   const { before, after } = spacingFor(sign, french);
   if (before !== '' && base !== '' && !/[\s  ]$/.test(base)) base += before;
-  if (sign === "'") return { text: base + sign, autoSpace: false };
+  if (sign === "'" || sign === '-') return { text: base + sign, autoSpace: false };
   return { text: base + sign + after, autoSpace: after === ' ' };
 }
 

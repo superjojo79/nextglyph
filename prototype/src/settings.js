@@ -28,10 +28,32 @@ export const SCHEMA = [
   { key: 'ui.debug', group: 'Débogage', type: 'boolean', def: false, label: 'Afficher r(c), P(fin), langue' },
 ];
 
-const BY_KEY = new Map(SCHEMA.map((s) => [s.key, s]));
+// Réglages propres au mode extrême (docs de cadrage §12.2) ; lus par extreme.html seulement.
+export const EXTREME_SCHEMA = [
+  { key: 'extreme.layout', group: 'Mode extrême : disposition', type: 'enum', options: ['alpha', 'azerty', 'qwerty'], def: 'azerty', label: 'Disposition (Alphabétique / AZERTY / QWERTY)' },
+  { key: 'extreme.epsilon', group: 'Mode extrême : lettres actives', type: 'enum', options: ['0.001', '0.002', '0.005', '0.01'], def: '0.002', label: 'ε (Prudente 0,1 % / Normale 0,2 % / Audacieuse 0,5 % / 1 %)' },
+  { key: 'extreme.filterFirst', group: 'Mode extrême : lettres actives', type: 'boolean', def: false, label: 'Filtrer aussi la position 1' },
+  { key: 'extreme.growth', group: 'Mode extrême : rendu', type: 'enum', options: ['strong', 'stronger', 'none'], def: 'strong', label: 'Croissance visuelle (Calme renforcé / plus forte / aucune)' },
+  { key: 'extreme.overflow', group: 'Mode extrême : rendu', type: 'number', min: 0, max: 0.3, step: 0.05, def: 0.15, label: 'Débordement visuel (case)' },
+  { key: 'extreme.inactiveContrast', group: 'Mode extrême : rendu', type: 'number', min: 1.5, max: 6, step: 0.25, def: 3, label: 'Contraste des lettres inactives (n:1)' },
+  { key: 'extreme.dashed', group: 'Mode extrême : rendu', type: 'boolean', def: false, label: 'Contour pointillé des inactives' },
+  { key: 'extreme.zones', group: 'Mode extrême : zones de frappe', type: 'enum', options: ['voronoi', 'nearest'], def: 'voronoi', label: 'Zones (Voronoï pondéré / plus proche voisin)' },
+  { key: 'extreme.core', group: 'Mode extrême : zones de frappe', type: 'number', min: 0.3, max: 0.6, step: 0.05, def: 0.5, label: 'Noyau d’ancrage (fraction de la case)' },
+  { key: 'extreme.animationMs', group: 'Mode extrême : animation', type: 'enum', options: ['0', '60', '100', '150'], def: '100', label: 'Animation (ms)' },
+  { key: 'extreme.freeze', group: 'Mode extrême : animation', type: 'boolean', def: true, label: 'Gel pendant le toucher' },
+  { key: 'extreme.escapePos', group: 'Mode extrême : touche ✦', type: 'enum', options: ['second', 'afterSpace', 'last'], def: 'second', label: 'Position de ✦ (2ᵉ / après espace / dernière)' },
+  { key: 'extreme.escapeLabels', group: 'Mode extrême : touche ✦', type: 'enum', options: ['symbols', 'text'], def: 'symbols', label: 'Libellés (✦ ✧ / Magique Libre)' },
+  { key: 'extreme.blockedHint', group: 'Mode extrême : touche ✦', type: 'boolean', def: true, label: 'Indice « mot bloqué » (✦ clignote après un ⌫ de tap redistribué)' },
+  { key: 'extreme.accentDisplay', group: 'Mode extrême : accents', type: 'boolean', def: true, label: 'Affichage accentué en composition' },
+  { key: 'extreme.accentKey', group: 'Mode extrême : accents', type: 'boolean', def: false, label: 'Touche accent cyclique (e → é → è → ê)' },
+  { key: 'extreme.debugZones', group: 'Mode extrême : débogage', type: 'boolean', def: false, label: 'Superposer zones de frappe, noyaux et V(p)' },
+];
 
-export function defaults() {
-  return Object.fromEntries(SCHEMA.map((s) => [s.key, s.def]));
+const BY_KEY = new Map([...SCHEMA, ...EXTREME_SCHEMA].map((s) => [s.key, s]));
+
+/** Valeurs par défaut d'un schéma (celui du clavier normal par défaut). */
+export function defaults(schema = SCHEMA) {
+  return Object.fromEntries(schema.map((s) => [s.key, s.def]));
 }
 
 /** Valide une valeur selon le schéma ; retourne la valeur par défaut si invalide. */
@@ -53,11 +75,11 @@ export function sanitizeValue(key, value) {
 }
 
 /** Fusionne des valeurs partielles (ex. lues du stockage) avec les défauts ; clés inconnues ignorées. */
-export function sanitize(values) {
-  const out = defaults();
+export function sanitize(values, schema = SCHEMA) {
+  const out = defaults(schema);
   if (values && typeof values === 'object') {
-    for (const key of Object.keys(values)) {
-      if (BY_KEY.has(key)) out[key] = sanitizeValue(key, values[key]);
+    for (const key of Object.keys(out)) {
+      if (key in values) out[key] = sanitizeValue(key, values[key]);
     }
   }
   return out;

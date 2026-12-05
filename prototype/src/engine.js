@@ -1,6 +1,7 @@
 // Assemblage de la logique pure : lexiques, langue, éditeur, disposition cible.
 
 import { Lexicon } from './lexicon.js';
+import { addInversions } from './questions.js';
 import { LanguageTracker } from './language.js';
 import { Editor } from './session.js';
 import { DEFAULT_ROW_PITCH, makeNeighborFn, solveLayout } from './layout.js';
@@ -9,11 +10,15 @@ export class Engine {
   /**
    * @param {Record<string, Array<{w: string, f: number}>>} data  entrées par langue ('fr', 'en')
    * @param {object} settings  objet de réglages (modifié en direct par le panneau)
+   * @param {{isNeighbor?: Function}} [options]  adjacence des touches propre à une autre grille (mode extrême)
    */
-  constructor(data, settings) {
+  constructor(data, settings, { isNeighbor } = {}) {
     this.settings = settings;
+    this.customNeighbor = isNeighbor ?? null;
     this.rowPitch = DEFAULT_ROW_PITCH;
     this.all = Object.entries(data).map(([lang, entries]) => new Lexicon(entries, { lang }));
+    // Inversions verbe-pronom (`peut-on`, `a-t-il`), absentes des lexiques.
+    for (const lex of this.all) addInversions(lex);
     this.tracker = new LanguageTracker({ langs: this.#activeLangs(), preferred: settings['lang.preferred'] });
     this.neighborFns = {};
     this.editor = new Editor({
@@ -38,6 +43,7 @@ export class Engine {
   }
 
   neighbor() {
+    if (this.customNeighbor) return this.customNeighbor;
     const name = this.settings.layout;
     return (this.neighborFns[name] ??= makeNeighborFn(name, DEFAULT_ROW_PITCH));
   }

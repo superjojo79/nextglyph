@@ -1,6 +1,7 @@
 package nextglyph.ime.view
 
 import nextglyph.engine.edit.ShiftState
+import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.session.EnterKeyLabel
@@ -21,13 +22,24 @@ class KeyDescriptions(private val text: (id: Int, arg: String?) -> String) {
     fun describe(key: Key, label: String, shift: ShiftState, spaceLabel: String?, enterLabel: String): String? = when (key.kind) {
         KeyKind.EMPTY -> null
         KeyKind.LETTER -> if (shift != ShiftState.OFF) label.uppercase(Locale.ROOT) else label
-        KeyKind.CHARACTER, KeyKind.DECIMAL, KeyKind.PC, KeyKind.NAV -> label
+        KeyKind.CHARACTER, KeyKind.DECIMAL, KeyKind.PC, KeyKind.NAV, KeyKind.CONTEXT_SIGN -> label
         KeyKind.SPACE -> spaceLabel?.let { text(R.string.a11y_space_inserts, it.removePrefix(SPACE_PREFIX)) } ?: text(R.string.a11y_space, null)
         KeyKind.BACKSPACE -> text(R.string.a11y_backspace, null)
         KeyKind.ENTER -> text(enterName(enterLabel), null)
         KeyKind.SYMBOLS -> text(R.string.a11y_symbols, null)
         KeyKind.LETTERS -> text(R.string.a11y_letters, null)
         KeyKind.SHIFT -> text(R.string.a11y_shift, null)
+        KeyKind.FREE -> text(R.string.a11y_free, null)
+    }
+
+    /** Description d'une lettre désactivée du mode extrême (§5.15) : [description] suivie de « inactive ». */
+    fun inactive(description: String): String = text(R.string.a11y_key_inactive, description)
+
+    /** État de `✦` (`stateDescription`), ou `null` en mode magique. */
+    fun freeState(free: FreeMode): String? = when (free) {
+        FreeMode.MAGIC -> null
+        FreeMode.WORD -> text(R.string.a11y_free_word, null)
+        FreeMode.LOCKED -> text(R.string.a11y_free_locked, null)
     }
 
     /** État de `⇧` (`stateDescription`), ou `null` si la majuscule est inactive. */

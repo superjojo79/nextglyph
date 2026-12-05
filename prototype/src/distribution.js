@@ -17,6 +17,73 @@ export const EDIT_PENALTY = {
 const MIN_CORRECTION_LENGTH = 3;
 const COMPLETION_CANDIDATES = 6;
 
+/** Élisions françaises sans apostrophe et initiales devant lesquelles elles sont possibles (SPEC §5.5). */
+export const ELISIONS = ['c', 'd', 'j', 'l', 'm', 'n', 's', 't', 'qu', 'jusqu', 'lorsqu', 'puisqu', 'quoiqu'];
+const ELISION_INITIALS = 'aeiouyh'.split('');
+const SEPARATOR_PENALTY = 0.5;
+// Les pénalités d'édition du prototype sont environ 12 fois celles du moteur : même rapport pour l'élision.
+const CORRECTION_SCALE = 12;
+
+/** Poids d'une élision `e` : 0,5 × f(e') / masse des mots à initiale voyelle ou h ; 0 si le lexique ignore `e'`. */
+export function elisionWeight(lex, e) {
+  if (lex.lang !== 'fr' || !ELISIONS.includes(e)) return 0;
+  const f = lex.forms(e).reduce((a, x) => a + (x.w.toLowerCase() === `${e}'` ? x.f : 0), 0);
+  const initials = ELISION_INITIALS.reduce((a, c) => a + lex.childSum(lex.root, c), 0);
+  return f > 0 && initials > 0 ? Math.min(1, (SEPARATOR_PENALTY * f) / initials) : 0;
+}
+
+/** Lectures « élision + mot » d'un texte tapé : [{elision, rest, weight}] (`rest` peut être vide). */
+function elisionReadings(lex, t) {
+  const out = [];
+  for (const e of ELISIONS) {
+    if (!t.startsWith(e)) continue;
+    const rest = t.slice(e.length);
+    if (rest !== '' && !ELISION_INITIALS.includes(rest[0])) continue;
+    const weight = elisionWeight(lex, e);
+    if (weight > 0) out.push({ elision: e, rest, weight });
+  }
+  return out;
+}
+
+/**
+ * Distribution de la lettre suivante qui compte aussi les élisions non tapées (mode extrême) : après `ces`,
+ * le `t` de `c'est` reste possible. Sans élision possible, c'est `letterDistribution`.
+ */
+export function typingDistribution(prefix, lexicons, pi, options = {}) {
+  const base = letterDistribution(prefix, lexicons, pi, options);
+  if (prefix === '') return base;
+  const ws = weights(lexicons, pi);
+  const acc = {};
+  for (const c of LETTERS) acc[c] = 0;
+  let total = 0;
+  let elided = false;
+  for (const { lex, w } of ws) {
+    const node = lex.find(prefix);
+    if (node) {
+      total += w * node.sum;
+      for (const c of LETTERS) acc[c] += w * lex.childSum(node, c);
+    }
+    for (const { rest, weight } of elisionReadings(lex, prefix)) {
+      const target = lex.find(rest);
+      if (!target) continue;
+      for (const c of rest === '' ? ELISION_INITIALS : LETTERS) {
+        const mass = w * weight * lex.childSum(target, c);
+        acc[c] += mass;
+        if (rest === '') total += mass;
+        if (mass > 0) elided = true;
+      }
+      if (rest !== '') total += w * weight * target.sum;
+    }
+  }
+  if (!elided) return base;
+  const p = {};
+  for (const c of LETTERS) p[c] = acc[c] / total;
+  const max = Math.max(...LETTERS.map((c) => p[c]));
+  const r = {};
+  for (const c of LETTERS) r[c] = max > 0 ? p[c] / max : 1;
+  return { known: true, corrected: false, p, r, pEnd: base.pEnd };
+}
+
 function weights(lexicons, pi) {
   return lexicons.map((lex) => ({ lex, w: (pi[lex.lang] ?? 0) / (lex.total || 1) }));
 }
@@ -137,6 +204,17 @@ export function candidates(t, lexicons, pi, { isNeighbor } = {}) {
       total += w * node.sum;
       for (const form of lex.top(node, COMPLETION_CANDIDATES, { includeOwn: false })) {
         add(form.w, w * form.f, 'completion');
+      }
+    }
+    // Élision non tapée : `cest` → `c'est` ; si le reste est un mot, lui seul est candidat.
+    for (const { elision, rest, weight } of elisionReadings(lex, t)) {
+      const target = rest === '' ? null : lex.find(rest);
+      if (!target) continue;
+      const own = (target.forms ?? []).filter((x) => x.plain);
+      const forms = own.length ? own : lex.top(target, COMPLETION_CANDIDATES).filter((x) => x.plain);
+      for (const form of forms) {
+        add(`${elision}'${form.w}`, w * weight * CORRECTION_SCALE * form.f, 'correction');
+        total += w * weight * CORRECTION_SCALE * form.f;
       }
     }
     if (t.length >= MIN_CORRECTION_LENGTH) {

@@ -2,6 +2,7 @@ package nextglyph.ime.view
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -23,10 +24,17 @@ import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.adapt.AdaptiveKeyboard
 import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.adapt.DistributionSource
-import nextglyph.engine.adapt.TapDecoding
+import nextglyph.engine.adapt.DecodedTap
 import nextglyph.engine.clipboard.ClipChip
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.emoji.EmojiCatalog
+import nextglyph.engine.extreme.ExtremeActivation
+import nextglyph.engine.extreme.ExtremeConfig
+import nextglyph.engine.extreme.ExtremeDecoding
+import nextglyph.engine.extreme.ExtremeKeyboard
+import nextglyph.engine.extreme.ExtremeLayouts
+import nextglyph.engine.extreme.FreeMode
+import nextglyph.engine.extreme.ProtectedLetters
 import nextglyph.engine.input.DragSteps
 import nextglyph.engine.input.NavKey
 import nextglyph.engine.input.NavLayout
@@ -49,6 +57,7 @@ import nextglyph.engine.session.PopupAction
 import nextglyph.engine.session.PopupItem
 import nextglyph.engine.session.SessionField
 import nextglyph.engine.session.SymbolsMenu
+import nextglyph.engine.predict.Prudence
 import nextglyph.engine.session.TapOffset
 import nextglyph.ime.settings.HapticLevel
 import nextglyph.ime.R
@@ -151,6 +160,20 @@ class KeyboardView(context: Context) : View(context) {
     /** Intensité du retour haptique à l'appui d'une touche (§14). */
     var haptics: HapticLevel = HapticLevel.MEDIUM
 
+    /** Prudence de la validation, qui fixe ε de l'ensemble actif du mode extrême (§5.15). */
+    var prudence: Prudence = Prudence.NORMAL
+        set(value) {
+            field = value
+            extreme?.setPrudence(value, now())
+        }
+
+    /** Lettres protégées du mode extrême (§5.15) : mots appris et noms de contacts. */
+    var protection: ProtectedLetters? = null
+        set(value) {
+            field = value
+            extreme?.setProtection(value, now())
+        }
+
     /** Marge basse réglée (§14), ajoutée aux encarts système ; appliquée aussitôt. */
     var bottomMarginDp: Int = 0
         set(value) {
@@ -171,9 +194,18 @@ class KeyboardView(context: Context) : View(context) {
     private var lettersLayout: KeyboardLayout = fieldKeyboard.main
     private var symbolsLayout: KeyboardLayout? = fieldKeyboard.symbols
     private var source: DistributionSource? = null
+    private var extremeSource: DistributionSource? = null
+    private var contextSign: String = KeyboardState.DEFAULT_SIGN
+    private var contextSigns: List<String> = KeyPopups.CONTEXT_SIGNS
     private var prefix: String? = null
     private var touchExploration = false
     private var animatorScale = 1f
+
+    /** Mode extrême (§5.15) : `null` hors du mode (réglage, champ de prose, portrait, sans TalkBack). */
+    private var extreme: ExtremeKeyboard? = null
+    private var extremeRenderer: ExtremeKeyboardRenderer? = null
+    private val extremeDecoding = ExtremeDecoding()
+    private var free = FreeMode.MAGIC
     private var letters: AdaptiveKeyboard = createLetters()
     private var symbols: AdaptiveKeyboard? = createSymbols()
     private var symbolsShown = false
@@ -292,6 +324,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private val explorationListener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
         touchExploration = enabled
+        reapplyMainLayout()
         applyRestOnly()
         layoutDrawer()
         invalidate()
@@ -300,6 +333,56 @@ class KeyboardView(context: Context) : View(context) {
     init {
         contentDescription = context.getString(R.string.keyboard_content_description)
         prepareLabels()
+    }
+
+    private val isPortrait: Boolean get() = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+
+    /** Disposition des lettres voulue : celle du mode extrême en portrait sans TalkBack (§5.15), sinon la principale du champ. */
+    private fun wantedLayout(): KeyboardLayout {
+        val extremeLayout = fieldKeyboard.extremeLayout
+        return if (extremeLayout != null && ExtremeActivation.isActive(true, isPortrait, touchExploration)) extremeLayout else fieldKeyboard.main
+    }
+
+    /** Mode extrême effectivement actif sur la couche affichée. */
+    private fun activeExtreme(): ExtremeKeyboard? = if (symbolsShown) null else extreme
+
+    private fun createExtreme(): ExtremeKeyboard? {
+        if (lettersLayout !== fieldKeyboard.extremeLayout) return null
+        return ExtremeKeyboard(lettersLayout, ExtremeConfig()).also { created ->
+            created.setSource(extremeSource, now())
+            created.setProtection(protection, now())
+            created.setPrudence(prudence, now())
+            created.setFree(free, now())
+            created.onPrefix(prefix, now())
+        }
+    }
+
+    /**
+     * Le mode extrême s'applique selon l'orientation et TalkBack (§5.15) : le choix de la disposition des lettres est
+     * refait quand l'un des deux change.
+     */
+    private fun reapplyMainLayout() {
+        val wanted = wantedLayout()
+        if (wanted === lettersLayout) return
+        closePopup()
+        cancelPendingPopup()
+        letters.cancelPointers(now())
+        extreme?.cancelPointers(now())
+        symbolsShown = false
+        lettersLayout = wanted
+        letters = createLetters()
+        extreme = createExtreme()
+        extremeRenderer = extreme?.let { ExtremeKeyboardRenderer(it, density) }
+        prepareLabels()
+        rebuildGeometry()
+        requestLayout()
+        accessibility.invalidateNodes()
+        invalidate()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reapplyMainLayout()
     }
 
     private fun createLetters() = AdaptiveKeyboard(lettersLayout, AdaptationConfig(mode = adaptationMode), spatialModel).also { created ->
@@ -311,9 +394,25 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun createSymbols() = symbolsLayout?.let { layout -> AdaptiveKeyboard(layout).also { it.setRestOnly(true, now()) } }
 
-    private fun restOnly() = touchExploration || !adaptationAllowed || adaptationMode == AdaptationMode.OFF
+    private fun restOnly() = touchExploration || !adaptationAllowed || adaptationMode == AdaptationMode.OFF || lettersLayout === fieldKeyboard.extremeLayout
 
     private fun applyRestOnly() = letters.setRestOnly(restOnly(), now())
+
+    // Les pointeurs posés gèlent l'image de la couche affichée et celle du mode extrême (§5.2, §5.15).
+    private fun pointerDown(now: Long) {
+        keyboard.pointerDown(now)
+        extreme?.pointerDown(now)
+    }
+
+    private fun pointerUp(now: Long) {
+        keyboard.pointerUp(now)
+        extreme?.pointerUp(now)
+    }
+
+    private fun cancelPointers(now: Long) {
+        keyboard.cancelPointers(now)
+        extreme?.cancelPointers(now)
+    }
 
     private fun now() = SystemClock.uptimeMillis()
 
@@ -371,12 +470,15 @@ class KeyboardView(context: Context) : View(context) {
             closePopup()
             cancelPendingPopup()
             letters.cancelPointers(now())
+            extreme?.cancelPointers(now())
             symbols?.cancelPointers(now())
             symbolsShown = false
-            lettersLayout = keyboard.main
+            lettersLayout = wantedLayout()
             symbolsLayout = keyboard.symbols
             letters = createLetters()
             symbols = createSymbols()
+            extreme = createExtreme()
+            extremeRenderer = extreme?.let { ExtremeKeyboardRenderer(it, density) }
         }
         if (layoutsChanged || labelChanged) prepareLabels()
         if (layoutsChanged) accessibility.invalidateNodes()
@@ -395,10 +497,15 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** Installe (ou retire) la source des distributions de l'adaptation (§5.2, §10.6). */
-    fun setSource(source: DistributionSource?) {
+    /**
+     * Installe (ou retire) la source des distributions de l'adaptation (§5.2, §10.6). [extremeSource] : celle du mode
+     * extrême, qui compte aussi les apostrophes et traits d'union non tapés (§5.15).
+     */
+    fun setSource(source: DistributionSource?, extremeSource: DistributionSource? = source) {
         this.source = source
+        this.extremeSource = extremeSource
         letters.setSource(source, now())
+        extreme?.setSource(extremeSource, now())
         invalidate()
     }
 
@@ -423,8 +530,16 @@ class KeyboardView(context: Context) : View(context) {
         if (state.languageVersion != languageVersion) {
             languageVersion = state.languageVersion
             letters.setSource(source, now())
+            extreme?.setSource(extremeSource, now())
         }
+        contextSign = state.contextSign
+        contextSigns = state.contextSigns
         letters.onPrefix(state.prefix, now())
+        if (state.free != free) {
+            free = state.free
+            extreme?.setFree(free, now())
+        }
+        extreme?.onPrefix(state.prefix, now())
         invalidate()
     }
 
@@ -433,6 +548,8 @@ class KeyboardView(context: Context) : View(context) {
         prefix = null
         showSymbols(false)
         letters.reset()
+        extreme?.reset()
+        free = FreeMode.MAGIC
         closePopup()
         pressedRow.fill(NONE)
         pressedKey.fill(NONE)
@@ -441,7 +558,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun showSymbols(shown: Boolean) {
         if (symbolsShown == shown || (shown && symbolsLayout == null)) return
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         symbolsShown = shown
         // Retour aux lettres depuis le panneau PC : la couche `?123` du champ reprend sa place.
         if (!shown && symbolsLayout !== fieldKeyboard.symbols) setSymbolsLayer(fieldKeyboard.symbols)
@@ -453,7 +570,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Panneau des touches PC (§5.10, issue #28), affiché à la place de la couche `?123`. */
     private fun showPcKeys() {
         if (fieldKeyboard.symbols == null) return
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         symbolsShown = false
         setSymbolsLayer(PcLayout.LAYOUT)
         showSymbols(true)
@@ -466,7 +583,7 @@ class KeyboardView(context: Context) : View(context) {
             showSymbols(false)
             return
         }
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         symbolsShown = false
         setSymbolsLayer(NavLayout.LAYOUT)
         showSymbols(true)
@@ -643,7 +760,7 @@ class KeyboardView(context: Context) : View(context) {
         if (gridPanel === clipPanel) return
         closePopup()
         cancelPendingPopup()
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         clipPanel.recents = clipTexts
         clipPanel.emptyText = context.getString(R.string.clipboard_empty)
         clipPanel.open()
@@ -659,7 +776,7 @@ class KeyboardView(context: Context) : View(context) {
         if (shown) {
             closePopup()
             cancelPendingPopup()
-            keyboard.cancelPointers(now())
+            cancelPointers(now())
             val panel = emojiPanel ?: EmojiPanel(loadEmoji()).also { emojiPanel = it }
             panel.recents = recentEmojis
             panel.open()
@@ -821,8 +938,24 @@ class KeyboardView(context: Context) : View(context) {
             if (r == NONE) return null
             val k = keyIndex(id)
             val key = keyboardLayout.rows[r].keys[k]
-            val label = if (symbolsShown) symbolLabels[r][k] else lowerLabels[r][k]
-            return descriptions.describe(key, label, shift, spaceLabel, enterLabel)
+            val label = when {
+                symbolsShown -> symbolLabels[r][k]
+                key.kind == KeyKind.CONTEXT_SIGN -> contextSign
+                else -> lowerLabels[r][k]
+            }
+            val description = descriptions.describe(key, label, shift, spaceLabel, enterLabel)
+            return if (description != null && isInactive(id)) descriptions.inactive(description) else description
+        }
+
+        /** Lettre désactivée par le mode extrême (§5.15) : décrite « inactive » et non activable. */
+        override fun isEnabled(id: Int): Boolean = !isInactive(id)
+
+        private fun isInactive(id: Int): Boolean {
+            val extreme = activeExtreme() ?: return false
+            val r = keyRow(id)
+            if (r == NONE || r >= ExtremeLayouts.LETTER_ROWS) return false
+            val key = keyboardLayout.rows[r].keys[keyIndex(id)]
+            return key.kind != KeyKind.EMPTY && !extreme.isActive(r, keyIndex(id))
         }
 
         override fun state(id: Int): String? {
@@ -830,7 +963,11 @@ class KeyboardView(context: Context) : View(context) {
             if (id == toggleId && fieldKeyboard.showsBar) return descriptions.drawerState(drawerOpen)
             val r = keyRow(id)
             if (r == NONE) return null
-            return if (keyboardLayout.rows[r].keys[keyIndex(id)].kind == KeyKind.SHIFT) descriptions.shiftState(shift) else null
+            return when (keyboardLayout.rows[r].keys[keyIndex(id)].kind) {
+                KeyKind.SHIFT -> descriptions.shiftState(shift)
+                KeyKind.FREE -> descriptions.freeState(free)
+                else -> null
+            }
         }
 
         override fun nodeAt(x: Float, y: Float): Int {
@@ -879,7 +1016,7 @@ class KeyboardView(context: Context) : View(context) {
                 return true
             }
             val key = keyboardLayout.rows[keyRow(id)].keys[keyIndex(id)]
-            if (key.kind == KeyKind.EMPTY) return false
+            if (key.kind == KeyKind.EMPTY || isInactive(id)) return false
             dispatch(key, false, null)
             return true
         }
@@ -899,6 +1036,7 @@ class KeyboardView(context: Context) : View(context) {
         val manager = context.getSystemService(AccessibilityManager::class.java)
         manager?.addTouchExplorationStateChangeListener(explorationListener)
         touchExploration = manager?.isTouchExplorationEnabled == true
+        reapplyMainLayout()
         animatorScale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         applyRestOnly()
         // Vue recréée (thème, veille) : encarts lus tout de suite, marge réappliquée, encarts redemandés (#42).
@@ -909,7 +1047,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         context.getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(explorationListener)
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         removeCallbacks(longPress)
         removeCallbacks(toggleLongPress)
         super.onDetachedFromWindow()
@@ -955,6 +1093,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        reapplyMainLayout()
         rebuildGeometry()
         layoutDrawer()
         updateClipChip()
@@ -967,7 +1106,7 @@ class KeyboardView(context: Context) : View(context) {
         pressedRow.fill(NONE)
         pressedKey.fill(NONE)
         displayedGeometry = null
-        keyboard.cancelPointers(now())
+        cancelPointers(now())
         letters.keyboardWidthDp = if (width > 0) width / density else 0f
         layerTopPx = barPx + keysHeightPx(lettersLayout.rows.size) - keysHeightPx(keyboardLayout.rows.size)
         restGeometry = if (width > 0) KeyboardGeometry.compute(keyboardLayout, width.toFloat(), rowHeightPx, rowGapPx) else null
@@ -993,7 +1132,12 @@ class KeyboardView(context: Context) : View(context) {
         val frame = keyboard.frame
         val unit = width / KeyboardLayout.ROW_UNITS
         val rows = keyboardLayout.rows
+        val extreme = activeExtreme()
+        val extremePending = extreme?.advance(now, animatorScale) ?: false
+        if (extreme != null) drawExtremeZone(canvas, extreme, unit)
         for (r in 0 until rows.size) {
+            // La zone des lettres du mode extrême est dessinée à part : les touches ne bougent pas, elles grandissent et s'éteignent.
+            if (extreme != null && r < ExtremeLayouts.LETTER_ROWS) continue
             val row = rows[r]
             val keys = row.keys
             val top = layerTopPx + r * (rowHeightPx + rowGapPx)
@@ -1010,10 +1154,50 @@ class KeyboardView(context: Context) : View(context) {
         drawAccessibilityFocus(canvas)
         // Le dessin suivant n'est utile que si l'image peut changer (pas pendant le gel).
         if (keyboard.pointersDown == 0) {
-            if (keyboard.isAnimating) {
+            if (keyboard.isAnimating || extreme?.isAnimating == true) {
                 postInvalidateOnAnimation()
-            } else if (pending) {
-                postInvalidateDelayed(maxOf(1L, keyboard.nextUpdateTimeMs - now))
+            } else if (pending || extremePending) {
+                var next = Long.MAX_VALUE
+                if (pending) next = keyboard.nextUpdateTimeMs
+                if (extremePending) next = min(next, extreme.nextUpdateTimeMs)
+                postInvalidateDelayed(maxOf(1L, next - now))
+            }
+        }
+    }
+
+    /**
+     * Zone des lettres du mode extrême (§5.15) : d'abord les lettres inactives (sans fond, libellé estompé, contour
+     * pointillé), puis les actives par-dessus, chacune pouvant déborder dans les cases inactives voisines à hauteur de
+     * la croissance de son libellé (au plus 0,15 case).
+     */
+    private fun drawExtremeZone(canvas: Canvas, extreme: ExtremeKeyboard, unit: Float) {
+        val renderer = extremeRenderer ?: return
+        val frame = extreme.frame
+        for (pass in 0..1) {
+            for (i in 0 until extreme.zoneSize) {
+                val key = extreme.zoneKey(i)
+                if (key.kind == KeyKind.EMPTY) continue
+                val inactive = renderer.isInactive(i)
+                if (inactive == (pass == 1)) continue
+                val r = extreme.zoneRow(i)
+                val k = extreme.zoneKeyIndex(i)
+                val top = layerTopPx + r * (rowHeightPx + rowGapPx)
+                var left = renderer.leftUnit(i) * unit
+                val rightUnit = renderer.rightUnit(i)
+                var right = if (rightUnit >= KeyboardLayout.ROW_UNITS - EDGE_UNITS) width.toFloat() else rightUnit * unit
+                var up = 0f
+                var down = 0f
+                val overflow = if (inactive) 0f else extreme.overflow(r, k)
+                if (overflow > 0f) {
+                    val growX = overflow * (right - left)
+                    val growY = overflow * rowHeightPx
+                    if (renderer.leftInactive(i)) left -= growX
+                    if (renderer.rightInactive(i)) right += growX
+                    if (renderer.aboveInactive(i)) up = growY
+                    if (renderer.belowInactive(i)) down = growY
+                }
+                drawKey(canvas, key, r, k, left, top, right, frame.opacity(r, k), frame.labelScale(r, k), up, down)
+                if (inactive) renderer.drawInactiveOutline(canvas, keyRect, cornerPx, labelColor, KeyStyle.INACTIVE_OUTLINE_ALPHA)
             }
         }
     }
@@ -1149,16 +1333,20 @@ class KeyboardView(context: Context) : View(context) {
         right: Float,
         opacity: Float,
         labelScale: Float,
+        growUp: Float = 0f,
+        growDown: Float = 0f,
     ) {
         // Emplacement vide d'un pavé : rien n'est dessiné (§8.1).
         if (key.kind == KeyKind.EMPTY) return
-        keyRect.set(left + keyInsetPx, top, right - keyInsetPx, top + rowHeightPx)
+        keyRect.set(left + keyInsetPx, top - growUp, right - keyInsetPx, top + rowHeightPx + growDown)
         val isLetterLike = key.kind == KeyKind.LETTER || key.kind == KeyKind.SPACE || key.kind == KeyKind.CHARACTER ||
-            key.kind == KeyKind.DECIMAL
+            key.kind == KeyKind.DECIMAL || key.kind == KeyKind.CONTEXT_SIGN
         val color = when {
             isHeld(row, index) -> pressedColor
             // Majuscule active ou verrouillée : `⇧` toujours visible (§7.1).
             key.kind == KeyKind.SHIFT && shift != ShiftState.OFF -> pressedColor
+            // `✦` : toutes les lettres sont libres pour un mot ou verrouillées (§5.15).
+            key.kind == KeyKind.FREE && free != FreeMode.MAGIC -> pressedColor
             key.kind == KeyKind.PC && PcKey.of(key.label)?.modifier?.let { it in activeModifiers } == true -> pressedColor
             key.kind == KeyKind.NAV && navSelecting && NavKey.of(key.label) == NavKey.SELECT -> pressedColor
             isLetterLike -> keyColor
@@ -1174,7 +1362,9 @@ class KeyboardView(context: Context) : View(context) {
         }
         val label = when {
             key.kind == KeyKind.SHIFT && shift == ShiftState.LOCKED -> CAPS_LOCK
+            key.kind == KeyKind.FREE && free != FreeMode.MAGIC -> ExtremeLayouts.FREE_ACTIVE_LABEL
             symbolsShown -> symbolLabels[row][index]
+            key.kind == KeyKind.CONTEXT_SIGN -> contextSign
             shift != ShiftState.OFF -> upperLabels[row][index]
             else -> lowerLabels[row][index]
         }
@@ -1182,7 +1372,7 @@ class KeyboardView(context: Context) : View(context) {
         val letter = key.kind == KeyKind.LETTER
         // `⇧` et les libellés d'action de `↵` (flèches) restent lisibles à la taille des lettres.
         val large = letter || key.kind == KeyKind.CHARACTER || key.kind == KeyKind.DECIMAL || key.kind == KeyKind.SHIFT ||
-            key.kind == KeyKind.ENTER
+            key.kind == KeyKind.ENTER || key.kind == KeyKind.FREE || key.kind == KeyKind.CONTEXT_SIGN
         val paint = if (large) letterPaint else functionPaint
         // Seul le libellé des lettres change d'échelle ; la ligne de base suit la taille du texte.
         val scale = if (letter) labelScale else 1f
@@ -1190,6 +1380,12 @@ class KeyboardView(context: Context) : View(context) {
         paint.textSize = (if (paint === letterPaint) letterTextPx else functionTextPx) * scale
         paint.alpha = (Color.alpha(labelColor) * KeyStyle.labelOpacity(opacity)).toInt()
         canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baseline, paint)
+        // Saisie libre verrouillée : le cadenas reste affiché sur `✦` (§5.15).
+        if (key.kind == KeyKind.FREE && free == FreeMode.LOCKED) {
+            smallPaint.alpha = Color.alpha(labelColor)
+            canvas.drawText(KeyPopups.FREE_LOCK_LABEL, keyRect.right - SMALL_MARGIN_DP * 2 * density, keyRect.top + smallPaint.textSize, smallPaint)
+            return
+        }
         // Majuscule verrouillée : affichée en permanence sur `?123` / `ABC` (§5.7).
         if (shift == ShiftState.LOCKED && (key.kind == KeyKind.SYMBOLS || key.kind == KeyKind.LETTERS)) {
             smallPaint.alpha = Color.alpha(labelColor)
@@ -1308,7 +1504,7 @@ class KeyboardView(context: Context) : View(context) {
                 if (drawerOpen) setDrawerOpen(false, animate = true)
                 // Un deuxième doigt valide le menu ouvert, comme un relâchement.
                 if (popupItems.isNotEmpty()) commitPopup()
-                keyboard.pointerDown(now)
+                pointerDown(now)
                 if (keyboard.pointersDown == 1 || displayedGeometry == null) displayedGeometry = displayedGeometry(rest)
                 val decoded = decode(x, y, rest)
                 press(id, decoded?.rowIndex ?: NONE, decoded?.keyIndex ?: NONE)
@@ -1386,7 +1582,7 @@ class KeyboardView(context: Context) : View(context) {
                 if (id == longPressPointer) cancelPendingPopup()
                 if (id == popupPointer) {
                     if (id < MAX_POINTERS) press(id, NONE, NONE)
-                    keyboard.pointerUp(now)
+                    pointerUp(now)
                     commitPopup()
                     return true
                 }
@@ -1395,7 +1591,7 @@ class KeyboardView(context: Context) : View(context) {
                     drags[id] = null
                     press(id, NONE, NONE)
                     downKey[id] = null
-                    keyboard.pointerUp(now)
+                    pointerUp(now)
                     invalidate()
                     return true
                 }
@@ -1405,7 +1601,7 @@ class KeyboardView(context: Context) : View(context) {
                 val decoded = if (id < MAX_POINTERS) decode(x, y, rest) else null
                 // Position de la frappe pour le modèle spatial : lettres et touches de fonction apprises, tapées sur la
                 // disposition principale (`TapOffset.of` rend null pour les autres touches).
-                val offset = if (decoded?.key != null && !symbolsShown) {
+                val offset = if (decoded?.key != null && !symbolsShown && extreme == null) {
                     TapOffset.of(x, y - layerTopPx, rest.rows[decoded.rowIndex][decoded.keyIndex])
                 } else {
                     null
@@ -1419,7 +1615,7 @@ class KeyboardView(context: Context) : View(context) {
                     press(id, NONE, NONE)
                     downKey[id] = null
                 }
-                keyboard.pointerUp(now)
+                pointerUp(now)
                 invalidate()
                 if (target != null) dispatch(target, swipeUp, if (swipeUp) null else offset)
             }
@@ -1440,7 +1636,7 @@ class KeyboardView(context: Context) : View(context) {
                 drawerDragging = false
                 cancelPendingPopup()
                 closePopup()
-                keyboard.cancelPointers(now)
+                cancelPointers(now)
                 invalidate()
             }
             else -> return false
@@ -1547,7 +1743,7 @@ class KeyboardView(context: Context) : View(context) {
         if (fieldKeyboard.symbols == null) return emptyList()
         val menu = if (symbolsShown) SymbolsMenu.NONE else fieldKeyboard.symbolsMenu
         val bar = fieldKeyboard.showsBar
-        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar)
+        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar, signs = contextSigns)
     }
 
     private fun openPopup() {
@@ -1595,7 +1791,8 @@ class KeyboardView(context: Context) : View(context) {
         KeyboardGeometry.compute(keyboardLayout, rest.width, rest.rowHeight, rest.rowGap, keyboard.frame.widthsByRow())
 
     /** Résultat du décodage au point `(x, y)` de la vue (tampon réutilisé), ou `null` hors du clavier. */
-    private fun decode(x: Float, y: Float, rest: KeyboardGeometry): TapDecoding? {
+    private fun decode(x: Float, y: Float, rest: KeyboardGeometry): DecodedTap? {
+        activeExtreme()?.let { return if (it.decode(x, y - layerTopPx, rest, extremeDecoding)) extremeDecoding else null }
         val displayed = displayedGeometry ?: return null
         return keyboard.decode(x, y - layerTopPx, displayed, rest)
     }
@@ -1620,6 +1817,7 @@ class KeyboardView(context: Context) : View(context) {
         private const val MAX_POINTERS = 10
         private const val NONE = -1
         private const val CENTER_SLOT = 1
+        private const val EDGE_UNITS = 0.001f
         private const val KEY_INSET_DP = 2f
         private const val KEY_CORNER_DP = 6f
         private const val LETTER_TEXT_SP = 22f

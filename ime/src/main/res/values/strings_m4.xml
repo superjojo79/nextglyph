@@ -11,6 +11,10 @@
     <string name="pref_adaptation_calm">Calm</string>
     <string name="pref_adaptation_calm_reinforced">Reinforced calm</string>
     <string name="pref_adaptation_elastic">Elastic</string>
+    <string name="pref_adaptation_extreme">Extreme (experimental)</string>
+    <string name="pref_extreme_layout">Extreme mode layout</string>
+    <string name="pref_extreme_layout_classic">Classic</string>
+    <string name="pref_extreme_layout_alphabetic">Alphabetical</string>
     <string name="pref_row_height">Row height</string>
     <string name="pref_row_height_value">%1$d dp</string>
     <string name="pref_bottom_margin">Bottom margin (above system buttons)</string>
@@ -101,6 +105,10 @@
     <string name="a11y_shift">Shift</string>
     <string name="a11y_shift_on">on</string>
     <string name="a11y_shift_locked">locked</string>
+    <string name="a11y_free">Free letters</string>
+    <string name="a11y_free_word">for one word</string>
+    <string name="a11y_free_locked">locked</string>
+    <string name="a11y_key_inactive">%1$s, inactive</string>
     <string name="a11y_suggestion">Suggestion %1$s</string>
     <string name="a11y_inserted">Inserted: %1$s</string>
     <string name="pref_section_stats">Typing measurements</string>
