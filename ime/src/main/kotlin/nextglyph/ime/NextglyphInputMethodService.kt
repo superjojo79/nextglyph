@@ -21,6 +21,8 @@ import nextglyph.engine.clipboard.ClipboardHistory
 import nextglyph.engine.clipboard.RecentClip
 import nextglyph.engine.contacts.ContactName
 import nextglyph.engine.emoji.EmojiRecents
+import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ProtectedLetters
 import nextglyph.engine.input.EnterBehavior
 import nextglyph.engine.input.ContextAction
 import nextglyph.engine.input.NavCommand
@@ -83,6 +85,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private val target = InputConnectionTarget { currentInputConnection }
     private val session = InputSession(target)
     private val source = DistributionSource { prefix -> session.distribution(prefix) }
+    private val extremeSource = DistributionSource { prefix -> session.typingDistribution(prefix) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var services: AppServices
     private var settings = KeyboardSettings()
@@ -151,7 +154,7 @@ class NextglyphInputMethodService : InputMethodService() {
         decimalPolicy = DecimalSeparatorPolicy(DecimalSeparators.preferred(locale))
         settings = services.settings
         layoutKind = settings.layoutFor(locale?.language)
-        fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind, textRowHeightDp = settings.rowHeightDp.toFloat(), wideSpace = wideSpace())
+        fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind, textRowHeightDp = settings.rowHeightDp.toFloat(), wideSpace = wideSpace(), extreme = extremeKind())
         session.setEditConfig(settings.editConfig)
         session.onStateChanged = { state ->
             keyboardView?.setState(state)
@@ -235,6 +238,8 @@ class NextglyphInputMethodService : InputMethodService() {
         adaptationAllowed = field.adaptation
         adaptationMode = settings.adaptationMode
         haptics = settings.haptics
+        prudence = settings.prudence
+        protection = ProtectedLetters { session.protectedLetters(it) }
         bottomMarginDp = settings.bottomMarginDp
         services.learned.data?.let { spatialModel = it.spatial }
         languages = session.predictor?.languages.orEmpty()
@@ -250,6 +255,7 @@ class NextglyphInputMethodService : InputMethodService() {
                 is PopupAction.Text -> onPopupText(action.text)
                 is PopupAction.LockLanguage -> session.lockLanguage(action.language)
                 PopupAction.CapsLock -> session.toggleCapsLock()
+                PopupAction.FreeLock -> session.onFreeKeyLongPress()
                 is PopupAction.ClassicLayout -> switchClassic(action.enabled)
                 PopupAction.OpenSettings -> openSettings()
                 is PopupAction.SetAdaptation -> savePreference(KeyboardSettings.KEY_ADAPTATION, KeyboardSettings.storedName(action.mode))
@@ -275,7 +281,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
             override fun onBarItemLongPress(index: Int) = forgetSuggestion(index)
         }
-        setSource(if (session.predictor != null) source else null)
+        setSource(if (session.predictor != null) source else null, if (session.predictor != null) extremeSource else null)
         setState(session.state)
         keyboardView = this
     }
@@ -333,7 +339,7 @@ class NextglyphInputMethodService : InputMethodService() {
         fieldInputType = info.inputType
         val profile = InputProfileResolver.resolve(info.inputType, info.imeOptions, info.privateImeOptions)
         val enter = EnterBehaviorResolver.resolve(info.imeOptions, info.inputType)
-        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace())
+        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
             .withClassic(keepClassic)
         pcModifiers.reset()
         showModifiers()
@@ -399,6 +405,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private fun onKeyPressed(key: Key, upper: Boolean, offset: TapOffset?) {
         when (key.kind) {
             KeyKind.SHIFT -> session.onShiftKey(SystemClock.uptimeMillis(), ViewConfiguration.getDoubleTapTimeout().toLong())
+            KeyKind.FREE -> session.onFreeKey(SystemClock.uptimeMillis(), ViewConfiguration.getDoubleTapTimeout().toLong())
             KeyKind.DECIMAL -> onDecimalKey()
             KeyKind.SPACE -> if (upper) session.onSpaceSwipeUp() else session.onKey(key, upper, offset)
             KeyKind.PC -> onPcKey(key)
@@ -545,7 +552,7 @@ class NextglyphInputMethodService : InputMethodService() {
         session.setNextWordModels(nextWordModels)
         keyboardView?.let { view ->
             view.languages = stack.languages
-            view.setSource(source)
+            view.setSource(source, extremeSource)
             view.setState(session.state)
         }
     }
@@ -559,14 +566,16 @@ class NextglyphInputMethodService : InputMethodService() {
         keyboardView?.let { view ->
             view.adaptationMode = settings.adaptationMode
             view.haptics = settings.haptics
+            view.prudence = settings.prudence
             view.bottomMarginDp = settings.bottomMarginDp
         }
         val kindChanged = kind != layoutKind
         if (kindChanged || settings.rowHeightDp != previous.rowHeightDp || settings.wideSpace != previous.wideSpace ||
-            settings.autocommit != previous.autocommit || settings.prudence != previous.prudence || settings.nextWord != previous.nextWord
+            settings.autocommit != previous.autocommit || settings.prudence != previous.prudence || settings.nextWord != previous.nextWord ||
+            settings.extreme != previous.extreme || settings.extremeLayout != previous.extremeLayout
         ) {
             layoutKind = kind
-            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace())
+            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
             session.onFinishInput()
             startField(field.enter, -1, -1)
         }
@@ -575,6 +584,9 @@ class NextglyphInputMethodService : InputMethodService() {
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
     }
+
+    /** Disposition du mode extrême (§5.15) si le réglage « Extrême (expérimental) » est actif, sinon `null`. */
+    private fun extremeKind(): ExtremeLayoutKind? = if (settings.extreme) settings.extremeLayout else null
 
     /** « Espace large » (§5.1) : réglage actif et écran d'au moins 400 dp de large. */
     private fun wideSpace(): Boolean =

@@ -1,5 +1,8 @@
 package nextglyph.engine.session
 
+import nextglyph.engine.extreme.ExtremeActivation
+import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ExtremeLayouts
 import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.KeyboardMetrics
@@ -28,7 +31,11 @@ import nextglyph.engine.profile.ProfileLayouts
  * @property showsBar barre au-dessus des touches (profils à disposition compacte seulement).
  * @property symbolsMenu contenu du menu d'appui long sur `?123`.
  * @property wideSpace réglage « Espace large » (§5.1) : appliqué aux dispositions compactes seulement.
- * @property id identifiant de la paire ([main], [symbols]) : deux claviers de même [id] ont les mêmes dispositions.
+ * @property extremeKind disposition du mode extrême (§5.15) demandée par le réglage, ou `null`.
+ * @property extremeLayout disposition à quatre rangées du mode extrême, ou `null` : le réglage est désactivé, ou le champ n'est
+ *   pas de la prose ([ExtremeActivation.isProse]), ou l'échappatoire « Classique » est active. La vue l'affiche à la place de
+ *   [main] tant que le mode est actif (portrait, sans TalkBack : [ExtremeActivation.isActive]).
+ * @property id identifiant de la paire ([main], [symbols]) et du mode extrême : deux claviers de même [id] ont les mêmes dispositions.
  */
 class FieldKeyboard private constructor(
     val requested: InputProfile,
@@ -37,6 +44,7 @@ class FieldKeyboard private constructor(
     val decimalLabel: Char,
     private val textRowHeightDp: Float,
     val wideSpace: Boolean,
+    val extremeKind: ExtremeLayoutKind? = null,
 ) {
     val profile: InputProfile = if (classic) InputProfileResolver.classic(requested) else requested
 
@@ -51,6 +59,9 @@ class FieldKeyboard private constructor(
     }
 
     val rowHeightDp: Float = ProfileLayouts.rowHeightDp(profile, textRowHeightDp)
+
+    val extremeLayout: KeyboardLayout? =
+        if (extremeKind != null && !classic && ExtremeActivation.isProse(profile)) ExtremeLayouts.of(extremeKind, kind) else null
 
     val showsBar: Boolean = profile.layout == ProfileLayout.COMPACT
 
@@ -67,6 +78,7 @@ class FieldKeyboard private constructor(
         append(main.role).append('/').append(main.kind)
         append('/').append(profile.numberSigned).append('/').append(profile.numberDecimal).append('/').append(decimalLabel)
         append('/').append(profile.dateTimeVariant).append('/').append(widen)
+        append('/').append(if (extremeLayout != null) extremeKind else null)
     }
 
     /**
@@ -74,14 +86,14 @@ class FieldKeyboard private constructor(
      * celui demandé, ou si le profil n'a pas de disposition compacte.
      */
     fun withClassic(enabled: Boolean): FieldKeyboard =
-        if (enabled == classic || !canUseClassic) this else FieldKeyboard(requested, enabled, kind, decimalLabel, textRowHeightDp, wideSpace)
+        if (enabled == classic || !canUseClassic) this else FieldKeyboard(requested, enabled, kind, decimalLabel, textRowHeightDp, wideSpace, extremeKind)
 
     /**
      * Le même champ avec le séparateur décimal [label] (appris par `DecimalSeparatorPolicy`, §8.1) ; `this` si
      * c'est déjà le sien.
      */
     fun withDecimalLabel(label: Char): FieldKeyboard =
-        if (label == decimalLabel) this else FieldKeyboard(requested, classic, kind, label, textRowHeightDp, wideSpace)
+        if (label == decimalLabel) this else FieldKeyboard(requested, classic, kind, label, textRowHeightDp, wideSpace, extremeKind)
 
     companion object {
         /**
@@ -91,6 +103,7 @@ class FieldKeyboard private constructor(
          * @param decimalLabel séparateur décimal affiché sur le pavé numérique (§8.1).
          * @param textRowHeightDp hauteur des rangées hors pavés (réglage, §13).
          * @param wideSpace réglage « Espace large » actif et écran assez large (§5.1).
+         * @param extreme disposition du mode extrême choisie, ou `null` si le réglage « Extrême » n'est pas actif (§5.15).
          */
         fun of(
             profile: InputProfile,
@@ -98,6 +111,7 @@ class FieldKeyboard private constructor(
             decimalLabel: Char = ',',
             textRowHeightDp: Float = KeyboardMetrics.DEFAULT_ROW_HEIGHT_DP,
             wideSpace: Boolean = false,
-        ): FieldKeyboard = FieldKeyboard(profile, false, kind, decimalLabel, textRowHeightDp, wideSpace)
+            extreme: ExtremeLayoutKind? = null,
+        ): FieldKeyboard = FieldKeyboard(profile, false, kind, decimalLabel, textRowHeightDp, wideSpace, extreme)
     }
 }

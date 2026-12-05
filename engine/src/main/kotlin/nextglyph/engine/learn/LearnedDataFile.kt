@@ -60,6 +60,7 @@ class LoadResult(val data: LearnedData, val issues: List<LoadIssue>) {
  * | 1 | Dictionnaire personnel | `n` promus puis `m` en attente (`varInt`), du moins récent au plus récent ; chaque mot : langue (chaîne), nombre de formes, puis (forme, compteur) |
  * | 2 | Refus | `n` (`varInt`), puis (texte tapé, texte inséré, compteur), du moins récent au plus récent |
  * | 3 | Modèle spatial | version 2 : 26 lettres `a`–`z` puis 4 touches de fonction (`SpatialModel.LEARNED_KEYS` : espace, entrée, ⌫, `?123`) ; chaque entrée : frappes (`varInt`), moyennes x et y, variances x et y (`double`). La version 1 (26 lettres seules) est encore lue, touches vides |
+ * | 4 | Signes (écrite seulement s'il y en a) | `n` (`varInt`), puis (signe, compteur), sans ordre de frappe ni date |
  *
  * **Lecture tolérante.** Chaque section porte sa somme de contrôle : un octet altéré est toujours
  * détecté. La lecture s'arrête à la première section illisible (sa longueur n'est plus fiable) en
@@ -79,12 +80,14 @@ object LearnedDataFile {
     private const val TAG_PERSONAL = 1
     private const val TAG_REJECTIONS = 2
     private const val TAG_SPATIAL = 3
+    private const val TAG_SIGNS = 4
     private const val SECTION_VERSION = 1
 
     /** Version de la section du modèle spatial : 2 depuis l'ajout des touches de fonction (1 : lettres seules). */
     private const val SPATIAL_VERSION = 2
     private const val MAX_LANGUAGE_BYTES = 8
     private const val MAX_FORM_BYTES = 256
+    private const val MAX_SIGN_BYTES = 4
     private const val MAX_TEXT_BYTES = 4 * PersistentRejectionStore.MAX_TEXT_LENGTH
 
     /** Écrit l'état [data] dans [out] (sans le fermer) ; l'écriture est d'un bloc, après construction en mémoire. */
@@ -92,10 +95,13 @@ object LearnedDataFile {
         val file = ByteWriter()
         file.bytes(MAGIC)
         file.u16(VERSION)
-        file.u8(SECTIONS)
+        // La section des signes n'est écrite que s'il y en a : le fichier reste sinon identique à celui d'avant elle.
+        val signs = !data.signs.isEmpty
+        file.u8(if (signs) SECTIONS + 1 else SECTIONS)
         section(file, TAG_PERSONAL, SECTION_VERSION, personalPayload(data.personal))
         section(file, TAG_REJECTIONS, SECTION_VERSION, rejectionsPayload(data.rejections))
         section(file, TAG_SPATIAL, SPATIAL_VERSION, spatialPayload(data.spatial))
+        if (signs) section(file, TAG_SIGNS, SECTION_VERSION, signsPayload(data.signs))
         out.write(file.toByteArray())
         out.flush()
     }
@@ -160,6 +166,7 @@ object LearnedDataFile {
                         require(sectionVersion in 1..SPATIAL_VERSION) { "version de section $sectionVersion non prise en charge" }
                         readSpatial(ByteReader(payload), data.spatial, if (sectionVersion == 1) SPATIAL_LETTERS else SPATIAL_LETTERS + SpatialModel.LEARNED_KEYS.size)
                     }
+                    TAG_SIGNS -> readSigns(known(sectionVersion, SECTION_VERSION, payload), data.signs)
                     else -> Unit // Section d'une version plus récente : ignorée.
                 }
             } catch (e: IllegalArgumentException) {
@@ -240,6 +247,23 @@ object LearnedDataFile {
         }
         r.requireEnd()
         store.restore(entries)
+    }
+
+    private fun signsPayload(signs: SignCounts): ByteArray {
+        val entries = signs.snapshot()
+        val w = ByteWriter()
+        w.varInt(entries.size)
+        for ((sign, count) in entries) {
+            w.string(sign)
+            w.varInt(count)
+        }
+        return w.toByteArray()
+    }
+
+    private fun readSigns(r: ByteReader, signs: SignCounts) {
+        val entries = List(r.varInt(SignCounts.TRACKED.size)) { r.string(MAX_SIGN_BYTES) to r.varInt(SignCounts.MAX_COUNT) }
+        r.requireEnd()
+        signs.restore(entries)
     }
 
     private fun spatialPayload(model: SpatialModel): ByteArray {

@@ -8,6 +8,17 @@ import { NNBSP } from '../src/punctuation.js';
 const mini = (overrides = {}) => new Engine({ fr: MINI_FR, en: MINI_EN }, { ...defaults(), ...overrides });
 
 describe('HappyPath', () => {
+  it('suggestions : deux formes qui ne diffèrent que par la casse ne s’affichent qu’une fois', () => {
+    const e = new Engine(
+      { fr: [{ w: 'bon', f: 100 }, { w: 'Bon', f: 50 }, { w: 'bonne', f: 40 }], en: [{ w: 'x', f: 1 }] },
+      { ...defaults() },
+    );
+    typeText(e, 'bon');
+    const texts = e.editor.view().bar.items.filter(Boolean).map((i) => i.text);
+    assert.equal(new Set(texts).size, texts.length, texts.join(' | '));
+    assert.ok(texts.includes('Bon') && texts.includes('Bonne'));
+  });
+
   it('espace : valide un mot par correction, annulable par ⌫ immédiat', () => {
     const e = mini();
     typeText(e, 'bonjoru ');

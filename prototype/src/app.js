@@ -8,6 +8,7 @@ import { decodeTap, hitTest } from './decoder.js';
 import { LAYOUTS, ROW_UNITS } from './layout.js';
 import { TapLog } from './log.js';
 import { SCHEMA, defaults, sanitize, sanitizeValue } from './settings.js';
+import { createMeasurePanel } from './measure-ui.js';
 
 const STORAGE_KEY = 'nextglyph-prototype-settings';
 const GAP_PX = 4;
@@ -59,6 +60,7 @@ function saveSettings() {
 const settings = loadSettings();
 const log = new TapLog();
 let engine = null;
+let panel = null;
 let freezer = null;
 let keyEls = new Map();
 let shownLayout = null;
@@ -266,6 +268,7 @@ function handleTap(point, now) {
   const editor = engine.editor;
   const prefix = editor.composing;
   let produced = hit.id;
+  panel?.tap(hit.kind === 'letter' ? 'letter' : hit.kind === 'space' ? 'space' : hit.id === 'back' ? 'back' : hit.id === 'enter' ? 'enter' : 'other');
   if (hit.kind === 'letter') {
     const dist = editor.distribution();
     const letterKeys = layout.keys.filter((k) => k.kind === 'letter');
@@ -284,6 +287,7 @@ function handleTap(point, now) {
     editor.backspace();
   } else if (hit.id === 'enter') {
     editor.enter();
+    panel?.enter(editor.committed);
   }
   log.add({
     t: Math.round(now * 10) / 10,
@@ -401,12 +405,14 @@ $('btn-settings').addEventListener('click', () => {
   $('btn-settings').setAttribute('aria-expanded', String(open));
 });
 
-$('btn-clear').addEventListener('click', () => {
+function resetField() {
   engine.editor.reset();
   engine.tracker.words = [];
   engine.tracker.sentence = 0;
-  refresh({ forceLayout: true });
-});
+  if (freezer) refresh({ forceLayout: true });
+}
+
+$('btn-clear').addEventListener('click', resetField);
 
 $('btn-reset').addEventListener('click', () => {
   Object.assign(settings, defaults());
@@ -457,6 +463,14 @@ async function start() {
     return;
   }
   freezer = new LayoutFreezer({ fastTypingMs: settings['adapt.fastTypingMs'] });
+  panel = createMeasurePanel({
+    root: $('measure'),
+    mode: 'normal',
+    resetField,
+    onLang: (lang) => {
+      engine.tracker.preferred = lang;
+    },
+  });
   applyCssSettings();
   buildKeyboard();
   buildSettingsForm();

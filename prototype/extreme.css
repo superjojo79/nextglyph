@@ -1,0 +1,69 @@
+/* Styles propres au mode extrême ; complète style.css. */
+
+.target {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.target[hidden] { display: none; }
+
+.measure { margin-top: 6px; font-size: 0.9rem; }
+.measure summary { cursor: pointer; color: var(--muted); }
+.measure .m-controls, .measure .m-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.measure .m-results { white-space: pre-wrap; margin: 4px 0; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+.measure select { font: inherit; }
+
+.top a { text-decoration: none; padding: 6px 4px; }
+
+/* Grille extrême : 3 rangées de 9 cases + rangée de fonctions ; hauteur 4 rangées. */
+.xkb { height: calc(4 * var(--row-h) + 3 * var(--gap)); }
+.xkb .xk { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.xkb .xk .face {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--key);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+  font-size: 1.2rem;
+  overflow: hidden;
+  transition:
+    left var(--anim) ease-out,
+    top var(--anim) ease-out,
+    width var(--anim) ease-out,
+    height var(--anim) ease-out,
+    opacity var(--anim) ease-out,
+    background-color var(--anim) ease-out;
+}
+.xkb .xk .lbl { transform: scale(var(--ls, 1)); transition: transform var(--anim) ease-out, color var(--anim) ease-out; }
+.xkb .xk.inactive .face {
+  background: transparent;
+  box-shadow: none;
+  color: var(--inactive-fg, var(--muted));
+}
+.xkb.dashed .xk.inactive .face { border: 1px dashed var(--inactive-fg, var(--muted)); }
+.xkb .xk.fn .face { background: var(--key-fn); font-size: 0.95rem; }
+.xkb .xk.pressed .face, .xkb .xk.flash .face { background: var(--key-active); }
+.xkb .xk.inactive.flash .face { background: transparent; }
+.xkb .xk.escape-word .face { background: var(--key-active); }
+.xkb .xk.escape-locked .face { background: var(--key-active); box-shadow: inset 0 -4px 0 var(--accent); }
+.xkb .xk.hint .face { animation: hint 700ms ease-in-out 3; }
+@keyframes hint { 50% { box-shadow: 0 0 0 3px var(--accent); } }
+.xkb .xk .sp small { font-size: 0.7rem; opacity: 0.8; margin-left: 2px; }
+
+.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.55; }
+.zones[hidden] { display: none; }
+
+.bar .accent { background: var(--key-fn); font-weight: 700; flex: none; }
+.bar.with-accent { grid-template-columns: 2.5rem repeat(3, 1fr); }
+
+.top { flex-wrap: wrap; }
+.layout-pick select { font: inherit; }
+
+/* Menu de l'appui long sur la touche de ponctuation dynamique. */
+.signs { display: flex; gap: 4px; padding: 4px 0; }
+.signs button { flex: 1; min-height: 44px; font-size: 1.3rem; border-radius: 6px; border: 0; background: var(--key-active); color: inherit; }

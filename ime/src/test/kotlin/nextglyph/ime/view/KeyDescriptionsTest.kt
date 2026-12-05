@@ -1,5 +1,6 @@
 package nextglyph.ime.view
 
+import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.layout.Key
@@ -30,6 +31,8 @@ class KeyDescriptionsTest {
         R.string.a11y_navigation to "navigation", R.string.a11y_drawer_pc to "touches PC", R.string.a11y_settings to "réglages",
         R.string.a11y_drawer_adaptation to "mode", R.string.a11y_drawer_layout to "disposition", R.string.a11y_drawer_classic to "classique",
         R.string.a11y_drawer_adaptive to "adaptative", R.string.a11y_clip_chip to "coller",
+        R.string.a11y_free to "lettres libres", R.string.a11y_free_word to "pour un mot", R.string.a11y_free_locked to "verrouillées",
+        R.string.a11y_key_inactive to "inactive",
     )
     private val descriptions = KeyDescriptions { id, arg -> names.getValue(id) + (arg?.let { "($it)" } ?: "") }
 
@@ -38,6 +41,18 @@ class KeyDescriptionsTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `la touche libre et ses états sont nommés`() {
+            assertThat(describe(KeyKind.FREE, "✦")).isEqualTo("lettres libres")
+            assertThat(descriptions.freeState(FreeMode.WORD)).isEqualTo("pour un mot")
+            assertThat(descriptions.freeState(FreeMode.LOCKED)).isEqualTo("verrouillées")
+        }
+
+        @Test
+        fun `une lettre désactivée est décrite inactive`() {
+            assertThat(descriptions.inactive("e")).isEqualTo("inactive(e)")
+        }
+
 
         @Test
         fun `une lettre se lit en capitale quand la majuscule est active`() {
@@ -111,6 +126,11 @@ class KeyDescriptionsTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `le mode magique n'a pas d'état annoncé`() {
+            assertThat(descriptions.freeState(FreeMode.MAGIC)).isNull()
+        }
+
 
         @Test
         fun `un emplacement vide n'a pas de nœud`() {

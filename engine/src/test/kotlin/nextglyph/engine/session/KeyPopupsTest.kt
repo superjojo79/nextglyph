@@ -17,6 +17,23 @@ class KeyPopupsTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `la touche de ponctuation dynamique propose les signes courants`() {
+            val key = nextglyph.engine.layout.Key.contextSign(1f)
+
+            assertThat(KeyPopups.forKey(key, upper = false, languages = emptyList()).map { it.label })
+                .containsExactly("'", ",", ".", "-", "?", "!", ":", "…")
+            assertThat(KeyPopups.hint(key)).isEqualTo(KeyPopups.MENU_HINT)
+        }
+
+        @Test
+        fun `la touche libre propose le verrouillage`() {
+            val items = KeyPopups.forKey(Key(KeyKind.FREE, "✦", 1.2f), false, bilingual)
+
+            assertThat(items.map { it.action }).containsExactly(PopupAction.FreeLock)
+            assertThat(items.single().label).isEqualTo(KeyPopups.FREE_LOCK_LABEL)
+        }
+
+        @Test
         fun `appui long sur entrée - panneau des émojis, avec son indice`() {
             val enter = Key(KeyKind.ENTER, "↵", 1f)
 
@@ -126,6 +143,11 @@ class KeyPopupsTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `la touche libre n'a pas d'indice`() {
+            assertThat(KeyPopups.hint(Key(KeyKind.FREE, "✦", 1.2f))).isNull()
+        }
+
+        @Test
         fun `entrée sans panneau des émojis - ni menu ni indice`() {
             val enter = Key(KeyKind.ENTER, "↵", 1f)
 
@@ -175,6 +197,11 @@ class KeyPopupsTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `la touche libre propose le verrouillage même en saisie monolingue`() {
+            assertThat(KeyPopups.forKey(Key(KeyKind.FREE, "✦", 1.2f), false, listOf("fr"))).hasSize(1)
+        }
+
         @Test
         fun `touche des symboles sans menu (mot de passe) - pas d'indice`() {
             assertThat(KeyPopups.hint(Key(KeyKind.SYMBOLS, "?123", 1.5f), SymbolsMenu.NONE)).isNull()

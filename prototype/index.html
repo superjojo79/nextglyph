@@ -6,19 +6,23 @@
   <meta name="color-scheme" content="light dark">
   <title>NextGlyph — prototype du clavier</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="extreme.css">
 </head>
 <body>
   <header class="top">
     <strong>NextGlyph</strong> <span class="muted">prototype</span>
     <span class="spacer"></span>
+    <a href="extreme.html" class="muted">mode extrême</a>
     <button id="btn-clear" type="button">Vider</button>
     <button id="btn-settings" type="button" aria-expanded="false" aria-controls="settings">Réglages</button>
   </header>
 
   <main>
+    <div id="target" class="target" hidden></div>
     <div id="out" class="out" aria-live="polite" aria-label="Texte saisi"></div>
     <div id="error" class="error" hidden></div>
     <div id="data-source" class="muted data-source"></div>
+    <details id="measure" class="measure"></details>
   </main>
 
   <section id="settings" class="settings" hidden aria-label="Réglages">

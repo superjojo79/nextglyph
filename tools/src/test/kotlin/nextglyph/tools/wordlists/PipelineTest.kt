@@ -68,7 +68,7 @@ class PipelineTest {
         return WordListInputs(lexiqueZip, dico, scowl, fr, en)
     }
 
-    private fun manifest(dir: Path, ids: List<String>): Path {
+    private fun manifest(dir: Path, ids: List<String>, withEnglishAbbreviations: Boolean = true): Path {
         val names = mapOf(
             "lexique-4-10-fr" to "Lexique410.zip",
             "dicollecte-lexique-7-7-fr" to "lexique-grammalecte-fr-v7.7.zip",
@@ -80,6 +80,9 @@ class PipelineTest {
             """{"id":"$id","language":"fr","need":"a","url":"https://example.org/f/${names.getValue(id)}",""" +
                 """"sha256":"${"a".repeat(64)}","size":10,"license":"test"}"""
         }
+        // Les abréviations de messagerie sont versionnées à côté du manifeste.
+        Files.writeString(dir.resolve("abbreviations-fr.txt"), "# fr\nmdr\t60\nje\t900\nnombre\t700\n")
+        if (withEnglishAbbreviations) Files.writeString(dir.resolve("abbreviations-en.txt"), "lol\t30\n")
         return dir.resolve("sources.json").also { Files.writeString(it, """{"sources":[$sources]}""") }
     }
 
@@ -189,6 +192,24 @@ class PipelineTest {
         }
 
         @Test
+        fun `chaîne complète - les abréviations s'ajoutent aux listes, la plus grande fréquence l'emporte`(@TempDir dir: Path) {
+            val base = createInputs(dir)
+            manifest(dir, allIds)
+            val inputs = base.copy(abbreviationsFr = dir.resolve("abbreviations-fr.txt"), abbreviationsEn = dir.resolve("abbreviations-en.txt"))
+
+            WordListPipeline().run(inputs, dir.resolve("out"))
+
+            val lists = dir.resolve("out/wordlists")
+            // je : Lexique 2000 contre 900 -> 2000 ; nombre : 500 contre 700 -> 700 ; mdr : nouvelle forme
+            assertThat(Files.readAllLines(lists.resolve("fr.tsv"))).contains("je\t2000", "nombre\t700", "mdr\t60")
+            assertThat(Files.readAllLines(lists.resolve("fr-lexique.tsv"))).contains("je\t2000", "nombre\t700", "mdr\t60")
+            assertThat(Files.readAllLines(lists.resolve("fr-dicollecte.tsv"))).noneMatch { it.startsWith("mdr") }
+            assertThat(Files.readAllLines(lists.resolve("en.tsv"))).anyMatch { it.startsWith("lol\t") }
+            assertThat(Files.readString(lists.resolve("fr-stats.txt"))).contains("abréviations de messagerie : 3")
+            assertThat(Files.readString(lists.resolve("en-stats.txt"))).contains("abréviations de messagerie : 1")
+        }
+
+        @Test
         fun `chaîne complète - deux exécutions donnent des fichiers identiques`(@TempDir dir: Path) {
             val inputs = createInputs(dir)
 
@@ -274,6 +295,21 @@ class PipelineTest {
 
             assertThat(code).isEqualTo(BuildWordListsCli.EXIT_FAILURE)
             assertThat(captured.stderr).contains("Fichier absent").contains("fetchData")
+        }
+
+        @Test
+        fun `ligne de commande - fichier d'abréviations absent`(@TempDir dir: Path) {
+            createInputs(dir)
+            val manifest = manifest(dir, allIds, withEnglishAbbreviations = false)
+            val captured = Captured()
+
+            val code = BuildWordListsCli.run(
+                arrayOf(manifest.toString(), dir.resolve("data").toString(), dir.resolve("o").toString()),
+                captured.outStream, captured.errStream,
+            )
+
+            assertThat(code).isEqualTo(BuildWordListsCli.EXIT_FAILURE)
+            assertThat(captured.stderr).contains("Fichier d'abréviations absent").contains("abbreviations-en.txt")
         }
 
         @Test

@@ -48,6 +48,8 @@ Ces règles priment sur toute autre considération. Toute fonctionnalité qui le
 7. **Local uniquement.** Aucune donnée ne quitte l'appareil. La variante F-Droid n'a aucune permission `INTERNET`. La variante Google Play la déclare pour la seule mise à jour des dictionnaires (§10.7) : opt-in (réglage désactivé par défaut), à la demande (aucune tâche de fond), sans envoyer autre chose que la requête HTTPS des fichiers publics.
 8. **Le champ commande.** Le type du champ (`EditorInfo`) détermine le profil ; ses contraintes (chiffres uniquement, pas de suggestions, incognito) sont strictement respectées.
 
+
+**Mode extrême (expérimental, §5.15).** Réglage facultatif, désactivé par défaut, qui déroge sciemment aux principes 1, 2 et 4 dans les seuls champs de prose en portrait : une lettre peut s'agrandir dans les cases inactives voisines (1, dans la limite de 0,15 case ; les touches ne bougent pas), les lettres qui ne peuvent pas prolonger le mot sont désactivées (4) et les zones de frappe redistribuées (2 : aucun déplacement du centre, mais la zone réelle d'une lettre déborde de sa case). Les principes 3, 5, 6, 7 et 8 s'appliquent sans exception.
 ---
 
 ## 3. Glossaire
@@ -63,6 +65,8 @@ Ces règles priment sur toute autre considération. Toute fonctionnalité qui le
 | Validation (commit) | Insertion définitive du mot en cours dans le champ. |
 | Candidat dominant | Suggestion assez probable pour être insérée par l'espace (cf. §5.5). |
 | Espace automatique | Espace insérée par le clavier lors d'une validation, que la ponctuation peut remplacer. |
+| Ensemble actif `V(p)` | Mode extrême (§5.15) : plus petit ensemble de lettres de masse cumulée au moins `1 − ε` de `P(· \| p)`, plus les lettres protégées. Les autres lettres sont désactivées. |
+| Zone de frappe | Mode extrême : région de la zone des lettres où un tap donne une lettre ; diagramme de Voronoï pondéré des lettres actives. |
 
 ---
 
@@ -249,6 +253,15 @@ Le tiroir est une rangée de la hauteur de la barre, à droite de `<` ; elle gli
    Les contractions anglaises qui sont aussi des mots valides (`well`/`we'll`, `its`/`it's`, `were`/`we're`, `ill`/`I'll`, `cant`/`can't`, `id`/`I'd`) relèvent du cas 1 : jamais de remplacement automatique en V1, la variante reste proposée dans la barre.
 3. **Sinon** → on insère `t` tel quel. Le mot n'est **pas** ajouté au dictionnaire personnel à ce stade (cf. §10.5).
 
+**Apostrophe révélée par le mot suivant** (français, validation automatique active). Certaines formes sans apostrophe ne se corrigent qu'une fois le mot d'après connu ; la validation remplace alors les deux mots, avec la même annulation par ⌫ et le même apprentissage du refus. Le mot précédent doit être séparé par une seule espace, et un sigle n'est jamais touché :
+
+| Mot précédent | Devient | Devant |
+|---|---|---|
+| `dun` | `d'un` | tout mot |
+| `sil` | `s'il` | `vous te il ils y en faut le la les ne me nous` |
+| `nest` | `n'est` | `pas plus jamais rien que ce` |
+| `cet` | `c'est` | `un une le la les pas très trop bien mon ton son ça pour plus moi toi lui quoi de des du à comme tout vraiment` (jamais devant un nom) |
+
 Puis une espace automatique est insérée.
 
 **Prévisibilité :** dès que l'espace insérera autre chose que le texte tapé (candidat dominant, accent ou majuscule restitués), la touche espace affiche `␣ <mot>` et le mot est surligné dans la barre.
@@ -335,7 +348,9 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 - Le lexique est indexé sur des formes normalisées (sans accents, `œ` → `oe`, `æ` → `ae`). La forme d'affichage est restituée à la validation.
 - Appui long sur une voyelle ou sur `c` : menu des variantes accentuées (`é è ê ë`, `ç`, etc.), pour forcer une forme.
 - L'apostrophe et le trait d'union sont des caractères du lexique (`aujourd'hui`, `peut-être`) et sont insérés automatiquement par la validation (§5.5).
-- Après une élision validée (`l'`, `d'`, `j'`, `qu'`, `n'`, `c'`, `s'`, `m'`, `t'`), le mot suivant commence sans espace.
+- Après une élision validée (`l'`, `d'`, `j'`, `qu'`, `n'`, `c'`, `s'`, `m'`, `t'`), le mot suivant commence sans espace. Il en va de même d'un tap sur une suggestion qui finit par une apostrophe ou un trait d'union.
+- Quand le mot en cours est une élision française (`j`, `qu`), la barre propose la forme élidée (`j'`, `qu'`) avant les complétions.
+- **Inversions verbe-pronom** (`est-ce`, `peut-on`, `as-tu`, `a-t-il`) : les lexiques découpent les mots au trait d'union, le moteur ajoute donc au français les inversions d'une liste fermée de verbes courants, quand le lexique connaît le verbe (fréquence : 1/50 de la sienne). Elles sont proposées et corrigées comme les autres mots (`peuton` → `peut-on`, `atil` → `a-t-il`).
 
 ### 5.9 Gestes
 
@@ -408,6 +423,52 @@ Une abréviation que l'utilisateur définit (« @@ », « adr ») que la barre p
 - **Aucun remplacement silencieux** : un tap sur la case remplace l'abréviation par le texte (sans espace ajoutée) ; la touche espace garde l'abréviation telle quelle. `⌫` juste après le remplacement rend l'abréviation tapée ; elle ne le fait plus dès que le texte a changé ou que le curseur a bougé.
 - **Exclusions** : aucune proposition dans les champs qui ne lisent pas le texte (mot de passe, pavés numériques, §7, §8).
 - **Données** : écrites par l'utilisateur, jamais apprises de sa saisie ; aucun compteur d'usage, aucune séquence, aucun horodatage. Fichier à part (`shortcuts.tsv`) dans le stockage privé non sauvegardé ; « Effacer les données apprises » ne les touche pas.
+
+### 5.15 Mode extrême (expérimental)
+
+Réglage facultatif (§14), **désactivé par défaut**, proposé comme une valeur du mode d'adaptation : « Extrême (expérimental) ». Issu du prototype web `prototype/` (X2) et de la simulation `:tools:analyzeExtreme` (X1, [rapport](analysis/X1-mode-extreme.md)). Le mode pousse l'adaptation jusqu'à rendre les lettres impossibles intapables : le clavier ne laisse plus faire que les lettres qui prolongent un mot connu.
+
+**Où il s'applique.** Seulement dans les champs de **prose** : profil Texte à disposition compacte avec suggestions, validation par espace et adaptation, sans barre de raccourcis (`ExtremeActivation.isProse`) ; l'incognito en fait partie, le mode n'écrivant rien de plus. Il est désactivé, et le clavier normal rétabli, dans un mot de passe, un code PIN, les pavés, un e-mail, une URL, un nom de personne, un champ sans suggestions ni validation par espace, **en paysage** et **quand TalkBack est actif** (changement pris en compte à la volée). Il ne se déclenche jamais seul.
+
+**Deux dispositions** (réglage « Disposition du mode extrême »), trois rangées de lettres puis une rangée de fonctions fixe `?123`, `✦`, espace, `↵`, `⌫` (1,3 + 1,2 + 4,5 + 1,3 + 1,7 u), soit la même hauteur que le clavier normal :
+- **Classique** (défaut) : les lettres de l'AZERTY ou du QWERTY de l'utilisateur **à leur place** (mêmes largeurs et retraits que §5.1) ; la touche de ponctuation dynamique ferme la troisième rangée ; un emplacement vide complète une rangée courte.
+- **Alphabétique** : grille fixe 3 × 9 `abcdefghi` / `jklmnopqr` / `stuvwxyz'`.
+
+**Touche de ponctuation dynamique** (à la case de l'apostrophe, dans les deux dispositions). Son signe suit le mot en cours : `'` après une élision française (`j`, `c`, `qu`…) ou quand au moins 20 % des suites du mot commencent par une apostrophe (`aujourd`) ; `-` quand au moins 20 % commencent par un trait d'union (`peut`) ; sinon `?` quand la phrase commence comme une question et que le curseur suit un mot complet (en français : `pourquoi comment combien où qui quel quelle quels quelles est-ce qu'est-ce`, éventuellement après `et mais alors donc`, ou une inversion de la liste du §5.8 ; en anglais : `what why how who where which do does did is are was were can could would should have has`) ; `,` sinon. La session traite le signe comme celui de la couche `?123` (§5.6 : à l'intérieur d'un mot pour `'` et `-`, ponctuation sinon). Un appui long propose `' , . - ? ! : …`, les signes les plus tapés d'abord (compteurs par signe, §12 ; ordre par défaut à égalité, en incognito, mot de passe et pavés). La touche n'est jamais désactivée et garde son aspect de repos ; elle ne reçoit que les taps de sa propre case, jamais ceux d'une voisine inactive. Les accents ne sont pas des touches : ils sont restitués par la correction (§5.5, §5.8).
+
+**Les touches ne bougent jamais.** Seuls changent l'opacité du fond et l'échelle du libellé, avec la mécanique de §5.2 (gel pendant le toucher, report en saisie rapide, animation de 100 ms, suppression si les animations système sont coupées). Pour une lettre active de poids relatif `r` (`s = √r`, `k` = 1, ou 0,5 en position 1) :
+
+```
+opacité     = 1 − 0,8 · k · (1 − (0,55 + 0,45 · s))      (au moins 0,64)
+libellé     = 1 + 0,4 · k · (0,3 + 0,4 · s)
+débordement = 0,15 case · (libellé − 1) / (libellé maximal − 1)
+```
+
+Une lettre **inactive** n'a pas de fond (opacité 0), un libellé à 0,9, un contour pointillé (l'état ne repose pas sur la couleur seule) et se lit à 55 % d'opacité, soit un contraste d'au moins 3:1 sur les deux thèmes (§13, `KeyStyleTest`). Une lettre active agrandie **déborde** dans ses voisines inactives, d'au plus 0,15 case, jamais dans une active.
+
+**Ensemble actif `V(p)`.** Fonction pure du préfixe, de `✦` et de la Prudence (aucun historique) :
+- **Position 1** (début de mot) : aucune lettre n'est jamais filtrée ; la modulation est atténuée de moitié (§5.2).
+- Ensuite : le plus petit ensemble de lettres dont la masse cumulée atteint `1 − ε` de la masse des lettres de la grille (fin de mot et trait d'union exclus ; une lettre de probabilité nulle n'est jamais active), `ε` suivant la Prudence : **0,1 % (Prudente), 0,2 % (Normale), 0,5 % (Audacieuse)**. Sans lettre possible (mot fini, rien ne le prolonge), préfixe inconnu ou sans lexique : toutes les lettres sont actives, au repos.
+- **Lettres protégées** : celles qui prolongent un mot du dictionnaire personnel ou un nom de contact (§6, §10.5) sont toujours actives, quelle que soit leur masse (`PredictionStack.protectedMask`).
+- Les probabilités sont celles de la distribution mélangée bilingue (§10.6), **signes omis compris** (`Predictor.typingDistribution`) : aux mots qui commencent par le préfixe s'ajoutent, avec le poids que leur donne la correction (§5.5, §10.4), ceux qui s'écrivent avec une apostrophe ou un trait d'union non tapé (`aujourd'hui`, `peut-être`) et les élisions françaises (`ces` → `c'es`). Le `t` de `cest` reste ainsi tapable et la validation écrit `c'est`.
+
+**Zones de frappe.** Les centres restent ceux des cases (aucun modèle spatial appris dans ce mode) ; seules les zones invisibles changent de propriétaire, par un **diagramme de Voronoï pondéré** (`ExtremeDecoder`) :
+1. un tap sur la rangée de fonctions donne la touche touchée ;
+2. un tap dans le **noyau** (moitié centrale, `TapDecoderConfig.coreFraction`) de la case d'une lettre active donne cette lettre ;
+3. ailleurs dans la zone des lettres, y compris dans une case inactive ou un emplacement vide : la lettre **active** qui maximise `N(point ; centre de sa case, σ) · max(r, minPrior)^λ`, avec `σ`, `λ` et `minPrior` de `TapDecoder` (§5.3) ; à score égal, la case touchée l'emporte. Une seule lettre active : elle reçoit toute la zone.
+
+Le décodage utilise toujours l'état logique du préfixe courant, même si l'image affichée est gelée ou en retard. Le décodeur de la simulation hors ligne (`ZoneDecoder`) et celui du clavier sont comparés par un test croisé.
+
+**Touche `✦`** (quatrième rangée). Elle rend toutes les lettres actives (au repos, décodage purement spatial) :
+- **un appui** : libre pour **un mot** (`✧`, fond surligné) ; le mot est inséré **tel quel** à sa validation (aucune correction, aucune complétion, aucune restitution d'accent), puis `✦` retombe ;
+- **double appui** (dans le délai de double appui du système) **ou appui long** (menu à une case `🔒`) : **verrouillé** (cadenas affiché), avec le comportement normal de NextGlyph : validation et correction habituelles. Un appui le lève ; le verrou est **levé à chaque nouveau champ** ;
+- état exposé à TalkBack comme « lettres libres, pour un mot / verrouillées ».
+
+**Adoption.** Un mot libre validé sans annulation est **adopté** dans le dictionnaire personnel (§10.5), s'il n'est pas déjà connu, avec les mêmes exclusions que partout (incognito, mot de passe, `NO_SUGGESTIONS`) et selon les mêmes règles de forme ; ⌫ juste après la validation l'annule et l'écarte. Il n'attend donc pas `learn.minOccurrences` validations.
+
+**Accessibilité.** Le mode est inactif sous TalkBack ; pour les autres technologies d'assistance, une lettre inactive est décrite « inactive » et n'est pas activable.
+
+**Hors périmètre** (suivi) : touche d'accent cyclique, apprentissage spatial propre au mode, mesures de vitesse, affichage de l'accent en cours de composition.
 
 ---
 
@@ -577,6 +638,7 @@ La licence de chaque source doit être confirmée, ainsi que la compatibilité a
 ### 10.5 Dictionnaire personnel
 
 - Un mot inconnu validé tel quel est mis en attente ; il entre dans le dictionnaire personnel après `learn.minOccurrences` (défaut : 2) validations sans annulation.
+- **Mot libre** (mode extrême, §5.15) : un mot tapé avec `✦` et validé sans annulation est adopté tout de suite, sans attendre `learn.minOccurrences`, s'il n'est pas déjà connu ; ⌫ juste après la validation l'écarte.
 - Un appui long sur une suggestion permet de la supprimer du dictionnaire personnel (si elle y est ; un message le confirme).
 - **Adoption par refus** (issue #54) : une correction annulée `autocommit.rejectLimit` fois (§5.5) fait entrer le texte tapé directement dans le dictionnaire personnel (`PersonalDictionary.adopt` : promotion immédiate, sans attendre `learn.minOccurrences` ; compté seulement si le mot y est déjà ; retiré de la liste d'attente). Les mêmes règles de mots et de champs s'appliquent (rien en incognito, mot de passe ou `NO_SUGGESTIONS` ; initiale de début de phrase ramenée en minuscule).
 - **Retrait d'un refus appris** : les réglages (section « Données apprises », ligne « Corrections refusées ») listent les corrections refusées assez souvent pour ne plus s'appliquer (`PersistentRejectionStore.learned(limit)`, la plus récente d'abord : « tapé » au lieu de « inséré ») et permettent d'en retirer (`LearnedData.forgetRefusal`) : la paire est oubliée **et** le mot tapé est retiré du dictionnaire personnel (toutes langues), de sorte que la correction s'applique de nouveau.
@@ -644,7 +706,7 @@ docs/        Cette spécification, décisions d'architecture.
 |---|---|
 | Calcul de `P(c \| p)` pour 26 lettres | < 1 ms |
 | Mise à jour de la disposition après `ACTION_UP` | visible à la frame suivante |
-| Décodage d'un tap | < 2 ms |
+| Décodage d'un tap | < 2 ms (mode extrême, §5.15 : sans allocation, 27 lettres au plus) |
 | Ouverture du clavier (lexique en cache) | < 150 ms |
 | Mémoire résidente (deux lexiques mappés) | < 50 Mo |
 | Taille de l'APK, lexiques français et anglais inclus | < 20 Mo |
@@ -658,7 +720,8 @@ docs/        Cette spécification, décisions d'architecture.
 - Prédiction du mot suivant (issue #51) : le contexte (les deux derniers mots avant le curseur) n'est lu qu'au moment de la prédiction, par la lecture du contexte du §11 ; il n'est ni stocké, ni journalisé, ni appris : le modèle est un fichier en lecture seule construit hors ligne, qui n'évolue pas avec ce que l'on tape. Aucune séquence de mots n'est conservée.
 - Erreurs d'espace (issue #52) : le mot précédent et les positions des frappes ne sont lus ou gardés en mémoire que le temps de la prédiction ; seule la paire (texte tapé, texte inséré) d'une correction annulée est comptée, avec les autres refus (§5.5, plafonnée et effaçable), et rien n'est appris d'une espace en trop supprimée.
 - Aucune journalisation du texte saisi, y compris en debug pour les profils mot de passe et code PIN.
-- Toutes les données apprises (mots promus et en attente, refus, modèle spatial) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
+- Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
+- Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
 ---
@@ -668,6 +731,7 @@ docs/        Cette spécification, décisions d'architecture.
 - **TalkBack** : l'adaptation visuelle est désactivée (disposition de repos) ; les lettres probables sont annoncées en priorité lors de l'exploration tactile ; la validation par espace annonce le mot inséré.
 - **Réalisation** (`KeyboardAccessibility`, `AccessibilityNodeProvider` du cadre Android, sans dépendance) : chaque touche de la couche affichée et chaque case de la barre est un nœud virtuel aux limites de la disposition au repos ; libellé : la lettre (en capitale si la majuscule est active), le nom des touches de fonction (Effacer, Espace, Symboles, Lettres, Majuscule, action de `↵`), « Espace, insère <mot> » quand l'espace remplacera le mot, état de `⇧` (« activée », « verrouillée »). Exploration au toucher par les événements de survol ; activation par `ACTION_CLICK` (double appui ou « relâcher pour saisir »). La touche qui a le focus de TalkBack est entourée d'un contour (contraste ≥ 3:1). L'annonce des lettres probables en priorité n'est pas réalisée en V1 (l'ordre des nœuds est celui des rangées).
 - **Contrastes** : une touche atténuée garde un contraste de libellé d'au moins 3:1 ; les touches au repos respectent 4,5:1, de même que les touches enfoncées, de fonction, `⇧` active, la suggestion surlignée et le texte tapé proposé dans la barre ; l'indicateur de langue et le contour du focus TalkBack gardent 3:1 (vérifié sur les deux thèmes par `KeyStyleTest`).
+- **Mode extrême** (§5.15) : désactivé quand TalkBack est actif ; une lettre inactive y reste décrite « inactive » et non activable pour les autres services d'accessibilité ; contraste de libellé d'une lettre inactive ≥ 3:1, d'une lettre active ≥ 4,5:1 (`KeyStyleTest`).
 - **Animations** : supprimées si les animations système sont désactivées.
 - **Tailles** : hauteur de rangée réglable de 34 à 46 dp ; zones de tap jamais inférieures à 32 × 32 dp après adaptation (sauf mode élastique explicitement choisi).
 - **Marge basse** : la dernière rangée reste au-dessus des éléments système du bas. Le padding bas est le plus grand des encarts `navigationBars()`, `captionBar()`, `tappableElement()` et `displayCutout()` (en navigation par gestes, la barre des boutons « changer de clavier » / « masquer le clavier » est déclarée comme `captionBar()` dans la fenêtre du clavier, issue #20), plus la marge basse réglée (§14). Les barres comptent aussi lorsqu'elles sont momentanément masquées (encarts hors visibilité), et les encarts sont relus à chaque recréation de la vue (changement de thème jour/nuit, retour de veille, issue #42).
@@ -683,7 +747,8 @@ docs/        Cette spécification, décisions d'architecture.
 | Langues actives | Français / Anglais / Les deux | Les deux |
 | Langue préférée de départ | Français / Anglais | Selon la locale système |
 | Variante anglaise | US / UK | Selon la locale système |
-| Mode d'adaptation | Désactivé / Calme / Calme renforcé / Élastique | Calme renforcé |
+| Mode d'adaptation | Désactivé / Calme / Calme renforcé / Élastique / Extrême (expérimental, §5.15) | Calme renforcé |
+| Disposition du mode extrême | Classique / Alphabétique (§5.15) ; sans effet hors du mode extrême | Classique |
 | Hauteur des rangées | 34–46 dp | 38 dp |
 | Marge basse | 0–48 dp, ajoutée aux encarts système (§13) | 0 dp |
 | Espace large | `?123`, `↵`, `⌫` à 0,8 u, espace élargie, écrans ≥ 400 dp (§5.1) | Désactivé |
@@ -767,6 +832,8 @@ Issue #46. Le clavier tient, pour chacune des 30 places du modèle spatial (lett
 | M3 | Profils mot de passe, numériques, e-mail/URL, incognito ; panel de test des champs. |
 | M4 | Contacts, dictionnaire personnel, modèle spatial personnalisé, réglages, accessibilité. |
 | M5 | Étude utilisateur, calibration, publication (F-Droid). |
+
+Mode extrême (§5.15) : expérimental, ajouté après M4 (X1 simulation, X2 prototype, X3 moteur, X4 IME) ; à valider sur le terrain avant tout changement de défaut.
 
 Ensuite (V2) : bigrammes et prédiction du mot suivant, saisie par glissement, disposition sur 2 rangées en mode expérimental, autres langues.
 

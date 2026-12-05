@@ -14,13 +14,14 @@ class LearnedData(
     val personal: PersonalDictionary = PersonalDictionary(config),
     val rejections: PersistentRejectionStore = PersistentRejectionStore(config),
     val spatial: SpatialModel = SpatialModel(config.spatial),
+    val signs: SignCounts = SignCounts(),
 ) {
 
     /** Somme des révisions des trois parties : change dès que quelque chose est à enregistrer. */
-    val revision: Long get() = personal.revision + rejections.revision + spatial.revision
+    val revision: Long get() = personal.revision + rejections.revision + spatial.revision + signs.revision
 
     /** Vrai si rien n'a été appris : ni mot (promu ou en attente), ni refus, ni frappe. */
-    val isEmpty: Boolean get() = personal.size == 0 && personal.pendingSize == 0 && rejections.size == 0 && spatial.isEmpty
+    val isEmpty: Boolean get() = personal.size == 0 && personal.pendingSize == 0 && rejections.size == 0 && spatial.isEmpty && signs.isEmpty
 
     /**
      * Retire un refus appris (§10.5, réglages) : oublie la paire ([typed], [inserted]) **et** le mot [typed] du
@@ -42,5 +43,6 @@ class LearnedData(
         personal.clear()
         rejections.clear()
         spatial.reset()
+        signs.clear()
     }
 }

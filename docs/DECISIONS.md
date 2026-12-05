@@ -611,3 +611,51 @@ Les dictionnaires sont embarqués dans l'APK : les corriger ou les enrichir dema
 - **`WorkManager` / vérification périodique** : dépendance, réveils en arrière-plan, réseau sans action de l'utilisateur.
 - **Ed25519** : exclu par Android 8 à 12 ; **RSA** : signatures et clés plus grosses sans avantage.
 - **Dictionnaires dans l'APK seulement** : chaque correction passe par une version complète, donc par la publication sur F-Droid.
+
+## 2026-12-04 — Mode extrême : désactiver les lettres impossibles, en réglage facultatif (§5.15)
+
+### Contexte
+
+Le prototype web (X2) et la simulation hors ligne (X1, [rapport](analysis/X1-mode-extreme.md)) ont montré qu'on peut aller bien au-delà de l'adaptation « Élastique » : désactiver les lettres qui ne prolongent aucun mot connu et redistribuer leur zone de frappe aux lettres actives. Le résultat rend le clavier nettement plus tolérant à l'imprécision, au prix de trois dérogations aux invariants du §2 : les touches peuvent déborder sur leurs voisines (principe 1), les lettres impossibles ne sont plus tapables (principe 4) et la zone de frappe d'une lettre dépasse sa case (principe 2 dans son esprit). Benoit a tranché après essai du prototype : on garde les deux dispositions testées, mode facultatif.
+
+### Décision
+
+Un mode **expérimental, facultatif, désactivé par défaut** (§5.15), valeur « Extrême (expérimental) » du mode d'adaptation, avec un sous-réglage de disposition (Classique par défaut, Alphabétique).
+
+- **Périmètre** : champs de prose seulement, en portrait, hors TalkBack ; ailleurs le clavier normal. Pas de bascule automatique de réglage : le mode s'éteint à la volée selon le champ, l'orientation et TalkBack.
+- **Les touches ne bougent jamais** ; opacité et libellé selon les formules de Calme renforcé, lettres inactives sans fond, estompées (≥ 3:1) et cerclées de pointillés, lettres actives agrandies avec débordement de 0,15 case au plus dans les cases inactives voisines.
+- **Ensemble actif** à la masse `1 − ε`, `ε` = 0,1 / 0,2 / 0,5 % selon la Prudence ; position 1 jamais filtrée ; lettres des mots appris et des contacts protégées.
+- **Zones de frappe** : diagramme de Voronoï pondéré avec les paramètres de `TapDecoder` (σ, λ, plancher de `r`) et un noyau de moitié de case garanti à la lettre active ; centres fixes, **aucun apprentissage spatial** dans ce mode.
+- **Touche `✦`** : un appui = libre pour un mot (inséré tel quel), double appui ou appui long = verrouillé (comportement normal), levé à chaque nouveau champ. Un mot libre validé sans annulation est adopté dans le dictionnaire personnel (mêmes exclusions).
+- **Accents** par la correction ; pas de touche d'accent.
+- **Pas de métriques de vitesse**, pas de compteurs propres au mode.
+- Implémentation : package moteur `nextglyph.engine.extreme` (grille, ensemble actif, décodeur, clavier, disposition, état de `✦`), partagé avec la simulation `:tools:analyzeExtreme` pour éviter deux implémentations des zones (test croisé) ; rendu dans `ExtremeKeyboardRenderer` et un court branchement de `KeyboardView`.
+
+### Alternatives écartées
+
+- **Mode par défaut** : trop de rupture avec les principes 1, 2 et 4 sans validation terrain.
+- **Désactiver sans filet** : `✦` garantit que tout mot reste tapable ; sans lui, un mot absent du lexique serait impossible.
+- **Modèle spatial appris dans le mode** : les zones changent à chaque frappe, les décalages appris n'auraient plus de référence stable.
+- **Touche d'accent cyclique, vitesse mesurée** : hors périmètre de cette version.
+
+## 2026-12-05 — Mode extrême : apostrophes, traits d'union et ponctuation (§5.5, §5.8, §5.15)
+
+### Contexte
+
+Essai sur téléphone : en français, le mode extrême désactivait des lettres nécessaires aux corrections (`cest` → `c'est`), la ponctuation était difficile d'accès et une espace suivait `j'`.
+
+### Décision
+
+- L'ensemble actif compte les lectures avec apostrophe ou trait d'union omis et les élisions (`typingDistribution`).
+- La case de l'apostrophe devient une **touche de ponctuation dynamique** qui ne reçoit que ses propres taps ; pas d'espace après une suggestion finissant par `'` ou `-`, forme élidée proposée en tête.
+- **Inversions** verbe-pronom ajoutées par une liste fermée écrite à la main (les lexiques ne les contiennent pas).
+- **`?` proposé** quand la phrase commence comme une question ; simple libellé, jamais inséré sans appui.
+- **Menu classé** par des compteurs agrégés par signe, effaçables, absents en incognito et mot de passe.
+- **`dun`, `sil`, `nest`, `cet`** corrigés d'après le mot suivant par des règles étroites, annulables.
+
+### Alternatives écartées
+
+- **Apprendre l'ordre ou le contexte des signes** : contraire au §12.
+- **Correction d'après les bigrammes** : plus large, mais risque de faux positifs et dépendance au modèle de mot suivant.
+- **Générer toutes les inversions de tous les verbes** : demande des catégories grammaticales que les lexiques embarqués n'ont pas.
+- **« quand » dans les débuts de question** : le plus souvent une subordonnée.

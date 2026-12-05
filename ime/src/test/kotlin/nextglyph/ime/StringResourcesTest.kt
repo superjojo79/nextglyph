@@ -88,7 +88,7 @@ class StringResourcesTest {
         @Test
         fun `tous les réglages de l'écran ont une explication`() {
             val expected = listOf(
-                "ui_language", "layout", "adaptation", "row_height", "bottom_margin", "wide_space", "haptics", "languages",
+                "ui_language", "layout", "adaptation", "extreme_layout", "row_height", "bottom_margin", "wide_space", "haptics", "languages",
                 "preferred_language", "autocommit", "prudence", "french_typography", "double_space", "contacts", "next_word",
                 "section_learned", "refusals", "touch_zones", "section_stats", "heatmap", "section_dictionaries", "dictionaries_online",
             )
