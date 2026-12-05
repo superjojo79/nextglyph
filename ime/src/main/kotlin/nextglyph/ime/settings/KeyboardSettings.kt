@@ -33,7 +33,7 @@ enum class HapticLevel {
  */
 data class KeyboardSettings(
     val layout: LayoutKind? = null,
-    val languages: List<String> = LexiconLanguage.SUPPORTED,
+    val languages: List<String> = LexiconLanguage.EMBEDDED,
     val preferredLanguage: String? = null,
     val adaptationMode: AdaptationMode = AdaptationMode.CALM_REINFORCED,
     val rowHeightDp: Int = DEFAULT_ROW_HEIGHT_DP,
