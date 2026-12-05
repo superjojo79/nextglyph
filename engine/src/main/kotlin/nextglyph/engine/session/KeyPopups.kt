@@ -136,6 +136,8 @@ object KeyPopups {
      *
      * @param upper la prochaine lettre sera une majuscule (variantes en majuscules).
      * @param languages langues actives (menu de l'espace seulement s'il y en a plusieurs).
+     * @param accentLanguages langues actives dont les variantes s'ajoutent aux lettres (`ñ`, `á`... pour l'espagnol) ;
+     *   [languages] par défaut, mais à passer aussi quand le menu de l'espace est absent (champs sans barre).
      * @param symbolsMenu contenu du menu de `?123`.
      * @param emoji le panneau des émojis est proposé (appui long sur `↵`, profils texte, §5.11).
      */
@@ -145,8 +147,9 @@ object KeyPopups {
         languages: List<String>,
         symbolsMenu: SymbolsMenu = SymbolsMenu.QUICK_PUNCTUATION,
         emoji: Boolean = false,
+        accentLanguages: List<String> = languages,
     ): List<PopupItem> = when (key.kind) {
-        KeyKind.LETTER -> accentsOf(key.label[0], languages).map { variant ->
+        KeyKind.LETTER -> accentsOf(key.label[0], accentLanguages).map { variant ->
             val text = if (upper) variant.uppercase(Locale.ROOT) else variant
             PopupItem(text, PopupAction.Text(text))
         }

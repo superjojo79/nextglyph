@@ -1547,7 +1547,7 @@ class KeyboardView(context: Context) : View(context) {
         if (fieldKeyboard.symbols == null) return emptyList()
         val menu = if (symbolsShown) SymbolsMenu.NONE else fieldKeyboard.symbolsMenu
         val bar = fieldKeyboard.showsBar
-        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar)
+        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar, accentLanguages = languages)
     }
 
     private fun openPopup() {

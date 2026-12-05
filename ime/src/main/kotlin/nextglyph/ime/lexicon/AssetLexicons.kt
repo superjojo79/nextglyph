@@ -8,6 +8,7 @@ import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.pack.InstalledPack
 import nextglyph.engine.pack.PackFormat
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 
@@ -23,12 +24,19 @@ import java.nio.channels.FileChannel
  * illisible), toute la langue repart des assets et [onPackFailure] reçoit la langue et l'erreur : le clavier ne reste
  * jamais sans dictionnaire.
  *
- * @param pack paquet installé (`PackStore.current()`), ou `null` pour n'utiliser que les assets.
+ * Langues de paquet (espagnol, néerlandais ; spec §10.8) : absentes de l'APK, elles ne viennent que de leur paquet de
+ * langue installé ([languagePacks]). Une langue de paquet sans paquet installé est ignorée par [openAll] et
+ * [openNextWords] ; un paquet de langue illisible est signalé à [onPackFailure] et la langue est ignorée, sans
+ * toucher aux autres.
+ *
+ * @param pack paquet de base installé (`PackStore.current()`), ou `null` pour n'utiliser que les assets.
+ * @param languagePacks paquets de langue installés, par code de langue.
  * @param onPackFailure rappel d'un échec de lecture du paquet pour une langue (journalisation).
  */
 class AssetLexicons(
     private val assets: AssetManager,
     private val pack: InstalledPack? = null,
+    private val languagePacks: Map<String, InstalledPack> = emptyMap(),
     private val onPackFailure: (String, Exception) -> Unit = { _, _ -> },
 ) {
 
@@ -41,6 +49,10 @@ class AssetLexicons(
      */
     fun openSet(language: String): LexiconSet {
         val names = LexiconLanguage.files(language).map { it.name }
+        if (!LexiconLanguage.isEmbedded(language)) {
+            val installed = languagePacks[language] ?: throw IOException("Paquet de langue « $language » non installé.")
+            return LexiconLanguage.assemble(language, names.map { loadFile(installed.file(it)) })
+        }
         return preferPack(
             language,
             pack?.let { installed -> { LexiconLanguage.assemble(language, names.map { loadFile(installed.file(it)) }) } },
@@ -49,8 +61,12 @@ class AssetLexicons(
         )
     }
 
-    /** Ensembles de lexiques des [languages], dans l'ordre (langues actives, §10.6). */
-    fun openAll(languages: List<String>): Map<String, LexiconSet> = languages.associateWith(::openSet)
+    /**
+     * Ensembles de lexiques des [languages], dans l'ordre (langues actives, §10.6). Une langue de paquet sans paquet
+     * installé, ou dont le paquet est illisible (signalé à [onPackFailure]), est absente du résultat.
+     */
+    fun openAll(languages: List<String>): Map<String, LexiconSet> =
+        openAvailable(languages, languagePacks.keys, ::openSet, onPackFailure)
 
     /** Ouvre le fichier d'asset [fileName]. */
     fun open(fileName: String): Lexicon =
@@ -71,20 +87,26 @@ class AssetLexicons(
 
     /**
      * Modèles de mot suivant des [languages] (`fr.ngrm`, `en.ngrm`), du paquet installé s'il se charge, sinon des
-     * assets. Un modèle illisible est signalé à [onFailure] et simplement absent du résultat : la prédiction du mot
+     * assets ; ceux des langues de paquet viennent de leur paquet de langue. Un modèle illisible est signalé à [onFailure] et simplement absent du résultat : la prédiction du mot
      * suivant est alors désactivée pour cette langue seule.
      */
     fun openNextWords(languages: List<String>, onFailure: (String, Exception) -> Unit = { _, _ -> }): Map<String, NgramModel> {
         val models = LinkedHashMap<String, NgramModel>()
         for (language in languages) {
+            if (!LexiconLanguage.isEmbedded(language) && language !in languagePacks) continue
             try {
                 val name = nextWordFileName(language)
-                models[language] = preferPack(
-                    language,
-                    pack?.let { installed -> { loadNextWordFile(installed.file(name)) } },
-                    { openNextWord(name) },
-                    onPackFailure,
-                )
+                val languagePack = languagePacks[language]
+                models[language] = if (languagePack != null) {
+                    loadNextWordFile(languagePack.file(name))
+                } else {
+                    preferPack(
+                        language,
+                        pack?.let { installed -> { loadNextWordFile(installed.file(name)) } },
+                        { openNextWord(name) },
+                        onPackFailure,
+                    )
+                }
             } catch (error: Exception) {
                 onFailure(language, error)
             }
@@ -93,6 +115,32 @@ class AssetLexicons(
     }
 
     companion object {
+        /**
+         * Ouvre avec [open] chaque langue de [languages] qui est disponible : les langues embarquées toujours (leur échec se
+         * propage), les langues de paquet seulement si leur paquet est dans [installed] (leur échec est signalé à
+         * [onFailure] et la langue est ignorée). L'ordre de [languages] est conservé.
+         */
+        fun <T> openAvailable(
+            languages: List<String>,
+            installed: Set<String>,
+            open: (String) -> T,
+            onFailure: (String, Exception) -> Unit,
+        ): Map<String, T> {
+            val opened = LinkedHashMap<String, T>()
+            for (language in languages) {
+                if (LexiconLanguage.isEmbedded(language)) {
+                    opened[language] = open(language)
+                } else if (language in installed) {
+                    try {
+                        opened[language] = open(language)
+                    } catch (error: Exception) {
+                        onFailure(language, error)
+                    }
+                }
+            }
+            return opened
+        }
+
         /** Nom de l'asset du modèle de mot suivant de [language]. */
         fun nextWordFileName(language: String): String = PackFormat.nextWordFileName(language)
 

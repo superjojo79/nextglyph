@@ -15,10 +15,10 @@ import javax.net.ssl.HttpsURLConnection
  */
 class GitHubDictionaryDownloader : DictionaryDownloader {
 
-    override fun fetchManifest(): Pair<ByteArray, ByteArray> =
-        get(DictionaryUrls.MANIFEST, MAX_SMALL_BYTES) to get(DictionaryUrls.SIGNATURE, MAX_SMALL_BYTES)
+    override fun fetchManifest(language: String?): Pair<ByteArray, ByteArray> =
+        get(DictionaryUrls.manifest(language), MAX_SMALL_BYTES) to get(DictionaryUrls.signature(language), MAX_SMALL_BYTES)
 
-    override fun openPack(): InputStream = open(DictionaryUrls.PACK, PackFormat.MAX_TOTAL_BYTES)
+    override fun openPack(language: String?): InputStream = open(DictionaryUrls.pack(language), PackFormat.MAX_TOTAL_BYTES)
 
     private fun get(url: String, limit: Long): ByteArray = open(url, limit).use { it.readBytes() }
 

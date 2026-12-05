@@ -59,6 +59,16 @@ class PackSpecTest {
         }
 
         @Test
+        fun `noms publiés - paquet de base ou d'une langue`() {
+            assertThat(PackFormat.packFileName(null)).isEqualTo("nextglyph-dictionnaires.ngpk").isEqualTo(PackFormat.BASE_PACK_NAME)
+            assertThat(PackFormat.packFileName("nl")).isEqualTo("nextglyph-nl.ngpk")
+            assertThat(PackFormat.manifestFileName(null)).isEqualTo("manifest.txt")
+            assertThat(PackFormat.manifestFileName("nl")).isEqualTo("nl-manifest.txt")
+            assertThat(PackFormat.signatureFileName(null)).isEqualTo("manifest.sig")
+            assertThat(PackFormat.signatureFileName("nl")).isEqualTo("nl-manifest.sig")
+        }
+
+        @Test
         fun `un paquet de langue s'installe dans son propre magasin et se retrouve`() {
             val store = PackStore(File(dir, "packs-es"), listOf(key.public), spec = spanish)
 

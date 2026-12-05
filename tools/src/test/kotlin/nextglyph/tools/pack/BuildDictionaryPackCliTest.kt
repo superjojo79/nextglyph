@@ -93,16 +93,6 @@ class BuildDictionaryPackCliTest {
         }
 
         @Test
-        fun `noms des fichiers - paquet de base ou d'une langue`() {
-            assertThat(BuildDictionaryPackCli.packName(null)).isEqualTo("nextglyph-dictionnaires.ngpk")
-            assertThat(BuildDictionaryPackCli.packName("nl")).isEqualTo("nextglyph-nl.ngpk")
-            assertThat(BuildDictionaryPackCli.manifestName(null)).isEqualTo("manifest.txt")
-            assertThat(BuildDictionaryPackCli.manifestName("nl")).isEqualTo("nl-manifest.txt")
-            assertThat(BuildDictionaryPackCli.signatureName(null)).isEqualTo("manifest.sig")
-            assertThat(BuildDictionaryPackCli.signatureName("nl")).isEqualTo("nl-manifest.sig")
-        }
-
-        @Test
         fun `écrit le paquet, le manifeste et la signature`() {
             val code = standard("--version", "202611241830")
 

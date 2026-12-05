@@ -64,6 +64,14 @@ class KeyPopupsTest {
         }
 
         @Test
+        fun `langues d'accents distinctes de celles du menu de l'espace (champ sans barre)`() {
+            val items = KeyPopups.forKey(Key.letter('n'), false, emptyList(), accentLanguages = listOf("fr", "es"))
+
+            assertThat(items.map { it.label }).containsExactly("ñ")
+            assertThat(KeyPopups.forKey(Key.letter('n'), false, emptyList())).isEmpty()
+        }
+
+        @Test
         fun `variantes en majuscules quand la majuscule est active`() {
             assertThat(KeyPopups.forKey(Key.letter('e'), true, bilingual).map { it.action })
                 .containsExactly(PopupAction.Text("É"), PopupAction.Text("È"), PopupAction.Text("Ê"), PopupAction.Text("Ë"))

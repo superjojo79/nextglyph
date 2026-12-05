@@ -10,19 +10,20 @@ import java.io.InputStream
 interface DictionaryDownloader {
 
     /**
-     * Télécharge le manifeste et sa signature publiés à côté du paquet.
+     * Télécharge le manifeste et sa signature publiés à côté du paquet de [language] (le paquet de base si nul).
      *
-     * @return `manifest.txt` puis `manifest.sig`, octets bruts, à passer à `PackStore.checkUpdate`.
+     * @return le manifeste puis sa signature, octets bruts, à passer à `PackStore.checkUpdate`.
      * @throws IOException si le réseau est indisponible ou si la réponse n'est pas un succès (HTTP 200).
      */
     @Throws(IOException::class)
-    fun fetchManifest(): Pair<ByteArray, ByteArray>
+    fun fetchManifest(language: String? = null): Pair<ByteArray, ByteArray>
 
     /**
-     * Ouvre le flux du paquet complet, borné à `PackFormat.MAX_TOTAL_BYTES` ; à fermer par l'appelant.
+     * Ouvre le flux du paquet complet de [language] (le paquet de base si nul), borné à `PackFormat.MAX_TOTAL_BYTES` ;
+     * à fermer par l'appelant.
      *
      * @throws IOException si le réseau est indisponible ou si la réponse n'est pas un succès (HTTP 200).
      */
     @Throws(IOException::class)
-    fun openPack(): InputStream
+    fun openPack(language: String? = null): InputStream
 }

@@ -92,10 +92,10 @@ class BuildDictionaryPackCli(
         }
 
         Files.createDirectories(options.out.toPath())
-        val pack = File(options.out, packName(options.language))
+        val pack = File(options.out, PackFormat.packFileName(options.language))
         pack.outputStream().buffered().use { PackWriter.write(it, manifest, signature, sources, spec) }
-        File(options.out, manifestName(options.language)).writeBytes(manifest)
-        File(options.out, signatureName(options.language)).writeBytes(signature)
+        File(options.out, PackFormat.manifestFileName(options.language)).writeBytes(manifest)
+        File(options.out, PackFormat.signatureFileName(options.language)).writeBytes(signature)
 
         val scratch = Files.createTempDirectory("nextglyph-pack").toFile()
         try {
@@ -134,16 +134,7 @@ class BuildDictionaryPackCli(
         const val EXIT_OK = 0
         const val EXIT_FAILURE = 1
         const val KEY_VARIABLE = "NEXTGLYPH_PACK_KEY"
-        const val PACK_NAME = "nextglyph-dictionnaires" + PackFormat.EXTENSION
-
-        /** Nom du paquet de base, ou du paquet de [language] (`nextglyph-es.ngpk`). */
-        fun packName(language: String?): String = if (language == null) PACK_NAME else "nextglyph-$language${PackFormat.EXTENSION}"
-
-        /** Nom du manifeste du paquet de base (`manifest.txt`) ou de [language] (`es-manifest.txt`). */
-        fun manifestName(language: String?): String = if (language == null) PackFormat.MANIFEST else "$language-${PackFormat.MANIFEST}"
-
-        /** Nom de la signature du manifeste du paquet de base (`manifest.sig`) ou de [language] (`es-manifest.sig`). */
-        fun signatureName(language: String?): String = if (language == null) PackFormat.SIGNATURE else "$language-${PackFormat.SIGNATURE}"
+        const val PACK_NAME = PackFormat.BASE_PACK_NAME
         private const val VERSION_PATTERN = "yyyyMMddHHmm"
         private val VERSION_REGEX = Regex("[0-9]{12}")
     }

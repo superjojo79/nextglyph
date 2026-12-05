@@ -27,6 +27,18 @@ object PackFormat {
     /** Extension d'un paquet. */
     const val EXTENSION: String = ".ngpk"
 
+    /** Nom du paquet de base publié (`nextglyph-dictionnaires.ngpk`). */
+    const val BASE_PACK_NAME: String = "nextglyph-dictionnaires$EXTENSION"
+
+    /** Nom du paquet de base (`language` nul) ou du paquet de langue (`nextglyph-es.ngpk`), tel qu'il est publié. */
+    fun packFileName(language: String?): String = if (language == null) BASE_PACK_NAME else "nextglyph-$language$EXTENSION"
+
+    /** Nom du manifeste publié à côté du paquet : `manifest.txt` pour le paquet de base, `es-manifest.txt` pour une langue. */
+    fun manifestFileName(language: String?): String = if (language == null) MANIFEST else "$language-$MANIFEST"
+
+    /** Nom de la signature publiée à côté du paquet : `manifest.sig`, ou `es-manifest.sig` pour une langue. */
+    fun signatureFileName(language: String?): String = if (language == null) SIGNATURE else "$language-$SIGNATURE"
+
     /** Nom du modèle de mot suivant d'une langue (`fr.ngrm`). */
     fun nextWordFileName(language: String): String = "$language.ngrm"
 
