@@ -1,0 +1,21 @@
+name: Retour d'usage
+description: Une impression ou une mesure d'usage quotidien (confort, vitesse, corrections).
+labels: ["retour-terrain"]
+body:
+  - type: textarea
+    id: retour
+    attributes:
+      label: Votre retour
+      description: Ce qui vous a gêné ou plu. Les chiffres des réglages « Mesures de saisie » sont bienvenus : ils ne contiennent aucun texte.
+    validations:
+      required: true
+  - type: input
+    id: appareil
+    attributes:
+      label: Appareil et version d'Android
+    validations:
+      required: true
+  - type: input
+    id: duree
+    attributes:
+      label: Depuis combien de temps l'utilisez-vous ?
