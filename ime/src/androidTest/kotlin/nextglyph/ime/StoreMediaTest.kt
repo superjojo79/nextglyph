@@ -312,9 +312,16 @@ class StoreMediaTest {
          * avec [force], appui par position (coin bas gauche) si aucun nœud n'est trouvé.
          */
         protected fun backToLetters(force: Boolean = false) {
-            val letters = Pattern.quote(string(R.string.a11y_letters)) + "|ABC"
-            if (find(letters) != null) tap(letters, "la touche Lettres", 700)
-            else if (force) tapAt(0.04f, 0.90f, 700L)
+            val letters = string(R.string.a11y_letters)
+            val key = device.findObject(By.descContains(letters)) ?: device.findObject(By.descContains("ABC"))
+            if (key != null) {
+                key.click()
+                device.waitForIdle()
+                Thread.sleep(700)
+            } else if (force) {
+                Log.w(TAG, "Touche ABC introuvable : appui par position.")
+                tapAt(0.04f, 0.84f, 700L)
+            }
             waitForKeyboard()
         }
 
