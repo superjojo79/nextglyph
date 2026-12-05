@@ -12,7 +12,7 @@ on:
       tag:
         description: "Tag de la release d'instantané (celui des miroirs de sources.json)"
         required: true
-        default: donnees-2026-11-19
+        default: donnees-2026-12-05
 
 permissions:
   contents: read

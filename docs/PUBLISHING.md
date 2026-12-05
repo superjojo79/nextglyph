@@ -21,8 +21,8 @@ Procédure de publication sur GitHub, F-Droid et Google Play, en application du 
 
 Les exports Tatoeba sont écrasés chaque semaine et le zip Lexique a déjà été remplacé une fois : sans copie figée, `fetchData` échoue sur l'empreinte et aucun build indépendant (F-Droid) n'est possible.
 
-1. Onglet **Actions** → **Instantané des données** → **Run workflow** sur `main`, tag `donnees-2026-11-19` (valeur par défaut, c'est celui des miroirs de `sources.json`).
-2. Le workflow reprend les fichiers du cache de la CI, vérifie leurs empreintes et crée la release `donnees-2026-11-19` (non marquée « dernière version »).
+1. Onglet **Actions** → **Instantané des données** → **Run workflow** sur `main`, tag `donnees-2026-12-05` (valeur par défaut, c'est celui des miroirs des sources espagnol et néerlandais ; les sources françaises et anglaises gardent leurs miroirs dans `donnees-2026-11-19`). Les exports Tatoeba changent chaque semaine : lancer le workflow avant le prochain export, sinon les empreintes épinglées ne correspondent plus.
+2. Le workflow reprend les fichiers du cache de la CI, vérifie leurs empreintes et crée la release `donnees-2026-12-05` (non marquée « dernière version »).
 
 À faire vite : GitHub efface un cache inutilisé depuis 7 jours, et les fichiers Tatoeba aux empreintes actuelles ne sont plus téléchargeables à la source. Si le workflow échoue faute de fichier, il faut mettre à jour `sources.json` (nouvelles empreintes, relecture de licence), relancer la CI, puis l'instantané avec un nouveau tag.
 

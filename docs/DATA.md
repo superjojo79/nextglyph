@@ -27,6 +27,10 @@ Elles sont toutes décrites, avec URL, taille et SHA-256, dans `tools/data/sourc
 | `scowl-hunspell-en-us-2026-02-25` | en | a | SCOWL / English Speller Database, dictionnaire Hunspell en_US (taille 60), version 2026.02.25 | https://github.com/en-wl/wordlist/releases/download/rel-2026.02.25/hunspell-en_US-2026.02.25.zip | Licence permissive de type MIT (« Permission to use, copy, modify, distribute, and sell … provided that the above copyright notice appears »), copyright 2000-2026 Kevin Atkinson ; le fichier `.aff` est sous licence BSD (Geoff Kuenning, clause 4 retirée) | https://github.com/en-wl/wordlist/blob/v2/Copyright ; `README_en_US.txt` dans l'archive | Couverture du vocabulaire anglais américain, à développer en formes fléchies | 187 271 o |
 | `tatoeba-fra-sentences` | fr | c | Tatoeba, export hebdomadaire des phrases en français | https://downloads.tatoeba.org/exports/per_language/fra/fra_sentences.tsv.bz2 | CC BY 2.0 FR | https://tatoeba.org/en/downloads (« These files are released under CC BY 2.0 FR ») ; https://tatoeba.org/en/terms_of_use | Corpus de phrases pour l'analyse du §15.1 ; phrases courtes, proches de la conversation | 9 805 546 o |
 | `tatoeba-eng-sentences` | en | c | Tatoeba, export hebdomadaire des phrases en anglais | https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2 | CC BY 2.0 FR | idem | idem | 24 947 715 o |
+| `tatoeba-spa-sentences` | es | c | Tatoeba, export hebdomadaire des phrases en espagnol (5 décembre 2026) | https://downloads.tatoeba.org/exports/per_language/spa/spa_sentences.tsv.bz2 | CC BY 2.0 FR | idem | Fréquences espagnoles et modèle de mot suivant | 6 391 448 o |
+| `tatoeba-nld-sentences` | nl | c | Tatoeba, export hebdomadaire des phrases en néerlandais (5 décembre 2026) | https://downloads.tatoeba.org/exports/per_language/nld/nld_sentences.tsv.bz2 | CC BY 2.0 FR | idem | Fréquences néerlandaises et modèle de mot suivant | 2 506 583 o |
+| `opentaal-wordlist-b250510-nl` | nl | a | OpenTaal, liste de mots `wordlist.txt` (commit b250510, déjà fléchie, ≈ 414 000 lignes) | https://raw.githubusercontent.com/OpenTaal/opentaal-wordlist/b250510dda431785f962019167d1415198ff3905/wordlist.txt | BSD 3-Clause, au choix CC BY 3.0 (double licence annoncée par le projet) | https://github.com/OpenTaal/opentaal-wordlist (README et fichier LICENSE) | Vocabulaire néerlandais ; licence permissive, sans contrainte de fichier séparé | 5 104 598 o |
+| `rla-es-cf67981-es` | es | a | RLA-ES (Recursos Libres para el Análisis del Español, Santiago Bosio et contributeurs), sources du dictionnaire au commit cf67981 : lemmes avec drapeaux (`ortografia/palabras`) et règles d'affixes (`ortografia/afijos/afijos.txt`) | https://github.com/sbosio/rla-es/archive/cf67981ae1b2b9c4dfdb20affbf6d3d6bbae0b1d.tar.gz | Triple licence GPL 3+, LGPL 3+ ou MPL 1.1+, au choix de l'utilisateur ; **choix retenu : MPL** | `LICENSE.md` du dépôt (« Puede seleccionar libremente bajo cuál de estas licencias realizará el uso ») | Vocabulaire espagnol, à développer en formes fléchies par l'expanseur Hunspell de `tools/` ; le lexique dérivé est livré dans un fichier séparé sous MPL | 3 056 346 o |
 
 Deux sources s'y ajoutent pour la construction des listes de mots (voir « Construction des listes de mots ») : les mêmes projets, sous la même licence, mais sous forme de **listes déjà fléchies**, ce qui évite d'implémenter l'expansion des affixes Hunspell.
 
@@ -37,7 +41,7 @@ Deux sources s'y ajoutent pour la construction des listes de mots (voir « Const
 
 Pourquoi SCOWL 2020.12.07 et non 2026.02.25 : la version 2026 ne publie pas de liste développée avec niveaux (seulement des dictionnaires Hunspell à affixes, une taille à la fois, et un générateur en ligne non versionné) ; la version 1 est la dernière à publier les listes par taille, et son archive est immuable (SHA-256 vérifié). Le dictionnaire Hunspell en_US 2026 et le dictionnaire Hunspell français restent dans le manifeste mais **ne sont pas utilisés** par `buildWordLists`.
 
-Total téléchargé : 99 796 962 octets (environ 95 Mio).
+Total téléchargé : 116 855 937 octets (environ 111 Mio).
 
 ### Couverture des besoins
 
@@ -46,6 +50,8 @@ Total téléchargé : 99 796 962 octets (environ 95 Mio).
 | (a) vocabulaire | Dicollecte (MPL-2.0) + Lexique 4.10 (CC BY-SA) | SCOWL en_US (permissive) |
 | (b) fréquences | Lexique 4.10 (sous-titres, CC BY-SA) | **Aucune source de fréquences conversationnelles à licence clairement compatible.** Repli retenu : fréquences calculées par `tools/` sur le corpus Tatoeba anglais (CC BY), registre court et conversationnel mais biaisé vers des phrases d'apprentissage. Complément possible : Google Books Ngram (CC BY 3.0), registre livresque et volumétrie très lourde, non téléchargé pour l'instant. |
 | (c) phrases | Tatoeba fra (CC BY 2.0 FR) | Tatoeba eng (CC BY 2.0 FR) |
+
+Espagnol et néerlandais (paquets de dictionnaire à télécharger, pas dans l'APK) : vocabulaire RLA-ES (MPL) et OpenTaal (BSD), fréquences et phrases Tatoeba spa et nld. Les deux listes sont sans fréquences propres : les comptes viennent du seul corpus Tatoeba, avec un plancher de 1 pour les mots absents du corpus.
 
 ### Remarques
 
