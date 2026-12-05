@@ -108,7 +108,7 @@ class StoreMediaTest {
                 assertTrue("La phrase doit être dans le champ : « ${fieldText()} ».", fieldText().isNotBlank())
             }
             chapter("raccourci") {
-                clearField()
+                resetField()
                 onMain { AppServices.get(context).shortcuts.put(texts.shortcutAbbreviation, texts.shortcutText) }
                 Thread.sleep(600)
                 typeText(texts.shortcutAbbreviation, VIDEO_KEY_PAUSE_MS)
@@ -120,7 +120,7 @@ class StoreMediaTest {
                 assertTrue(fieldText(), fieldText().contains(texts.shortcutText))
             }
             chapter("tiroir") {
-                clearField()
+                resetField()
                 openDrawer()
                 Thread.sleep(2_200)
                 tap(Pattern.quote(string(R.string.a11y_drawer_emoji)), "la case Émojis du tiroir", 1_000)
@@ -133,7 +133,7 @@ class StoreMediaTest {
                 waitForKeyboard()
             }
             chapter("presse-papiers") {
-                clearField()
+                resetField()
                 onMain {
                     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("nextglyph", texts.clipText))
@@ -158,14 +158,14 @@ class StoreMediaTest {
                 backToLetters(force = true)
             }
             chapter("extreme-classique") {
-                clearField()
+                resetField()
                 setExtreme("classic")
                 typeText(texts.extremeWordClassic, EXTREME_KEY_PAUSE_MS)
                 Thread.sleep(1_500)
                 tapSpace(VIDEO_KEY_PAUSE_MS)
             }
             chapter("extreme-alphabetique") {
-                clearField()
+                resetField()
                 setExtreme("alphabetic")
                 typeText(texts.extremeWordAlphabetic, EXTREME_KEY_PAUSE_MS)
                 Thread.sleep(1_500)
@@ -312,22 +312,30 @@ class StoreMediaTest {
          * avec [force], appui par position (coin bas gauche) si aucun nœud n'est trouvé.
          */
         protected fun backToLetters(force: Boolean = false) {
-            val drawer = By.desc(Pattern.compile(Pattern.quote(string(R.string.a11y_drawer_open))))
+            // Les lettres sont de retour quand une touche « a » ou « q » (description d'une seule lettre) existe : les
+            // panneaux Navigation et touches PC n'en ont pas (le bouton « > » de la barre, lui, est toujours là).
+            val letterKey = By.desc(Pattern.compile("(?i)[aq]"))
             val letters = string(R.string.a11y_letters)
-            // Le clavier est revenu aux lettres quand le bouton « > » du tiroir est de nouveau là.
             val attempts = listOf<() -> Unit>(
                 { device.findObject(By.desc(letters))?.click() },
                 { device.findObject(By.desc("ABC"))?.click() },
-                { if (force) tapAt(0.04f, 0.84f, 0L) },
-                { if (force) tapAt(0.04f, 0.80f, 0L) },
+                { if (force) tapAt(0.04f, 0.90f, 0L) },
+                { if (force) tapAt(0.04f, 0.87f, 0L) },
             )
             for (attempt in attempts) {
-                if (device.hasObject(drawer)) break
+                if (device.hasObject(letterKey)) break
                 attempt()
                 device.waitForIdle()
                 Thread.sleep(900)
             }
             waitForKeyboard()
+        }
+
+        /** Vide le champ d'un coup (sans passer par `⌫`, dont le nœud peut être périmé après un changement de panneau). */
+        protected fun resetField() {
+            scenario?.onActivity { it.findViewById<EditText>(R.id.showcase_input).setText("") }
+            device.waitForIdle()
+            Thread.sleep(400)
         }
 
         /** Active le mode extrême avec la disposition [layout] (`classic` ou `alphabetic`) et laisse le clavier se redessiner. */
