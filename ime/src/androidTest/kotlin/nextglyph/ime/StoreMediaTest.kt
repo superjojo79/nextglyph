@@ -319,8 +319,9 @@ class StoreMediaTest {
             val attempts = listOf<() -> Unit>(
                 { device.findObject(By.desc(letters))?.click() },
                 { device.findObject(By.desc("ABC"))?.click() },
-                { if (force) tapAt(0.04f, 0.90f, 0L) },
-                { if (force) tapAt(0.04f, 0.87f, 0L) },
+                { if (force) tapAt(0.06f, 0.76f, 0L) },
+                { if (force) tapAt(0.06f, 0.82f, 0L) },
+                { if (force) tapAt(0.06f, 0.70f, 0L) },
             )
             for (attempt in attempts) {
                 if (device.hasObject(letterKey)) break
