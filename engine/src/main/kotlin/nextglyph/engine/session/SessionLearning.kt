@@ -4,6 +4,7 @@ import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyRect
 import nextglyph.engine.learn.LearnOutcome
 import nextglyph.engine.learn.LearnedData
+import nextglyph.engine.learn.LearningPolicy
 import nextglyph.engine.learn.SpatialModel
 import nextglyph.engine.predict.LanguageState
 import nextglyph.engine.predict.Prediction
@@ -50,9 +51,18 @@ class SessionLearning(val data: LearnedData) {
 
     private class Validated(val word: String, val language: String, val atSentenceStart: Boolean)
 
+    /** Mot tapé en mode libre (`✦`, §5.15) et validé : adopté au dictionnaire personnel s'il n'est pas annulé. */
+    private class FreeWord(val word: String, val language: String, val settings: PredictionSettings, val atSentenceStart: Boolean)
+
     /** Une case par lettre du mot en cours : vrai si sa frappe a été mise en attente. */
     private val taps = ArrayDeque<Boolean>()
     private var validated: Validated? = null
+    private var freeWord: FreeWord? = null
+
+    /** Signe de ponctuation tapé : compté (classement du menu de la touche dynamique), là où les frappes sont apprises. */
+    fun onSign(sign: String, settings: PredictionSettings) {
+        if (LearningPolicy.allowsTaps(settings)) data.signs.record(sign)
+    }
 
     /** Lettre [letter] tapée dans le mot en cours ; [offset] : position de la frappe, `null` hors tap (menu, glissé). */
     fun onLetter(letter: String, offset: TapOffset?, settings: PredictionSettings) {
@@ -129,6 +139,18 @@ class SessionLearning(val data: LearnedData) {
     }
 
     /**
+     * Mot libre [word] (touche `✦` du mode extrême, §5.15) validé tel quel dans la langue dominante de [language] : il
+     * est adopté tout de suite au dictionnaire personnel ([PersonalDictionary.adopt], mêmes exclusions que partout :
+     * incognito, mot de passe, `NO_SUGGESTIONS`), **sans annulation** seulement. Comme les frappes, l'adoption est
+     * réglée à l'événement suivant ([settle]) ; ⌫ juste après la validation l'écarte.
+     *
+     * À appeler après [onValidated], pour un mot absent des lexiques.
+     */
+    fun onFreeWordValidated(word: String, language: LanguageState, settings: PredictionSettings, atSentenceStart: Boolean) {
+        freeWord = FreeWord(word, language.dominant, settings, atSentenceStart)
+    }
+
+    /**
      * Annulation par ⌫ d'une validation automatique (§5.5). [refusedWord] : le texte tapé d'une correction dont le
      * refus vient d'atteindre la limite ; il est alors adopté tout de suite dans le dictionnaire personnel (§10.5),
      * dans la langue dominante d'avant la validation, si [settings] permet l'apprentissage.
@@ -159,6 +181,8 @@ class SessionLearning(val data: LearnedData) {
     fun settle() {
         if (validated == null) return
         validated = null
+        freeWord?.let { data.personal.adopt(it.word, it.language, it.settings, it.atSentenceStart) }
+        freeWord = null
         data.spatial.confirm()
     }
 
@@ -170,6 +194,7 @@ class SessionLearning(val data: LearnedData) {
     private fun cancel() {
         val last = validated ?: return
         validated = null
+        freeWord = null
         data.spatial.discardStaged()
         data.personal.discard(last.word, last.language)
         taps.clear()

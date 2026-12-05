@@ -1,5 +1,6 @@
 package nextglyph.engine.session
 
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyboardMetrics
 import nextglyph.engine.layout.LayoutKind
@@ -24,6 +25,16 @@ class FieldKeyboardTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le mode extrême fournit une disposition à quatre rangées pour la prose`() {
+            val profile = InputProfileResolver.resolve(text, 0, null)
+            val k = FieldKeyboard.of(profile, LayoutKind.AZERTY, extreme = ExtremeLayoutKind.ALPHABETIC)
+
+            assertThat(k.extremeLayout).isNotNull()
+            assertThat(k.extremeLayout!!.rows).hasSize(4)
+            assertThat(k.main).isNotNull()
+        }
+
         @Test
         fun `espace large - lettres et symboles élargis, passage par l'échappatoire et le séparateur conservé`() {
             val profile = InputProfileResolver.resolve(text, 0, null)
@@ -126,6 +137,28 @@ class FieldKeyboardTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `sans le réglage, pas de disposition extrême`() {
+            assertThat(keyboard(text).extremeLayout).isNull()
+        }
+
+        @Test
+        fun `un mot de passe, un e-mail ou un pavé n'ont pas de disposition extrême`() {
+            for (type in listOf(C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD, C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, C.TYPE_CLASS_NUMBER)) {
+                val k = FieldKeyboard.of(InputProfileResolver.resolve(type, 0, null), LayoutKind.AZERTY, extreme = ExtremeLayoutKind.CLASSIC)
+
+                assertThat(k.extremeLayout).isNull()
+            }
+        }
+
+        @Test
+        fun `l'échappatoire classique désactive la disposition extrême`() {
+            val k = FieldKeyboard.of(InputProfileResolver.resolve(text, 0, null), LayoutKind.AZERTY, extreme = ExtremeLayoutKind.CLASSIC)
+
+            assertThat(k.withClassic(true).extremeLayout).isNull()
+            assertThat(k.withClassic(true).withClassic(false).extremeLayout).isNotNull()
+        }
+
+        @Test
         fun `espace large sans effet sur le mot de passe et la disposition classique`() {
             val password = FieldKeyboard.of(InputProfileResolver.resolve(C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD, 0, null), LayoutKind.AZERTY, wideSpace = true)
             val classic = FieldKeyboard.of(InputProfileResolver.resolve(text, 0, null), LayoutKind.AZERTY, wideSpace = true).withClassic(true)
@@ -163,6 +196,22 @@ class FieldKeyboardTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `l'identifiant distingue les dispositions extrêmes et leur absence`() {
+            val profile = InputProfileResolver.resolve(text, 0, null)
+            val ids = listOf(null, ExtremeLayoutKind.CLASSIC, ExtremeLayoutKind.ALPHABETIC).map { FieldKeyboard.of(profile, LayoutKind.AZERTY, extreme = it).id }
+
+            assertThat(ids.distinct()).hasSize(3)
+        }
+
+        @Test
+        fun `le réglage extrême sur un champ refusé ne change pas l'identifiant`() {
+            val profile = InputProfileResolver.resolve(C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD, 0, null)
+
+            assertThat(FieldKeyboard.of(profile, LayoutKind.AZERTY, extreme = ExtremeLayoutKind.CLASSIC).id)
+                .isEqualTo(FieldKeyboard.of(profile, LayoutKind.AZERTY).id)
+        }
+
         @Test
         fun `espace large - identifiant distinct, défaut désactivé`() {
             val profile = InputProfileResolver.resolve(text, 0, null)

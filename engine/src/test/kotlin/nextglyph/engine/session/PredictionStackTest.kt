@@ -33,6 +33,14 @@ class PredictionStackTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `les lettres d'un nom de contact sont protégées`() {
+            val stack = PredictionStack.build(base, layout, contacts = gwen)
+
+            assertThat(stack.protectedMask("gwen")).isEqualTo(1 shl ('a' - 'a'))
+            assertThat(stack.protectedMask("gw")).isEqualTo(1 shl ('e' - 'a'))
+        }
+
 
         @Test
         fun `sans contact ni mot appris, un seul prédicteur sur les lexiques d'origine`() {
@@ -92,6 +100,21 @@ class PredictionStackTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `sans mot appris ni contact, aucune lettre n'est protégée`() {
+            val stack = PredictionStack.build(base, layout)
+
+            assertThat(stack.protectedMask("bon")).isZero()
+            assertThat(stack.protectedMask("")).isZero()
+        }
+
+        @Test
+        fun `un préfixe inconnu des mots appris ne protège rien`() {
+            val stack = PredictionStack.build(base, layout, contacts = gwen)
+
+            assertThat(stack.protectedMask("xyz")).isZero()
+        }
+
 
         @Test
         fun `une liste vide est refusée`() {
@@ -121,6 +144,13 @@ class PredictionStackTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `le début de mot protège la première lettre d'un contact`() {
+            val stack = PredictionStack.build(base, layout, contacts = gwen)
+
+            assertThat(stack.protectedMask("")).isEqualTo(1 shl ('g' - 'a'))
+        }
+
 
         @Test
         fun `des contacts sans nom indexable donnent un seul prédicteur`() {

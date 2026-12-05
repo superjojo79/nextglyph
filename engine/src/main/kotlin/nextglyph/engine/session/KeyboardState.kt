@@ -1,6 +1,7 @@
 package nextglyph.engine.session
 
 import nextglyph.engine.edit.ShiftState
+import nextglyph.engine.extreme.FreeMode
 
 /** Contenu de la barre au-dessus des touches (§5.4, §5.6, §9.1). */
 enum class BarMode {
@@ -45,6 +46,7 @@ data class Bar(val mode: BarMode, val items: List<BarItem?>) {
  * @property prefix préfixe normalisé du mot en cours pour l'adaptation visuelle (`""` début de mot),
  *   ou `null` : clavier neutre.
  * @property languageVersion change à chaque nouvel état de langue (l'adaptation se recalcule).
+ * @property free état de la touche `✦` du mode extrême (§5.15) ; [FreeMode.MAGIC] hors de ce mode.
  */
 data class KeyboardState(
     val bar: Bar,
@@ -53,8 +55,16 @@ data class KeyboardState(
     val shift: ShiftState,
     val prefix: String?,
     val languageVersion: Int,
+    val free: FreeMode = FreeMode.MAGIC,
+    /** Signe de la touche de ponctuation dynamique du mode extrême (§5.15) : `'`, `-` ou `,`. */
+    val contextSign: String = DEFAULT_SIGN,
+    /** Menu d'appui long de cette touche, les signes les plus utilisés d'abord. */
+    val contextSigns: List<String> = KeyPopups.CONTEXT_SIGNS,
 ) {
     companion object {
+        /** Signe de la touche dynamique sans mot en cours qui en appelle un autre. */
+        const val DEFAULT_SIGN: String = ","
+
         val INITIAL: KeyboardState = KeyboardState(Bar.EMPTY, null, null, ShiftState.OFF, null, 0)
     }
 }

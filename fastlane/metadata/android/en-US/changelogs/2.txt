@@ -1,0 +1,5 @@
+• Extreme mode (experimental): letters that cannot continue the word turn off and cannot be tapped. Classic or alphabetical layout, ✦ key for rare words.
+• ">" drawer: emoji, PC keys, navigation, clipboard, quick settings.
+• Text shortcuts offered in the suggestion bar.
+• Next-word prediction, finer corrections, personalised tap zones, heatmap.
+• Dictionaries updated through signed packs.

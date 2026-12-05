@@ -1,0 +1,53 @@
+# Abréviations de messagerie anglaises, rédigées par le projet NextGlyph (licence Apache-2.0).
+# Format : forme<TAB>fréquence. Fréquence dans l'unité de en.tsv (occurrences Tatoeba + a priori de niveau).
+# Paliers : 60, 30, 15 (a priori des niveaux SCOWL 50, 60, 70) ; jamais au-dessus de 1000.
+# Règles : abréviations réellement courantes, non offensantes, sans chiffre ; revue obligatoire.
+# Une forme déjà présente dans la liste anglaise garde la plus grande des deux fréquences.
+
+asap	60
+btw	60
+fyi	60
+idk	60
+imo	60
+lol	60
+omg	60
+pls	60
+thx	60
+
+afaik	30
+aka	30
+bday	30
+brb	30
+dm	30
+eta	30
+faq	30
+fwiw	30
+gtg	30
+ily	30
+imho	30
+irl	30
+jk	30
+np	30
+nvm	30
+omw	30
+plz	30
+ppl	30
+rn	30
+rsvp	30
+tbh	30
+thnx	30
+ttyl	30
+
+atm	15
+bff	15
+diy	15
+fomo	15
+hmu	15
+ikr	15
+lmk	15
+obv	15
+ofc	15
+smh	15
+tbf	15
+tho	15
+tmrw	15

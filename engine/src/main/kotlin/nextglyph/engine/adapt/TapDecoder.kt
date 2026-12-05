@@ -24,26 +24,38 @@ enum class TapDecision {
 }
 
 /**
+ * Touche désignée par un décodage de tap : ce que la vue a besoin de connaître, que le décodeur soit celui de
+ * l'adaptation ([TapDecoding]) ou celui du mode extrême (`ExtremeDecoding`).
+ */
+interface DecodedTap {
+    /** Touche décodée, ou `null` si le tap est hors du clavier. */
+    val key: Key?
+
+    /** Rangée de la touche décodée (−1 si aucune). */
+    val rowIndex: Int
+
+    /** Index de la touche décodée dans sa rangée (−1 si aucune). */
+    val keyIndex: Int
+}
+
+/**
  * Résultat d'un décodage (tampon réutilisable, rempli par [TapDecoder.decode]).
  *
  * Les scores ne sont définis que pour les lettres (0 pour les touches de fonction, et pour toutes
  * les touches après un tap sur une touche de fonction) ; ils ne sont pas normalisés.
  */
-class TapDecoding(val layout: KeyboardLayout) {
+class TapDecoding(val layout: KeyboardLayout) : DecodedTap {
 
     internal val keys = LayoutKeys(layout)
     internal val scores = DoubleArray(keys.size)
 
-    /** Touche décodée, ou `null` si le tap est hors du clavier. */
-    var key: Key? = null
+    override var key: Key? = null
         private set
 
-    /** Rangée de la touche décodée (−1 si aucune). */
-    var rowIndex: Int = -1
+    override var rowIndex: Int = -1
         private set
 
-    /** Index de la touche décodée dans sa rangée (−1 si aucune). */
-    var keyIndex: Int = -1
+    override var keyIndex: Int = -1
         private set
 
     /** Manière dont la touche a été choisie (sans signification si [key] est `null`). */

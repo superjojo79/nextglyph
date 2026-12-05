@@ -83,6 +83,12 @@ class Prediction(
      */
     val spaceLabel: String? get() = inserted.takeIf { it != word }
 
+    /**
+     * La même décision, mais le texte tapé est gardé tel quel (cas 3 du §5.5, [SpaceCase.LITERAL]) : ni accent restitué,
+     * ni complétion, ni correction, ni barre. Mot libre de la touche `✦` du mode extrême (§5.15).
+     */
+    fun asLiteral(): Prediction = Prediction(word, key, SpaceCase.LITERAL, word, emptyList(), SuggestionBar.EMPTY, sentenceLanguage)
+
     override fun toString(): String = "Prediction(« $word » → « $inserted », $case, ${candidates.take(3)})"
 }
 

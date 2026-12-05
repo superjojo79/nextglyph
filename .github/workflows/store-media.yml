@@ -78,7 +78,7 @@ jobs:
             -k "system-images;android-34;google_apis;x86_64" -d pixel_6
 
       - name: Captures et vidéo sur émulateur
-        timeout-minutes: 25
+        timeout-minutes: 30
         env:
           LOCALE: ${{ matrix.locale }}
         run: |
