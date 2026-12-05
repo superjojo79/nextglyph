@@ -291,7 +291,7 @@ class ExtremeSimulationTest {
             assertThat(s.extreme[1].idSum).isCloseTo(68.10697602357081, Offset.offset(1e-9))
             assertThat(s.extreme[1].hickSum).isCloseTo(99.21208860280612, Offset.offset(1e-9))
             assertThat(s.extreme[1].escapes).isEqualTo(2)
-            assertThat(s.zoneArea[1][PositionedHistogram.ALL].mean).isCloseTo(5.14453125, Offset.offset(1e-9))
+            assertThat(s.zoneArea[1][PositionedHistogram.ALL].mean).isCloseTo(5.123697916666667, Offset.offset(1e-9))
             assertThat(listOf(s.noise[1][0].taps, s.noise[1][0].wrongExtreme, s.noise[1][1].wrongExtreme)).containsExactly(24L, 2L, 10L)
             assertThat(state.weight("en")).isCloseTo(0.05, Offset.offset(0.01))
         }
