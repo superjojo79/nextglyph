@@ -135,6 +135,7 @@ object KeyPopups {
      * @param languages langues actives (menu de l'espace seulement s'il y en a plusieurs).
      * @param symbolsMenu contenu du menu de `?123`.
      * @param emoji le panneau des émojis est proposé (appui long sur `↵`, profils texte, §5.11).
+     * @param signs ordre des signes de la touche de ponctuation dynamique (les plus utilisés d'abord).
      */
     fun forKey(
         key: Key,
@@ -142,6 +143,7 @@ object KeyPopups {
         languages: List<String>,
         symbolsMenu: SymbolsMenu = SymbolsMenu.QUICK_PUNCTUATION,
         emoji: Boolean = false,
+        signs: List<String> = CONTEXT_SIGNS,
     ): List<PopupItem> = when (key.kind) {
         KeyKind.LETTER -> ACCENTS[key.label[0]].orEmpty().map { variant ->
             val text = if (upper) variant.uppercase(Locale.ROOT) else variant
@@ -158,7 +160,7 @@ object KeyPopups {
         KeyKind.LETTERS -> listOf(PopupItem(CAPS_LOCK_LABEL, PopupAction.CapsLock))
         KeyKind.ENTER -> if (emoji) listOf(PopupItem(EMOJI_LABEL, PopupAction.EmojiPanel)) else emptyList()
         KeyKind.FREE -> listOf(PopupItem(FREE_LOCK_LABEL, PopupAction.FreeLock))
-        KeyKind.CONTEXT_SIGN -> CONTEXT_SIGNS.map { PopupItem(it, PopupAction.Text(it)) }
+        KeyKind.CONTEXT_SIGN -> signs.map { PopupItem(it, PopupAction.Text(it)) }
         else -> emptyList()
     }
 

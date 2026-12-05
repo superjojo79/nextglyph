@@ -54,6 +54,12 @@ class LanguageState private constructor(
         }
 
     /**
+     * Langue au début de la phrase en cours, avant ses propres mots : un mot ambigu (`dun`, `nest`, aussi anglais) ne la
+     * change pas.
+     */
+    val sentenceStartLanguage: String get() = locked ?: argmax(sentenceStart)
+
+    /**
      * Nouvel état après la validation d'un mot d'indice [evidence] (un poids par langue, somme 1,
      * ou tous nuls pour un mot inconnu de tous les lexiques, qui n'apporte rien mais occupe la
      * fenêtre, comme dans l'analyse M0).

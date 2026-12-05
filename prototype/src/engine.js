@@ -1,6 +1,7 @@
 // Assemblage de la logique pure : lexiques, langue, éditeur, disposition cible.
 
 import { Lexicon } from './lexicon.js';
+import { addInversions } from './questions.js';
 import { LanguageTracker } from './language.js';
 import { Editor } from './session.js';
 import { DEFAULT_ROW_PITCH, makeNeighborFn, solveLayout } from './layout.js';
@@ -16,6 +17,8 @@ export class Engine {
     this.customNeighbor = isNeighbor ?? null;
     this.rowPitch = DEFAULT_ROW_PITCH;
     this.all = Object.entries(data).map(([lang, entries]) => new Lexicon(entries, { lang }));
+    // Inversions verbe-pronom (`peut-on`, `a-t-il`), absentes des lexiques.
+    for (const lex of this.all) addInversions(lex);
     this.tracker = new LanguageTracker({ langs: this.#activeLangs(), preferred: settings['lang.preferred'] });
     this.neighborFns = {};
     this.editor = new Editor({

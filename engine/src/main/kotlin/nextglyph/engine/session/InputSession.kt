@@ -349,6 +349,7 @@ class InputSession(
         require(text.isNotEmpty()) { "Un caractère ne peut pas être vide." }
         measuring?.onKey()
         heat?.onUntracked()
+        if (field.readsText) learning?.onSign(text, field.prediction)
         val sign = text.singleOrNull()
         when {
             !field.readsText || sign == null || sign.isDigit() -> plain(text, validate = false)
@@ -1029,10 +1030,16 @@ class InputSession(
             offeredShortcut = offered
             val bar = if (offered != null) shortcutBar(offered) else bar(p, following)
             if (offered != null) nextWordBar = false
-            val sign = if (predictor != null && p != null) predictor.contextSign(p.word, lang!!) else KeyboardState.DEFAULT_SIGN
-            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign)
+            val sign = if (predictor != null && p != null) predictor.contextSign(p.word, before, lang!!) else KeyboardState.DEFAULT_SIGN
+            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign, contextSigns())
         }
         onStateChanged?.invoke(state)
+    }
+
+    /** Signes du menu de la touche dynamique (§5.15) : les plus utilisés d'abord, sauf en incognito. */
+    private fun contextSigns(): List<String> {
+        val signs = learning?.data?.signs?.takeIf { LearningPolicy.allowsTaps(field.prediction) } ?: return KeyPopups.CONTEXT_SIGNS
+        return signs.order(KeyPopups.CONTEXT_SIGNS)
     }
 
     /**

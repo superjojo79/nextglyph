@@ -58,6 +58,8 @@ data class KeyboardState(
     val free: FreeMode = FreeMode.MAGIC,
     /** Signe de la touche de ponctuation dynamique du mode extrême (§5.15) : `'`, `-` ou `,`. */
     val contextSign: String = DEFAULT_SIGN,
+    /** Menu d'appui long de cette touche, les signes les plus utilisés d'abord. */
+    val contextSigns: List<String> = KeyPopups.CONTEXT_SIGNS,
 ) {
     companion object {
         /** Signe de la touche dynamique sans mot en cours qui en appelle un autre. */

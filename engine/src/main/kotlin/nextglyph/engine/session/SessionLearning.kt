@@ -4,6 +4,7 @@ import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyRect
 import nextglyph.engine.learn.LearnOutcome
 import nextglyph.engine.learn.LearnedData
+import nextglyph.engine.learn.LearningPolicy
 import nextglyph.engine.learn.SpatialModel
 import nextglyph.engine.predict.LanguageState
 import nextglyph.engine.predict.Prediction
@@ -57,6 +58,11 @@ class SessionLearning(val data: LearnedData) {
     private val taps = ArrayDeque<Boolean>()
     private var validated: Validated? = null
     private var freeWord: FreeWord? = null
+
+    /** Signe de ponctuation tapé : compté (classement du menu de la touche dynamique), là où les frappes sont apprises. */
+    fun onSign(sign: String, settings: PredictionSettings) {
+        if (LearningPolicy.allowsTaps(settings)) data.signs.record(sign)
+    }
 
     /** Lettre [letter] tapée dans le mot en cours ; [offset] : position de la frappe, `null` hors tap (menu, glissé). */
     fun onLetter(letter: String, offset: TapOffset?, settings: PredictionSettings) {

@@ -253,6 +253,15 @@ Le tiroir est une rangée de la hauteur de la barre, à droite de `<` ; elle gli
    Les contractions anglaises qui sont aussi des mots valides (`well`/`we'll`, `its`/`it's`, `were`/`we're`, `ill`/`I'll`, `cant`/`can't`, `id`/`I'd`) relèvent du cas 1 : jamais de remplacement automatique en V1, la variante reste proposée dans la barre.
 3. **Sinon** → on insère `t` tel quel. Le mot n'est **pas** ajouté au dictionnaire personnel à ce stade (cf. §10.5).
 
+**Apostrophe révélée par le mot suivant** (français, validation automatique active). Certaines formes sans apostrophe ne se corrigent qu'une fois le mot d'après connu ; la validation remplace alors les deux mots, avec la même annulation par ⌫ et le même apprentissage du refus. Le mot précédent doit être séparé par une seule espace, et un sigle n'est jamais touché :
+
+| Mot précédent | Devient | Devant |
+|---|---|---|
+| `dun` | `d'un` | tout mot |
+| `sil` | `s'il` | `vous te il ils y en faut le la les ne me nous` |
+| `nest` | `n'est` | `pas plus jamais rien que ce` |
+| `cet` | `c'est` | `un une le la les pas très trop bien mon ton son ça pour plus moi toi lui quoi de des du à comme tout vraiment` (jamais devant un nom) |
+
 Puis une espace automatique est insérée.
 
 **Prévisibilité :** dès que l'espace insérera autre chose que le texte tapé (candidat dominant, accent ou majuscule restitués), la touche espace affiche `␣ <mot>` et le mot est surligné dans la barre.
@@ -341,6 +350,7 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 - L'apostrophe et le trait d'union sont des caractères du lexique (`aujourd'hui`, `peut-être`) et sont insérés automatiquement par la validation (§5.5).
 - Après une élision validée (`l'`, `d'`, `j'`, `qu'`, `n'`, `c'`, `s'`, `m'`, `t'`), le mot suivant commence sans espace. Il en va de même d'un tap sur une suggestion qui finit par une apostrophe ou un trait d'union.
 - Quand le mot en cours est une élision française (`j`, `qu`), la barre propose la forme élidée (`j'`, `qu'`) avant les complétions.
+- **Inversions verbe-pronom** (`est-ce`, `peut-on`, `as-tu`, `a-t-il`) : les lexiques découpent les mots au trait d'union, le moteur ajoute donc au français les inversions d'une liste fermée de verbes courants, quand le lexique connaît le verbe (fréquence : 1/50 de la sienne). Elles sont proposées et corrigées comme les autres mots (`peuton` → `peut-on`, `atil` → `a-t-il`).
 
 ### 5.9 Gestes
 
@@ -424,7 +434,7 @@ Réglage facultatif (§14), **désactivé par défaut**, proposé comme une vale
 - **Classique** (défaut) : les lettres de l'AZERTY ou du QWERTY de l'utilisateur **à leur place** (mêmes largeurs et retraits que §5.1) ; la touche de ponctuation dynamique ferme la troisième rangée ; un emplacement vide complète une rangée courte.
 - **Alphabétique** : grille fixe 3 × 9 `abcdefghi` / `jklmnopqr` / `stuvwxyz'`.
 
-**Touche de ponctuation dynamique** (à la case de l'apostrophe, dans les deux dispositions). Son signe suit le mot en cours : `'` après une élision française (`j`, `c`, `qu`…) ou quand au moins 20 % des suites du mot commencent par une apostrophe (`aujourd`) ; `-` quand au moins 20 % commencent par un trait d'union (`peut`) ; `,` sinon. La session traite le signe comme celui de la couche `?123` (§5.6 : à l'intérieur d'un mot pour `'` et `-`, ponctuation sinon). Un appui long propose `' , . - ? ! : …`. La touche n'est jamais désactivée et garde son aspect de repos ; elle ne reçoit que les taps de sa propre case, jamais ceux d'une voisine inactive. Les accents ne sont pas des touches : ils sont restitués par la correction (§5.5, §5.8).
+**Touche de ponctuation dynamique** (à la case de l'apostrophe, dans les deux dispositions). Son signe suit le mot en cours : `'` après une élision française (`j`, `c`, `qu`…) ou quand au moins 20 % des suites du mot commencent par une apostrophe (`aujourd`) ; `-` quand au moins 20 % commencent par un trait d'union (`peut`) ; sinon `?` quand la phrase commence comme une question et que le curseur suit un mot complet (en français : `pourquoi comment combien où qui quel quelle quels quelles est-ce qu'est-ce`, éventuellement après `et mais alors donc`, ou une inversion de la liste du §5.8 ; en anglais : `what why how who where which do does did is are was were can could would should have has`) ; `,` sinon. La session traite le signe comme celui de la couche `?123` (§5.6 : à l'intérieur d'un mot pour `'` et `-`, ponctuation sinon). Un appui long propose `' , . - ? ! : …`, les signes les plus tapés d'abord (compteurs par signe, §12 ; ordre par défaut à égalité, en incognito, mot de passe et pavés). La touche n'est jamais désactivée et garde son aspect de repos ; elle ne reçoit que les taps de sa propre case, jamais ceux d'une voisine inactive. Les accents ne sont pas des touches : ils sont restitués par la correction (§5.5, §5.8).
 
 **Les touches ne bougent jamais.** Seuls changent l'opacité du fond et l'échelle du libellé, avec la mécanique de §5.2 (gel pendant le toucher, report en saisie rapide, animation de 100 ms, suppression si les animations système sont coupées). Pour une lettre active de poids relatif `r` (`s = √r`, `k` = 1, ou 0,5 en position 1) :
 
@@ -710,7 +720,8 @@ docs/        Cette spécification, décisions d'architecture.
 - Prédiction du mot suivant (issue #51) : le contexte (les deux derniers mots avant le curseur) n'est lu qu'au moment de la prédiction, par la lecture du contexte du §11 ; il n'est ni stocké, ni journalisé, ni appris : le modèle est un fichier en lecture seule construit hors ligne, qui n'évolue pas avec ce que l'on tape. Aucune séquence de mots n'est conservée.
 - Erreurs d'espace (issue #52) : le mot précédent et les positions des frappes ne sont lus ou gardés en mémoire que le temps de la prédiction ; seule la paire (texte tapé, texte inséré) d'une correction annulée est comptée, avec les autres refus (§5.5, plafonnée et effaçable), et rien n'est appris d'une espace en trop supprimée.
 - Aucune journalisation du texte saisi, y compris en debug pour les profils mot de passe et code PIN.
-- Toutes les données apprises (mots promus et en attente, refus, modèle spatial) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
+- Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
+- Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
 ---

@@ -3,6 +3,7 @@ package nextglyph.engine.session
 import nextglyph.engine.input.EnterBehavior
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyboardLayouts
+import nextglyph.engine.learn.LearnedData
 import nextglyph.engine.predict.PredictFixtures
 import nextglyph.engine.profile.AndroidInputConstants as C
 import nextglyph.engine.profile.InputProfileResolver
@@ -74,6 +75,20 @@ class InputSessionContextSignTest {
         }
 
         @Test
+        fun `le menu de la touche suit les signes les plus tapés`() {
+            val data = LearnedData()
+            val session = session()
+            session.learning = SessionLearning(data)
+            session.type("bonjour")
+
+            session.onCharacter("?")
+            editor.deliver(session)
+
+            assertThat(data.signs.count("?")).isEqualTo(1)
+            assertThat(session.state.contextSigns.first()).isEqualTo("?")
+        }
+
+        @Test
         fun `la distribution du mode extrême compte les apostrophes omises`() {
             assertThat(session().typingDistribution("ces").probability('t')).isPositive()
         }
@@ -81,6 +96,22 @@ class InputSessionContextSignTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `en mot de passe aucun signe n'est compté ni classé`() {
+            val data = LearnedData()
+            data.signs.record("?")
+            val session = session()
+            session.learning = SessionLearning(data)
+            val password = InputProfileResolver.resolve(C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD, 0, null)
+            session.onStartInput(SessionField(password, EnterBehavior.EnterKey), 0, 0)
+
+            session.onCharacter("!")
+            editor.deliver(session)
+
+            assertThat(data.signs.count("!")).isZero()
+            assertThat(session.state.contextSigns).isEqualTo(KeyPopups.CONTEXT_SIGNS)
+        }
+
         @Test
         fun `sans prédicteur la distribution est inconnue et le signe est la virgule`() {
             val session = InputSession(editor)

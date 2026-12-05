@@ -7,6 +7,7 @@
 //   - dictionnaire personnel (en mémoire seulement).
 
 import { LETTERS, normalize, toKey } from './normalize.js';
+import { isQuestion } from './questions.js';
 
 export const APOSTROPHE = "'";
 export const ROW_UNITS = 10;
@@ -171,8 +172,10 @@ export const CONTEXT_SIGNS = ["'", ',', '.', '-', '?', '!', ':', '…'];
 const SIGN_SHARE = 0.2;
 
 /** Signe proposé par la touche dynamique : `'` après une élision ou `aujourd`, `-` après `peut`, `,` sinon. */
-export function contextSign(prefix, lexicons, pi, { elided = false } = {}) {
-  if (prefix === '') return ',';
+export function contextSign(prefix, lexicons, pi, { elided = false, text = '', lang = '' } = {}) {
+  const complete = prefix === '' || lexicons.some((l) => l.forms(prefix).length > 0);
+  const fallback = complete && isQuestion(`${text}${prefix}`, lang) ? '?' : ',';
+  if (prefix === '') return fallback;
   if (elided) return APOSTROPHE;
   const share = (mark) => {
     let mass = 0;
@@ -189,7 +192,7 @@ export function contextSign(prefix, lexicons, pi, { elided = false } = {}) {
     return total > 0 ? mass / total : 0;
   };
   if (share(APOSTROPHE) >= SIGN_SHARE) return APOSTROPHE;
-  return share('-') >= SIGN_SHARE ? '-' : ',';
+  return share('-') >= SIGN_SHARE ? '-' : fallback;
 }
 
 /**

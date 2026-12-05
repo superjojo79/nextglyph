@@ -637,3 +637,25 @@ Un mode **expérimental, facultatif, désactivé par défaut** (§5.15), valeur 
 - **Désactiver sans filet** : `✦` garantit que tout mot reste tapable ; sans lui, un mot absent du lexique serait impossible.
 - **Modèle spatial appris dans le mode** : les zones changent à chaque frappe, les décalages appris n'auraient plus de référence stable.
 - **Touche d'accent cyclique, vitesse mesurée** : hors périmètre de cette version.
+
+## 2026-12-05 — Mode extrême : apostrophes, traits d'union et ponctuation (§5.5, §5.8, §5.15)
+
+### Contexte
+
+Essai sur téléphone : en français, le mode extrême désactivait des lettres nécessaires aux corrections (`cest` → `c'est`), la ponctuation était difficile d'accès et une espace suivait `j'`.
+
+### Décision
+
+- L'ensemble actif compte les lectures avec apostrophe ou trait d'union omis et les élisions (`typingDistribution`).
+- La case de l'apostrophe devient une **touche de ponctuation dynamique** qui ne reçoit que ses propres taps ; pas d'espace après une suggestion finissant par `'` ou `-`, forme élidée proposée en tête.
+- **Inversions** verbe-pronom ajoutées par une liste fermée écrite à la main (les lexiques ne les contiennent pas).
+- **`?` proposé** quand la phrase commence comme une question ; simple libellé, jamais inséré sans appui.
+- **Menu classé** par des compteurs agrégés par signe, effaçables, absents en incognito et mot de passe.
+- **`dun`, `sil`, `nest`, `cet`** corrigés d'après le mot suivant par des règles étroites, annulables.
+
+### Alternatives écartées
+
+- **Apprendre l'ordre ou le contexte des signes** : contraire au §12.
+- **Correction d'après les bigrammes** : plus large, mais risque de faux positifs et dépendance au modèle de mot suivant.
+- **Générer toutes les inversions de tous les verbes** : demande des catégories grammaticales que les lexiques embarqués n'ont pas.
+- **« quand » dans les débuts de question** : le plus souvent une subordonnée.

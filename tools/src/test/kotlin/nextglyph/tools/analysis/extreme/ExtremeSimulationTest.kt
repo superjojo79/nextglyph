@@ -288,7 +288,7 @@ class ExtremeSimulationTest {
             val s = scenario.stats
 
             assertThat(listOf(s.words, s.typedLetters, s.stoppedEarly)).containsExactly(16L, 26L, 10L)
-            assertThat(s.extreme[1].idSum).isCloseTo(67.89767937330205, Offset.offset(1e-9))
+            assertThat(s.extreme[1].idSum).isCloseTo(68.10697602357081, Offset.offset(1e-9))
             assertThat(s.extreme[1].hickSum).isCloseTo(99.21208860280612, Offset.offset(1e-9))
             assertThat(s.extreme[1].escapes).isEqualTo(2)
             assertThat(s.zoneArea[1][PositionedHistogram.ALL].mean).isCloseTo(5.14453125, Offset.offset(1e-9))

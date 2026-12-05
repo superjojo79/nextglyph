@@ -115,7 +115,11 @@ function showError(message) {
 
 /** Signe actuel de la touche de ponctuation dynamique. */
 function currentSign() {
-  return contextSign(editor.composing, editor.lexicons, editor.tracker.pi(), { elided: editor.elided() !== null });
+  return contextSign(editor.composing, editor.lexicons, editor.tracker.pi(), {
+    elided: editor.elided() !== null,
+    text: editor.committed,
+    lang: editor.tracker.sentenceLang(),
+  });
 }
 
 // ---------- Construction ----------
@@ -452,7 +456,7 @@ function openSigns() {
   closeSigns();
   const menu = document.createElement('div');
   menu.className = 'signs';
-  for (const sign of CONTEXT_SIGNS) {
+  for (const sign of editor.contextSigns(CONTEXT_SIGNS)) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = sign;

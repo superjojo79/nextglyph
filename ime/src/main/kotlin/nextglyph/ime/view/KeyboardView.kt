@@ -196,6 +196,7 @@ class KeyboardView(context: Context) : View(context) {
     private var source: DistributionSource? = null
     private var extremeSource: DistributionSource? = null
     private var contextSign: String = KeyboardState.DEFAULT_SIGN
+    private var contextSigns: List<String> = KeyPopups.CONTEXT_SIGNS
     private var prefix: String? = null
     private var touchExploration = false
     private var animatorScale = 1f
@@ -532,6 +533,7 @@ class KeyboardView(context: Context) : View(context) {
             extreme?.setSource(extremeSource, now())
         }
         contextSign = state.contextSign
+        contextSigns = state.contextSigns
         letters.onPrefix(state.prefix, now())
         if (state.free != free) {
             free = state.free
@@ -1741,7 +1743,7 @@ class KeyboardView(context: Context) : View(context) {
         if (fieldKeyboard.symbols == null) return emptyList()
         val menu = if (symbolsShown) SymbolsMenu.NONE else fieldKeyboard.symbolsMenu
         val bar = fieldKeyboard.showsBar
-        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar)
+        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar, signs = contextSigns)
     }
 
     private fun openPopup() {

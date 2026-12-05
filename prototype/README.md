@@ -206,3 +206,5 @@ prototype/
 - Largeurs : la formule `0,8 + gain·√r` est appliquée telle quelle puis mélangée vers le repos selon le mode ; l'espace est élargi de `spaceGain·P(fin)`, les lettres de la rangée absorbent la différence.
 - Le décodage s'effectue au relâchement, avec la disposition affichée au moment du toucher (gelée).
 - Les touches `↵`/`⌫` et `?123` ne sont jamais adaptées.
+
+Ponctuation du mode extrême : inversions (`peuton` → `peut-on`, `atil` → `a-t-il`), `?` proposé sur la touche dynamique dans une question, menu classé selon les signes tapés (en mémoire seulement) et apostrophes révélées par le mot suivant (`sil vous` → `s'il vous`).
