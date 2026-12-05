@@ -312,22 +312,16 @@ class StoreMediaTest {
          * avec [force], appui par position (coin bas gauche) si aucun nœud n'est trouvé.
          */
         protected fun backToLetters(force: Boolean = false) {
-            // Les lettres sont de retour quand une touche « a » ou « q » (description d'une seule lettre) existe : les
-            // panneaux Navigation et touches PC n'en ont pas (le bouton « > » de la barre, lui, est toujours là).
-            val letterKey = By.desc(Pattern.compile("(?i)[aq]"))
+            // Pas de vérification par l'arbre d'accessibilité : il garde des nœuds périmés après un changement de panneau.
             val letters = string(R.string.a11y_letters)
-            val attempts = listOf<() -> Unit>(
-                { device.findObject(By.desc(letters))?.click() },
-                { device.findObject(By.desc("ABC"))?.click() },
-                { if (force) tapAt(0.06f, 0.76f, 0L) },
-                { if (force) tapAt(0.06f, 0.82f, 0L) },
-                { if (force) tapAt(0.06f, 0.70f, 0L) },
-            )
-            for (attempt in attempts) {
-                if (device.hasObject(letterKey)) break
-                attempt()
+            val key = device.findObject(By.descContains(letters)) ?: device.findObject(By.descContains("ABC"))
+            if (key != null) {
+                key.click()
                 device.waitForIdle()
                 Thread.sleep(900)
+            } else if (force) {
+                Log.w(TAG, "Touche ABC introuvable : appui par position.")
+                tapAt(0.06f, 0.76f, 900L)
             }
             waitForKeyboard()
         }
