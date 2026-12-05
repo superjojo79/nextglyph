@@ -35,9 +35,9 @@ for i, (name, a, b) in enumerate(chapters):
         f"pad=iw+4:ih+4:2:2:color=0x2A3B5E[rec{i}];"
         f"[{base}:v][rec{i}]overlay=(W-w)/2:470:shortest=1[b{i}];[b{i}][{base + 1}:v]overlay=0:0,fps=30,format=yuv420p,setsar=1[s{i}]")
     labels.append(f"[s{i}]")
-parts.append("".join(labels) + f"concat=n={len(chapters)}:v=1:a=0[body]")
-parts.append("[0:v]fps=30,format=yuv420p,setsar=1[in]")
-parts.append("[2:v]fps=30,format=yuv420p,setsar=1[end]")
+parts.append("".join(labels) + f"concat=n={len(chapters)}:v=1:a=0,fps=30,settb=1/30[body]")
+parts.append("[0:v]fps=30,format=yuv420p,setsar=1,settb=1/30[in]")
+parts.append("[2:v]fps=30,format=yuv420p,setsar=1,settb=1/30[end]")
 parts.append(f"[in][body]xfade=transition=fade:duration={FADE}:offset={INTRO - FADE}[x1]")
 parts.append(f"[x1][end]xfade=transition=fade:duration={FADE}:offset={INTRO + shown_total - 2 * FADE}[v]")
 cmd = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(parts), "-map", "[v]",
