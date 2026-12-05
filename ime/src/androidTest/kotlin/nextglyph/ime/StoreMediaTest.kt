@@ -260,7 +260,7 @@ class StoreMediaTest {
         @After
         fun close() {
             scenario?.close()
-            AppServices.get(context).preferences.edit().remove("adaptation").remove("extreme_layout").commit()
+            AppServices.get(context).preferences.edit().remove("adaptation_mode").remove("extreme_layout").commit()
             previousIme?.let { if (it != IME_ID) shell("ime set $it") }
         }
 
@@ -328,7 +328,7 @@ class StoreMediaTest {
         /** Active le mode extrême avec la disposition [layout] (`classic` ou `alphabetic`) et laisse le clavier se redessiner. */
         protected fun setExtreme(layout: String) {
             AppServices.get(context).preferences.edit()
-                .putString("adaptation", "extreme").putString("extreme_layout", layout).commit()
+                .putString("adaptation_mode", "extreme").putString("extreme_layout", layout).commit()
             Thread.sleep(1_500)
             waitForKeyboard()
         }
