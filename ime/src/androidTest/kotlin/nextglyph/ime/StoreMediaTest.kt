@@ -341,8 +341,17 @@ class StoreMediaTest {
             // redessiner et on attend que les touches aient bougé avant de taper (sinon les appuis tombent à côté).
             Thread.sleep(1_500)
             waitForKeyboard()
-            device.waitForWindowUpdate(null, 2_000)
-            Thread.sleep(2_500)
+            // Les positions des nœuds restent celles de l'ancienne disposition : on masque puis on réaffiche le clavier.
+            device.pressBack()
+            Thread.sleep(1_200)
+            scenario?.onActivity {
+                val input = it.findViewById<EditText>(R.id.showcase_input)
+                input.requestFocus()
+                it.getSystemService(InputMethodManager::class.java)?.showSoftInput(input, 0)
+            }
+            waitForKeyboard()
+            device.waitForIdle()
+            Thread.sleep(1_500)
         }
 
         protected fun string(id: Int): String = context.getString(id)
