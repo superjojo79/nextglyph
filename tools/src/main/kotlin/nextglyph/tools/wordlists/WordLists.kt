@@ -222,3 +222,43 @@ object EnglishWordList {
         )
     }
 }
+
+/**
+ * Listes des langues à paquet téléchargeable (espagnol, néerlandais) : le vocabulaire vient d'une liste libre
+ * de formes (RLA-ES développé par [HunspellExpander], OpenTaal), les fréquences du seul corpus Tatoeba.
+ */
+object CorpusWordList {
+
+    const val EXCLUSION_DUPLICATE = "forme en double fusionnée"
+
+    /** Fréquence d'une forme jamais vue dans le corpus d'entraînement. */
+    const val FLOOR: Long = 1L
+
+    /**
+     * Fréquence = occurrences dans la partie entraînement + [FLOOR]. Un premier mot de phrase capitalisé
+     * (`El`, `Het`) est compté pour la forme minuscule si le vocabulaire n'a pas la forme capitalisée
+     * (même règle que l'anglais). Aucune pondération de niveau n'existe pour ces langues : un nom propre
+     * très présent dans Tatoeba (`Tom`) peut donc dépasser sa vraie fréquence (voir docs/DATA.md).
+     */
+    fun build(vocabulary: Collection<String>, counter: TokenCounter): WordListResult {
+        val log = ExclusionLog()
+        val forms = LinkedHashSet<String>()
+        for (form in vocabulary) {
+            if (!forms.add(canonicalApostrophes(form))) log.add(EXCLUSION_DUPLICATE)
+        }
+        val counts = forms.associateWith { form ->
+            val capitalized = form.replaceFirstChar { it.uppercase(Locale.ROOT) }
+            val initialOfCapitalized = if (capitalized != form && capitalized !in forms) counter.initialOccurrences(capitalized) else 0L
+            counter.occurrences(form) + initialOfCapitalized
+        }
+        val entries = filterEntries(forms.map { it to counts.getValue(it) + FLOOR }, log)
+        return WordListResult(
+            entries,
+            log.asMap(),
+            mapOf(
+                "formes du vocabulaire" to forms.size,
+                "formes sans occurrence (plancher)" to entries.count { counts.getValue(it.display) == 0L },
+            ),
+        )
+    }
+}

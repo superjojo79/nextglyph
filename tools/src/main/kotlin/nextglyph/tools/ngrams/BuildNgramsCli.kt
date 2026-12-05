@@ -39,7 +39,7 @@ class BuildNgramsCli(
         val outDir = Paths.get(args[2])
         return try {
             Files.createDirectories(outDir)
-            val measures = Language.entries.map { build(it, wordlists, corpus, outDir, out) }
+            val measures = Language.CORE.map { build(it, wordlists, corpus, outDir, out) }
             Files.writeString(outDir.resolve(REPORT_NAME), NgramReport.render(measures, sizeBudget))
             val tooBig = measures.filter { it.sizeBytes > sizeBudget }
             tooBig.forEach { err.println("Modèle ${it.languageTag} : ${it.sizeBytes} octets, au-delà du budget de $sizeBudget octets.") }
