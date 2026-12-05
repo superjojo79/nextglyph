@@ -166,6 +166,32 @@ export function apostropheShare(prefix, lexicons, pi) {
   return total > 0 ? Math.min(1, mass / total) : 0;
 }
 
+/** Signes de l'appui long sur la touche de ponctuation dynamique, les plus fréquents d'abord. */
+export const CONTEXT_SIGNS = ["'", ',', '.', '-', '?', '!', ':', '…'];
+const SIGN_SHARE = 0.2;
+
+/** Signe proposé par la touche dynamique : `'` après une élision ou `aujourd`, `-` après `peut`, `,` sinon. */
+export function contextSign(prefix, lexicons, pi, { elided = false } = {}) {
+  if (prefix === '') return ',';
+  if (elided) return APOSTROPHE;
+  const share = (mark) => {
+    let mass = 0;
+    let total = 0;
+    for (const lex of lexicons) {
+      const node = lex.find(prefix);
+      if (!node) continue;
+      const w = (pi[lex.lang] ?? 0) / (lex.total || 1);
+      total += w * node.sum;
+      for (const form of lex.top(node, 40)) {
+        if (normalize(form.w).startsWith(`${prefix}${mark}`)) mass += w * form.f;
+      }
+    }
+    return total > 0 ? mass / total : 0;
+  };
+  if (share(APOSTROPHE) >= SIGN_SHARE) return APOSTROPHE;
+  return share('-') >= SIGN_SHARE ? '-' : ',';
+}
+
 /**
  * @param {object} o
  * @param {string} o.prefix  mot en cours (clé)
@@ -197,9 +223,10 @@ export function computeActive({ prefix, dist, apostrophe = 0, mode = 'magic', ep
     active.add(c);
     cum += probs[c];
   }
-  if (probs[APOSTROPHE] >= epsilon && probs[APOSTROPHE] > 0) active.add(APOSTROPHE);
+  // La touche de ponctuation dynamique (case de l'apostrophe) n'est jamais désactivée.
+  active.add(APOSTROPHE);
   for (const c of protectedLetters) if (GRID_IDS.includes(c)) active.add(c);
-  if (active.size === 0) return all();
+  if (active.size === 1) return all();
   return { active, probs, free: false };
 }
 
@@ -216,7 +243,10 @@ export function hitZone(grid, point, { active, probs, lambda = 0.6, sigma = 0.3,
   const cell = cellAt(grid, point);
   if (!cell) return null;
   if (!(sigma > 0)) throw new RangeError('σ doit être strictement positif.');
-  const candidates = active && active.size > 0 ? GRID_IDS.filter((id) => active.has(id)) : GRID_IDS;
+  let candidates = active && active.size > 0 ? GRID_IDS.filter((id) => active.has(id)) : GRID_IDS;
+  // La touche de ponctuation dynamique ne reçoit que les taps de sa propre case, jamais ceux d'une voisine ou d'une marge.
+  const onSign = cell.id === APOSTROPHE && point.x >= cell.x && point.x < cell.x + cell.w;
+  if (!onSign && candidates.length > 1) candidates = candidates.filter((id) => id !== APOSTROPHE);
   const inCore =
     Math.abs(point.x - cell.cx) <= (cell.w * core) / 2 + 1e-12 && Math.abs(point.y - cell.cy) <= (grid.rowPitch * core) / 2 + 1e-12;
   if (inCore && candidates.includes(cell.id)) return { id: cell.id, cell, inCore: true, redistributed: false };
@@ -255,6 +285,10 @@ export function buildView(grid, { active, probs, free }, { growth = 'strong', ov
   const cells = new Map();
   for (const c of grid.cells) {
     const isActive = active.has(c.id);
+    if (c.id === APOSTROPHE && isActive) {
+      cells.set(c.id, { id: c.id, active: true, r: 1, opacity: 1, labelScale: 1, overflow: { l: 0, r: 0, t: 0, b: 0 } });
+      continue;
+    }
     if (!isActive) {
       cells.set(c.id, { id: c.id, active: false, r: 0, opacity: 1, labelScale: 0.9, overflow: { l: 0, r: 0, t: 0, b: 0 } });
       continue;

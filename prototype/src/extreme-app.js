@@ -8,6 +8,7 @@ import { EXTREME_SCHEMA, SCHEMA, defaults, sanitize, sanitizeValue } from './set
 import { createMeasurePanel } from './measure-ui.js';
 import {
   APOSTROPHE,
+  CONTEXT_SIGNS,
   AccentCycler,
   EscapeState,
   FN_ORDERS,
@@ -20,6 +21,7 @@ import {
   colorForContrast,
   composingDisplay,
   computeActive,
+  contextSign,
   fnAt,
   defaultLayout,
   hitZone,
@@ -111,6 +113,11 @@ function showError(message) {
   els.error.textContent = message;
 }
 
+/** Signe actuel de la touche de ponctuation dynamique. */
+function currentSign() {
+  return contextSign(editor.composing, editor.lexicons, editor.tracker.pi(), { elided: editor.elided() !== null });
+}
+
 // ---------- Construction ----------
 
 function buildKeyboard() {
@@ -167,7 +174,7 @@ function applyCssSettings() {
 
 function computeState() {
   const prefix = editor.composing;
-  const dist = editor.distribution();
+  const dist = editor.typingDistribution();
   const magic = escape.mode === 'magic';
   const apostrophe = magic && prefix !== '' && dist.known ? apostropheShare(prefix, editor.lexicons, editor.tracker.pi()) : 0;
   return computeActive({
@@ -206,7 +213,8 @@ function renderKeys(view, capNext) {
     face.style.opacity = String(v.opacity);
     const lbl = face.firstChild;
     lbl.style.setProperty('--ls', String(v.labelScale));
-    lbl.textContent = capNext && c.id !== APOSTROPHE ? c.id.toUpperCase() : c.id;
+    if (c.id === APOSTROPHE) lbl.textContent = currentSign();
+    else lbl.textContent = capNext ? c.id.toUpperCase() : c.id;
   }
   for (const k of grid.fns) {
     const face = keyEls.get(k.id).firstChild;
@@ -338,6 +346,9 @@ function refresh({ forceLayout = false } = {}) {
   state = computeState();
   freezer.setTarget(viewModel(state));
   renderText(view);
+  // Le signe de la touche dynamique suit le mot en cours sans attendre la fin du gel.
+  const signLabel = keyEls.get(APOSTROPHE)?.querySelector('.lbl');
+  if (signLabel) signLabel.textContent = currentSign();
   renderBar(view);
   renderFnLabels(view);
   renderDebug();
@@ -401,6 +412,12 @@ els.kb.addEventListener('pointerdown', (ev) => {
       refresh();
     }, LONG_PRESS_MS);
   }
+  if (hit?.id === APOSTROPHE) {
+    entry.timer = setTimeout(() => {
+      entry.longPress = true;
+      openSigns();
+    }, LONG_PRESS_MS);
+  }
   downs.set(ev.pointerId, entry);
 });
 
@@ -418,6 +435,38 @@ function release(ev, cancelled) {
 
 els.kb.addEventListener('pointerup', (ev) => release(ev, false));
 els.kb.addEventListener('pointercancel', (ev) => release(ev, true));
+
+/** Tape un signe de la touche dynamique ; après `'` ou `-`, le mot en cours n'est pas corrigé. */
+function typeSign(sign) {
+  const joins = sign === APOSTROPHE || sign === '-';
+  if (joins && editor.composing !== '') editor.noAuto = true;
+  commitAction(() => editor.tapSign(sign), { ends: !joins, count: !joins });
+}
+
+function closeSigns() {
+  document.querySelector('.signs')?.remove();
+}
+
+/** Menu de l'appui long sur la touche dynamique. */
+function openSigns() {
+  closeSigns();
+  const menu = document.createElement('div');
+  menu.className = 'signs';
+  for (const sign of CONTEXT_SIGNS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = sign;
+    b.addEventListener('click', () => {
+      closeSigns();
+      adoptPending();
+      panel.tap('other');
+      typeSign(sign);
+      refresh({ forceLayout: true });
+    });
+    menu.append(b);
+  }
+  els.bar.after(menu);
+}
 
 function flash(id) {
   const el = keyEls.get(id);
@@ -473,6 +522,7 @@ function commitAction(run, { ends = true, count = true } = {}) {
 function handleTap(point, now) {
   const hit = hitAt(point);
   if (!hit) return;
+  closeSigns();
   const prevRedistributed = lastRedistributed;
   lastRedistributed = false;
   if (hit.id !== 'back') adoptPending();
@@ -482,8 +532,7 @@ function handleTap(point, now) {
     flash(hit.id);
     lastRedistributed = hit.redistributed;
     if (hit.id === APOSTROPHE) {
-      if (editor.composing !== '') editor.noAuto = true;
-      commitAction(() => editor.tapSign(APOSTROPHE), { ends: false, count: false });
+      typeSign(currentSign());
     } else {
       editor.typeLetter(hit.id);
       accents.touch(editor.composing.length);

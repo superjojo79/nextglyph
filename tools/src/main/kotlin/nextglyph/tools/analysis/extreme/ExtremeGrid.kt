@@ -41,9 +41,11 @@ data class ZoneConfig(
  * Zones réelles de frappe (cadrage §2.5, D1) : un tap dans le noyau de la case d'une lettre active donne cette
  * lettre ; ailleurs, la lettre active qui maximise `N(point ; centre de sa case, σ) × max(r, minPrior)^λ`, soit,
  * en logarithme, un diagramme de Voronoï pondéré (diagramme de puissance). À score égal, la case touchée l'emporte,
- * sinon la première lettre de la grille.
+ * sinon la première lettre de la grille. La case de la ponctuation (`'`) ne reçoit que les taps de sa propre case.
  */
 class ZoneDecoder(val config: ZoneConfig = ZoneConfig()) {
+
+    private val sign = ExtremeGrid.indexOf('\'')
 
     private val inverseTwoSigmaSquared = 1.0 / (2.0 * config.sigma * config.sigma)
 
@@ -90,8 +92,9 @@ class ZoneDecoder(val config: ZoneConfig = ZoneConfig()) {
         }
         var best = -1
         var bestScore = Double.NEGATIVE_INFINITY
+        val skipSign = touched != sign && mask != 1 shl sign
         for (c in 0 until ExtremeGrid.SIZE) {
-            if (!ExtremeGrid.isActive(mask, c)) continue
+            if (!ExtremeGrid.isActive(mask, c) || (skipSign && c == sign)) continue
             val s = score(c, px, py, priors)
             if (s > bestScore) {
                 bestScore = s
@@ -147,7 +150,9 @@ class ZoneDecoder(val config: ZoneConfig = ZoneConfig()) {
             val base = p * ExtremeGrid.SIZE
             var best = -1
             var bestScore = Double.NEGATIVE_INFINITY
+            val skipSign = table.touched[p] != sign && mask != 1 shl sign
             for (c in active) {
+                if (skipSign && c == sign) continue
                 val s = table.scores[base + c] + terms[c]
                 if (s > bestScore) {
                     bestScore = s

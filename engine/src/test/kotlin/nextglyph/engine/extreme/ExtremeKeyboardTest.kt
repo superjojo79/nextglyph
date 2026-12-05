@@ -120,6 +120,19 @@ class ExtremeKeyboardTest {
         }
 
         @Test
+        fun `un tap hors de la case de la ponctuation n'écrit jamais un signe`() {
+            val keyboard = keyboard()
+            val out = ExtremeDecoding()
+            keyboard.onPrefix("a", 1000L)
+
+            // Case de `z`, juste à gauche de la touche de ponctuation (neuf cases de 40 px).
+            keyboard.decode(40f * 7.9f, 38f * 2.5f, geometry, out)
+            assertThat(out.key?.label).isNotEqualTo("'")
+            keyboard.decode(40f * 8.5f, 38f * 2.5f, geometry, out)
+            assertThat(out.key?.label).isEqualTo("'")
+        }
+
+        @Test
         fun `les lettres protégées posées après le préfixe sont prises en compte`() {
             val keyboard = keyboard()
             keyboard.onPrefix("a", 0L)

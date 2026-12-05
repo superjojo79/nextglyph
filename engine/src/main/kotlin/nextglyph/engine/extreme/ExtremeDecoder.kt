@@ -83,6 +83,7 @@ class ExtremeDecoding : DecodedTap {
 class ExtremeDecoder(val layout: KeyboardLayout, val config: TapDecoderConfig = TapDecoderConfig()) {
 
     private val zone = ExtremeZone(layout)
+    private val sign = AlphabeticGrid.indexOf('\'')
 
     /**
      * Décode le tap au point `(x, y)` (pixels, repère de [geometry]) et écrit le résultat dans [out].
@@ -114,11 +115,13 @@ class ExtremeDecoder(val layout: KeyboardLayout, val config: TapDecoderConfig = 
             return true
         }
 
+        // La touche de ponctuation dynamique ne prend rien à ses voisines : un tap hors de sa case n'écrit jamais un signe.
+        val skipSign = touchedGrid != sign && mask != 1 shl sign
         var best = -1
         var bestScore = Double.NEGATIVE_INFINITY
         for (i in 0 until zone.size) {
             val g = zone.grid[i]
-            if (g < 0 || !AlphabeticGrid.isActive(mask, g)) continue
+            if (g < 0 || !AlphabeticGrid.isActive(mask, g) || (skipSign && g == sign)) continue
             val s = score(i, g, x, y, geometry, relative)
             if (s > bestScore) {
                 bestScore = s

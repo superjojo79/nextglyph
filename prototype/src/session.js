@@ -1,7 +1,7 @@
 // Modèle de saisie : texte, mot en cours, espace automatique, annulation
 // (SPEC §5.4 à §5.7). Aucune dépendance au DOM.
 
-import { candidates, letterDistribution } from './distribution.js';
+import { candidates, elisionWeight, letterDistribution, typingDistribution } from './distribution.js';
 import { capitalizeFirst, toKey } from './normalize.js';
 import {
   PUNCT_BAR,
@@ -109,9 +109,11 @@ export class Editor {
 
   space() {
     if (this.composing !== '') {
-      this.#commitComposing();
-      this.committed += ' ';
-      this.autoSpace = true;
+      const v = this.#commitComposing();
+      // Élision ou trait d'union final : le mot suivant commence sans espace (§5.8).
+      const joined = /['’-]$/.test(v.text);
+      if (!joined) this.committed += ' ';
+      this.autoSpace = !joined;
       this.lastAction = 'commit';
     } else if (this.autoSpace && this.lastAction === 'commit' && this.settings['typo.doubleSpace']) {
       this.committed = applyDoubleSpace(this.committed);
@@ -134,11 +136,12 @@ export class Editor {
     const before = this.committed;
     const typed = this.composing;
     const inserted = this.#cap(text);
-    this.committed += inserted + ' ';
+    const joined = /['’-]$/.test(inserted);
+    this.committed += joined ? inserted : `${inserted} `;
     this.composing = '';
     this.tracker.addWord(languageHits(text, this.lexicons));
     this.lastCommit = { before, typed, inserted, changed: false, auto: false, word: text, cap: this.capAtStart };
-    this.autoSpace = true;
+    this.autoSpace = !joined;
     this.lastAction = 'commit';
     this.noAuto = false;
   }
@@ -218,6 +221,16 @@ export class Editor {
     });
   }
 
+  /** Distribution du mode extrême : les élisions non tapées comptent aussi. */
+  typingDistribution() {
+    return typingDistribution(this.composing, this.lexicons, this.tracker.pi(), { isNeighbor: this.isNeighbor });
+  }
+
+  /** Forme élidée (`j'`) du mot en cours, ou null. */
+  elided() {
+    return this.lexicons.some((l) => elisionWeight(l, this.composing) > 0) ? `${this.composing}'` : null;
+  }
+
   /** Contenu de la barre de suggestions et de l'espace (§5.4, §5.5). */
   view() {
     const pi = this.tracker.pi();
@@ -232,6 +245,11 @@ export class Editor {
       const ranked = [...list.filter((c) => c.kind === 'exact'), ...list.filter((c) => c.kind !== 'exact')];
       let best = ranked.map((c) => c.text);
       if (v.kind === 'auto') best = [v.text, ...best.filter((t) => t !== v.text)];
+      const elided = this.elided();
+      if (elided) {
+        best = best.filter((t) => t !== elided);
+        best.splice(v.kind === 'raw' ? 0 : 1, 0, elided);
+      }
       if (best.length === 0) best = [this.composing];
       // Deux formes qui ne diffèrent que par la casse (bon / Bon) s'affichent pareil après la majuscule initiale : une seule.
       const seen = new Set();

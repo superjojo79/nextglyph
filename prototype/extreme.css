@@ -63,3 +63,7 @@
 
 .top { flex-wrap: wrap; }
 .layout-pick select { font: inherit; }
+
+/* Menu de l'appui long sur la touche de ponctuation dynamique. */
+.signs { display: flex; gap: 4px; padding: 4px 0; }
+.signs button { flex: 1; min-height: 44px; font-size: 1.3rem; border-radius: 6px; border: 0; background: var(--key-active); color: inherit; }

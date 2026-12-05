@@ -57,7 +57,7 @@ describe('HappyPath', () => {
 
   it('AZERTY : après « bonjo », une seule lettre active reçoit toute la zone, marges de la rangée 3 comprises', () => {
     const { active } = computeActive({ prefix: 'bonjo', dist: dist('bonjo') });
-    assert.deepEqual([...active], ['u']);
+    assert.deepEqual([...active], ['u', "'"]);
     for (const p of [{ x: 0.1, y: 2.6 }, { x: 9.9, y: 2.6 }, { x: 0.2, y: 0.1 }, { x: 5, y: 1.4 }]) {
       assert.equal(hitZone(azerty, p, { active, probs: {}, lambda: 0.6 }).id, 'u');
     }
@@ -95,7 +95,7 @@ describe('HappyPath', () => {
 
   it('ensemble actif : plus petit ensemble atteignant la masse 1 − ε', () => {
     const { active, free } = computeActive({ prefix: 'bonjo', dist: dist('bonjo'), epsilon: 0.002 });
-    assert.deepEqual([...active], ['u']);
+    assert.deepEqual([...active], ['u', "'"]);
     assert.equal(free, false);
   });
 
