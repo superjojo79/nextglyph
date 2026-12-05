@@ -312,15 +312,20 @@ class StoreMediaTest {
          * avec [force], appui par position (coin bas gauche) si aucun nœud n'est trouvé.
          */
         protected fun backToLetters(force: Boolean = false) {
+            val drawer = By.desc(Pattern.compile(Pattern.quote(string(R.string.a11y_drawer_open))))
             val letters = string(R.string.a11y_letters)
-            val key = device.findObject(By.descContains(letters)) ?: device.findObject(By.descContains("ABC"))
-            if (key != null) {
-                key.click()
+            // Le clavier est revenu aux lettres quand le bouton « > » du tiroir est de nouveau là.
+            val attempts = listOf<() -> Unit>(
+                { device.findObject(By.desc(letters))?.click() },
+                { device.findObject(By.desc("ABC"))?.click() },
+                { if (force) tapAt(0.04f, 0.84f, 0L) },
+                { if (force) tapAt(0.04f, 0.80f, 0L) },
+            )
+            for (attempt in attempts) {
+                if (device.hasObject(drawer)) break
+                attempt()
                 device.waitForIdle()
-                Thread.sleep(700)
-            } else if (force) {
-                Log.w(TAG, "Touche ABC introuvable : appui par position.")
-                tapAt(0.04f, 0.84f, 700L)
+                Thread.sleep(900)
             }
             waitForKeyboard()
         }
