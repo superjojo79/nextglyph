@@ -17,8 +17,8 @@ import nextglyph.engine.layout.LayoutKind
  *   passent sur la quatrième rangée, l'apostrophe ferme la rangée 3, et un emplacement vide ([KeyKind.EMPTY]) complète
  *   les rangées plus courtes que 10 u.
  *
- * L'apostrophe est une touche [KeyKind.CHARACTER] : la session la traite comme celle de la couche `?123` (apostrophe
- * à l'intérieur d'un mot). Chaque disposition contient exactement une fois les 27 caractères de [AlphabeticGrid.CHARS].
+ * La case de l'apostrophe est la touche de ponctuation dynamique ([KeyKind.CONTEXT_SIGN]) : son signe suit le mot en
+ * cours et son appui long donne les signes courants. Chaque disposition contient exactement une fois les 27 caractères de [AlphabeticGrid.CHARS].
  */
 object ExtremeLayouts {
 
@@ -58,7 +58,7 @@ object ExtremeLayouts {
 
     private fun alphabetic(base: LayoutKind): KeyboardLayout {
         val rows = AlphabeticGrid.CHARS.chunked(AlphabeticGrid.COLUMNS).map { chars ->
-            KeyRow(chars.map { if (it == APOSTROPHE) Key.character(it, ROW_ALPHABETIC) else Key.letter(it, ROW_ALPHABETIC) })
+            KeyRow(chars.map { if (it == APOSTROPHE) Key.contextSign(ROW_ALPHABETIC) else Key.letter(it, ROW_ALPHABETIC) })
         }
         return KeyboardLayout(base, rows + functionRow())
     }
@@ -76,7 +76,7 @@ object ExtremeLayouts {
                     keys.isEmpty() -> inset += key.restWidth
                 }
             }
-            if (r == LETTER_ROWS - 1) keys += Key.character(APOSTROPHE, keys.last().restWidth)
+            if (r == LETTER_ROWS - 1) keys += Key.contextSign(keys.last().restWidth)
             val free = KeyboardLayout.ROW_UNITS - inset - keys.sumOf { it.restWidth.toDouble() }.toFloat()
             if (free > KeyboardLayout.ROW_TOLERANCE) keys += Key.empty(free)
             KeyRow(keys, inset)

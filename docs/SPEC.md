@@ -339,7 +339,8 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 - Le lexique est indexé sur des formes normalisées (sans accents, `œ` → `oe`, `æ` → `ae`). La forme d'affichage est restituée à la validation.
 - Appui long sur une voyelle ou sur `c` : menu des variantes accentuées (`é è ê ë`, `ç`, etc.), pour forcer une forme.
 - L'apostrophe et le trait d'union sont des caractères du lexique (`aujourd'hui`, `peut-être`) et sont insérés automatiquement par la validation (§5.5).
-- Après une élision validée (`l'`, `d'`, `j'`, `qu'`, `n'`, `c'`, `s'`, `m'`, `t'`), le mot suivant commence sans espace.
+- Après une élision validée (`l'`, `d'`, `j'`, `qu'`, `n'`, `c'`, `s'`, `m'`, `t'`), le mot suivant commence sans espace. Il en va de même d'un tap sur une suggestion qui finit par une apostrophe ou un trait d'union.
+- Quand le mot en cours est une élision française (`j`, `qu`), la barre propose la forme élidée (`j'`, `qu'`) avant les complétions.
 
 ### 5.9 Gestes
 
@@ -420,10 +421,10 @@ Réglage facultatif (§14), **désactivé par défaut**, proposé comme une vale
 **Où il s'applique.** Seulement dans les champs de **prose** : profil Texte à disposition compacte avec suggestions, validation par espace et adaptation, sans barre de raccourcis (`ExtremeActivation.isProse`) ; l'incognito en fait partie, le mode n'écrivant rien de plus. Il est désactivé, et le clavier normal rétabli, dans un mot de passe, un code PIN, les pavés, un e-mail, une URL, un nom de personne, un champ sans suggestions ni validation par espace, **en paysage** et **quand TalkBack est actif** (changement pris en compte à la volée). Il ne se déclenche jamais seul.
 
 **Deux dispositions** (réglage « Disposition du mode extrême »), trois rangées de lettres puis une rangée de fonctions fixe `?123`, `✦`, espace, `↵`, `⌫` (1,3 + 1,2 + 4,5 + 1,3 + 1,7 u), soit la même hauteur que le clavier normal :
-- **Classique** (défaut) : les lettres de l'AZERTY ou du QWERTY de l'utilisateur **à leur place** (mêmes largeurs et retraits que §5.1) ; l'apostrophe ferme la troisième rangée ; un emplacement vide complète une rangée courte.
+- **Classique** (défaut) : les lettres de l'AZERTY ou du QWERTY de l'utilisateur **à leur place** (mêmes largeurs et retraits que §5.1) ; la touche de ponctuation dynamique ferme la troisième rangée ; un emplacement vide complète une rangée courte.
 - **Alphabétique** : grille fixe 3 × 9 `abcdefghi` / `jklmnopqr` / `stuvwxyz'`.
 
-L'apostrophe est une touche de caractère : la session la traite comme celle de la couche `?123` (apostrophe à l'intérieur d'un mot, élision). Les accents ne sont pas des touches : ils sont restitués par la correction (§5.5, §5.8).
+**Touche de ponctuation dynamique** (à la case de l'apostrophe, dans les deux dispositions). Son signe suit le mot en cours : `'` après une élision française (`j`, `c`, `qu`…) ou quand au moins 20 % des suites du mot commencent par une apostrophe (`aujourd`) ; `-` quand au moins 20 % commencent par un trait d'union (`peut`) ; `,` sinon. La session traite le signe comme celui de la couche `?123` (§5.6 : à l'intérieur d'un mot pour `'` et `-`, ponctuation sinon). Un appui long propose `' , . - ? ! : …`. La touche n'est jamais désactivée et garde son aspect de repos. Les accents ne sont pas des touches : ils sont restitués par la correction (§5.5, §5.8).
 
 **Les touches ne bougent jamais.** Seuls changent l'opacité du fond et l'échelle du libellé, avec la mécanique de §5.2 (gel pendant le toucher, report en saisie rapide, animation de 100 ms, suppression si les animations système sont coupées). Pour une lettre active de poids relatif `r` (`s = √r`, `k` = 1, ou 0,5 en position 1) :
 
@@ -439,7 +440,7 @@ Une lettre **inactive** n'a pas de fond (opacité 0), un libellé à 0,9, un con
 - **Position 1** (début de mot) : aucune lettre n'est jamais filtrée ; la modulation est atténuée de moitié (§5.2).
 - Ensuite : le plus petit ensemble de lettres dont la masse cumulée atteint `1 − ε` de la masse des lettres de la grille (fin de mot et trait d'union exclus ; une lettre de probabilité nulle n'est jamais active), `ε` suivant la Prudence : **0,1 % (Prudente), 0,2 % (Normale), 0,5 % (Audacieuse)**. Sans lettre possible (mot fini, rien ne le prolonge), préfixe inconnu ou sans lexique : toutes les lettres sont actives, au repos.
 - **Lettres protégées** : celles qui prolongent un mot du dictionnaire personnel ou un nom de contact (§6, §10.5) sont toujours actives, quelle que soit leur masse (`PredictionStack.protectedMask`).
-- Les probabilités sont celles de la distribution mélangée bilingue (§10.6).
+- Les probabilités sont celles de la distribution mélangée bilingue (§10.6), **signes omis compris** (`Predictor.typingDistribution`) : aux mots qui commencent par le préfixe s'ajoutent, avec le poids que leur donne la correction (§5.5, §10.4), ceux qui s'écrivent avec une apostrophe ou un trait d'union non tapé (`aujourd'hui`, `peut-être`) et les élisions françaises (`ces` → `c'es`). Le `t` de `cest` reste ainsi tapable et la validation écrit `c'est`.
 
 **Zones de frappe.** Les centres restent ceux des cases (aucun modèle spatial appris dans ce mode) ; seules les zones invisibles changent de propriétaire, par un **diagramme de Voronoï pondéré** (`ExtremeDecoder`) :
 1. un tap sur la rangée de fonctions donne la touche touchée ;

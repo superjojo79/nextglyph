@@ -85,6 +85,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private val target = InputConnectionTarget { currentInputConnection }
     private val session = InputSession(target)
     private val source = DistributionSource { prefix -> session.distribution(prefix) }
+    private val extremeSource = DistributionSource { prefix -> session.typingDistribution(prefix) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var services: AppServices
     private var settings = KeyboardSettings()
@@ -280,7 +281,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
             override fun onBarItemLongPress(index: Int) = forgetSuggestion(index)
         }
-        setSource(if (session.predictor != null) source else null)
+        setSource(if (session.predictor != null) source else null, if (session.predictor != null) extremeSource else null)
         setState(session.state)
         keyboardView = this
     }
@@ -551,7 +552,7 @@ class NextglyphInputMethodService : InputMethodService() {
         session.setNextWordModels(nextWordModels)
         keyboardView?.let { view ->
             view.languages = stack.languages
-            view.setSource(source)
+            view.setSource(source, extremeSource)
             view.setState(session.state)
         }
     }

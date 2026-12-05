@@ -108,13 +108,25 @@ class ExtremeKeyboardTest {
         }
 
         @Test
+        fun `la touche de ponctuation reste active et au repos`() {
+            val keyboard = keyboard()
+
+            keyboard.onPrefix("a", 1000L)
+            keyboard.settle()
+
+            assertThat(keyboard.isActive(2, 8)).isTrue()
+            assertThat(keyboard.frame.opacity(2, 8)).isEqualTo(1f)
+            assertThat(keyboard.frame.labelScale(2, 8)).isEqualTo(1f)
+        }
+
+        @Test
         fun `les lettres protégées posées après le préfixe sont prises en compte`() {
             val keyboard = keyboard()
             keyboard.onPrefix("a", 0L)
 
             keyboard.setProtection({ mask("z") }, 10L)
 
-            assertThat(keyboard.activeMask).isEqualTo(mask("bcz"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bcz'"))
         }
 
         @Test
@@ -124,7 +136,7 @@ class ExtremeKeyboardTest {
 
             keyboard.setPrudence(Prudence.BOLD, 10L)
 
-            assertThat(keyboard.activeMask).isEqualTo(mask("b"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("b'"))
         }
 
         @Test
@@ -135,7 +147,7 @@ class ExtremeKeyboardTest {
             keyboard.reset()
             keyboard.onPrefix("a", 10L)
 
-            assertThat(keyboard.activeMask).isEqualTo(mask("bc"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bc'"))
         }
 
         @Test
@@ -155,7 +167,7 @@ class ExtremeKeyboardTest {
 
             keyboard.onPrefix("a", 1000L)
 
-            assertThat(keyboard.activeMask).isEqualTo(mask("bc"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bc'"))
             assertThat(keyboard.isActive(0, 1)).isTrue()
             assertThat(keyboard.isActive(0, 3)).isFalse()
         }
@@ -237,8 +249,8 @@ class ExtremeKeyboardTest {
             cautious.onPrefix("a", 0L)
             bold.onPrefix("a", 0L)
 
-            assertThat(cautious.activeMask).isEqualTo(mask("bc"))
-            assertThat(bold.activeMask).isEqualTo(mask("b"))
+            assertThat(cautious.activeMask).isEqualTo(mask("bc'"))
+            assertThat(bold.activeMask).isEqualTo(mask("b'"))
         }
 
         @Test
@@ -248,7 +260,7 @@ class ExtremeKeyboardTest {
             keyboard.setProtection({ mask("z") }, 0L)
             keyboard.onPrefix("a", 1000L)
 
-            assertThat(keyboard.activeMask).isEqualTo(mask("bcz"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bcz'"))
         }
 
         @Test
@@ -263,7 +275,7 @@ class ExtremeKeyboardTest {
             assertThat(keyboard.activeMask).isEqualTo(AlphabeticGrid.FULL_MASK)
             assertThat(keyboard.frame.isRest).isTrue()
             keyboard.setFree(FreeMode.MAGIC, 5000L)
-            assertThat(keyboard.activeMask).isEqualTo(mask("bc"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bc'"))
         }
 
         @Test
@@ -386,7 +398,7 @@ class ExtremeKeyboardTest {
             keyboard.advance(2000L, 1f)
             assertThat(keyboard.frame.isRest).isTrue()
             assertThat(keyboard.pointersDown).isEqualTo(1)
-            assertThat(keyboard.activeMask).isEqualTo(mask("bc"))
+            assertThat(keyboard.activeMask).isEqualTo(mask("bc'"))
 
             keyboard.pointerUp(2100L)
             keyboard.settle(2100L)

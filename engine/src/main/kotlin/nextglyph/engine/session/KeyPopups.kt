@@ -107,6 +107,9 @@ object KeyPopups {
         ":" to listOf(";"),
     )
 
+    /** Appui long sur la touche de ponctuation dynamique du mode extrême (§5.15), les plus fréquents d'abord. */
+    val CONTEXT_SIGNS: List<String> = listOf("'", ",", ".", "-", "?", "!", ":", "…")
+
     /** Libellé de la majuscule verrouillée. */
     const val CAPS_LOCK_LABEL: String = "⇪"
 
@@ -155,6 +158,7 @@ object KeyPopups {
         KeyKind.LETTERS -> listOf(PopupItem(CAPS_LOCK_LABEL, PopupAction.CapsLock))
         KeyKind.ENTER -> if (emoji) listOf(PopupItem(EMOJI_LABEL, PopupAction.EmojiPanel)) else emptyList()
         KeyKind.FREE -> listOf(PopupItem(FREE_LOCK_LABEL, PopupAction.FreeLock))
+        KeyKind.CONTEXT_SIGN -> CONTEXT_SIGNS.map { PopupItem(it, PopupAction.Text(it)) }
         else -> emptyList()
     }
 
@@ -177,6 +181,7 @@ object KeyPopups {
         KeyKind.ENTER -> if (emoji) EMOJI_LABEL else null
         KeyKind.LETTERS -> CAPS_LOCK_LABEL
         KeyKind.SYMBOLS -> if (symbolsMenu == SymbolsMenu.NONE) null else MENU_HINT
+        KeyKind.CONTEXT_SIGN -> MENU_HINT
         else -> null
     }
 

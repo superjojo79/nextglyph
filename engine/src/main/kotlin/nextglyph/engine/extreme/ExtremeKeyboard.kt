@@ -206,13 +206,19 @@ class ExtremeKeyboard(val layout: KeyboardLayout, val config: ExtremeConfig = Ex
                     } else {
                         intensity = 1f
                         val mask = ActiveSet.mask(probabilities, config.epsilon(prudence), order) or (protection?.mask(prefix) ?: 0)
-                        if (mask != 0) activeMask = mask and AlphabeticGrid.FULL_MASK
+                        // La touche de ponctuation dynamique (case de l'apostrophe) n'est jamais désactivée.
+                        if (mask != 0) activeMask = (mask or SIGN_BIT) and AlphabeticGrid.FULL_MASK
                     }
                 }
             }
         }
         fill(target, modulate, intensity)
         state.submit(target, nowMs)
+    }
+
+    private companion object {
+        val SIGN_INDEX = AlphabeticGrid.indexOf('\'')
+        val SIGN_BIT = 1 shl SIGN_INDEX
     }
 
     /** Image cible : fond et libellé des lettres actives selon `r`, fond nul et libellé réduit des inactives, repos ailleurs. */
@@ -223,7 +229,8 @@ class ExtremeKeyboard(val layout: KeyboardLayout, val config: ExtremeConfig = Ex
         val adaptation = config.adaptation
         for (i in 0 until zone.size) {
             val g = zone.grid[i]
-            if (g < 0) continue
+            // La touche de ponctuation dynamique garde son aspect de repos.
+            if (g < 0 || g == SIGN_INDEX) continue
             // Les rangées de lettres viennent en premier : l'index à plat de la zone est celui de l'image.
             if (!AlphabeticGrid.isActive(activeMask, g)) {
                 out.opacities[i] = 0f

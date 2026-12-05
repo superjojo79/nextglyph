@@ -17,6 +17,15 @@ class KeyPopupsTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `la touche de ponctuation dynamique propose les signes courants`() {
+            val key = nextglyph.engine.layout.Key.contextSign(1f)
+
+            assertThat(KeyPopups.forKey(key, upper = false, languages = emptyList()).map { it.label })
+                .containsExactly("'", ",", ".", "-", "?", "!", ":", "…")
+            assertThat(KeyPopups.hint(key)).isEqualTo(KeyPopups.MENU_HINT)
+        }
+
+        @Test
         fun `la touche libre propose le verrouillage`() {
             val items = KeyPopups.forKey(Key(KeyKind.FREE, "✦", 1.2f), false, bilingual)
 

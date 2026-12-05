@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 class ExtremeLayoutsTest {
 
     private fun letters(layout: KeyboardLayout, row: Int): String =
-        layout.rows[row].keys.filter { it.kind == KeyKind.LETTER || it.kind == KeyKind.CHARACTER }.joinToString("") { it.label }
+        layout.rows[row].keys.filter { it.kind == KeyKind.LETTER || it.kind == KeyKind.CONTEXT_SIGN }.joinToString("") { it.label }
 
     @Nested
     inner class HappyPath {
@@ -75,7 +75,7 @@ class ExtremeLayoutsTest {
         fun `l'apostrophe est une touche de caractère`() {
             val layout = ExtremeLayouts.of(ExtremeLayoutKind.ALPHABETIC, LayoutKind.QWERTY)
 
-            assertThat(layout.rows[2].keys.last().kind).isEqualTo(KeyKind.CHARACTER)
+            assertThat(layout.rows[2].keys.last().kind).isEqualTo(KeyKind.CONTEXT_SIGN)
         }
 
         @Test

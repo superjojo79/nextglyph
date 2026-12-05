@@ -293,6 +293,7 @@ class InputSession(
         when (key.kind) {
             KeyKind.LETTER -> onLetter(key.label, upper, offset)
             KeyKind.CHARACTER -> onCharacter(key.label)
+            KeyKind.CONTEXT_SIGN -> onCharacter(state.contextSign)
             KeyKind.SPACE -> onSpace()
             KeyKind.BACKSPACE -> onBackspace()
             KeyKind.ENTER -> onEnter()
@@ -708,6 +709,16 @@ class InputSession(
         return predictor.distribution(prefix, language)
     }
 
+    /**
+     * Distribution de la lettre suivante pour le mode extrême, signes omis compris
+     * ([nextglyph.engine.predict.Predictor.typingDistribution]), ou [Distribution.UNKNOWN] sans prédicteur.
+     */
+    fun typingDistribution(prefix: String): Distribution {
+        val predictor = predictor ?: return Distribution.UNKNOWN
+        val language = language ?: return Distribution.UNKNOWN
+        return predictor.typingDistribution(prefix, language)
+    }
+
     /** Un caractère va être inséré par espace ou entrée : sa frappe est déjà comptée par `onKey`, sinon un marqueur. */
     private fun noteInsert() {
         if (tapCounted) tapCounted = false else heat?.onUntracked()
@@ -794,7 +805,11 @@ class InputSession(
             measuring?.onPick()
             apply(commit.edit)
             setLanguage(commit.language)
-            editState = EditState(if (atEnd()) SpaceOrigin.AUTO else SpaceOrigin.TYPED)
+            editState = when {
+                !commit.edit.endsWithAutoSpace -> EditState.INITIAL
+                atEnd() -> EditState(SpaceOrigin.AUTO)
+                else -> EditState(SpaceOrigin.TYPED)
+            }
         }
         refresh()
     }
@@ -1014,7 +1029,8 @@ class InputSession(
             offeredShortcut = offered
             val bar = if (offered != null) shortcutBar(offered) else bar(p, following)
             if (offered != null) nextWordBar = false
-            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode)
+            val sign = if (predictor != null && p != null) predictor.contextSign(p.word, lang!!) else KeyboardState.DEFAULT_SIGN
+            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign)
         }
         onStateChanged?.invoke(state)
     }

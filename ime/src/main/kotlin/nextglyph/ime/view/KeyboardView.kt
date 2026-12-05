@@ -194,6 +194,8 @@ class KeyboardView(context: Context) : View(context) {
     private var lettersLayout: KeyboardLayout = fieldKeyboard.main
     private var symbolsLayout: KeyboardLayout? = fieldKeyboard.symbols
     private var source: DistributionSource? = null
+    private var extremeSource: DistributionSource? = null
+    private var contextSign: String = KeyboardState.DEFAULT_SIGN
     private var prefix: String? = null
     private var touchExploration = false
     private var animatorScale = 1f
@@ -346,7 +348,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun createExtreme(): ExtremeKeyboard? {
         if (lettersLayout !== fieldKeyboard.extremeLayout) return null
         return ExtremeKeyboard(lettersLayout, ExtremeConfig()).also { created ->
-            created.setSource(source, now())
+            created.setSource(extremeSource, now())
             created.setProtection(protection, now())
             created.setPrudence(prudence, now())
             created.setFree(free, now())
@@ -494,11 +496,15 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** Installe (ou retire) la source des distributions de l'adaptation (§5.2, §10.6). */
-    fun setSource(source: DistributionSource?) {
+    /**
+     * Installe (ou retire) la source des distributions de l'adaptation (§5.2, §10.6). [extremeSource] : celle du mode
+     * extrême, qui compte aussi les apostrophes et traits d'union non tapés (§5.15).
+     */
+    fun setSource(source: DistributionSource?, extremeSource: DistributionSource? = source) {
         this.source = source
+        this.extremeSource = extremeSource
         letters.setSource(source, now())
-        extreme?.setSource(source, now())
+        extreme?.setSource(extremeSource, now())
         invalidate()
     }
 
@@ -523,8 +529,9 @@ class KeyboardView(context: Context) : View(context) {
         if (state.languageVersion != languageVersion) {
             languageVersion = state.languageVersion
             letters.setSource(source, now())
-            extreme?.setSource(source, now())
+            extreme?.setSource(extremeSource, now())
         }
+        contextSign = state.contextSign
         letters.onPrefix(state.prefix, now())
         if (state.free != free) {
             free = state.free
@@ -929,7 +936,11 @@ class KeyboardView(context: Context) : View(context) {
             if (r == NONE) return null
             val k = keyIndex(id)
             val key = keyboardLayout.rows[r].keys[k]
-            val label = if (symbolsShown) symbolLabels[r][k] else lowerLabels[r][k]
+            val label = when {
+                symbolsShown -> symbolLabels[r][k]
+                key.kind == KeyKind.CONTEXT_SIGN -> contextSign
+                else -> lowerLabels[r][k]
+            }
             val description = descriptions.describe(key, label, shift, spaceLabel, enterLabel)
             return if (description != null && isInactive(id)) descriptions.inactive(description) else description
         }
@@ -1327,7 +1338,7 @@ class KeyboardView(context: Context) : View(context) {
         if (key.kind == KeyKind.EMPTY) return
         keyRect.set(left + keyInsetPx, top - growUp, right - keyInsetPx, top + rowHeightPx + growDown)
         val isLetterLike = key.kind == KeyKind.LETTER || key.kind == KeyKind.SPACE || key.kind == KeyKind.CHARACTER ||
-            key.kind == KeyKind.DECIMAL
+            key.kind == KeyKind.DECIMAL || key.kind == KeyKind.CONTEXT_SIGN
         val color = when {
             isHeld(row, index) -> pressedColor
             // Majuscule active ou verrouillée : `⇧` toujours visible (§7.1).
@@ -1351,6 +1362,7 @@ class KeyboardView(context: Context) : View(context) {
             key.kind == KeyKind.SHIFT && shift == ShiftState.LOCKED -> CAPS_LOCK
             key.kind == KeyKind.FREE && free != FreeMode.MAGIC -> ExtremeLayouts.FREE_ACTIVE_LABEL
             symbolsShown -> symbolLabels[row][index]
+            key.kind == KeyKind.CONTEXT_SIGN -> contextSign
             shift != ShiftState.OFF -> upperLabels[row][index]
             else -> lowerLabels[row][index]
         }
@@ -1358,7 +1370,7 @@ class KeyboardView(context: Context) : View(context) {
         val letter = key.kind == KeyKind.LETTER
         // `⇧` et les libellés d'action de `↵` (flèches) restent lisibles à la taille des lettres.
         val large = letter || key.kind == KeyKind.CHARACTER || key.kind == KeyKind.DECIMAL || key.kind == KeyKind.SHIFT ||
-            key.kind == KeyKind.ENTER || key.kind == KeyKind.FREE
+            key.kind == KeyKind.ENTER || key.kind == KeyKind.FREE || key.kind == KeyKind.CONTEXT_SIGN
         val paint = if (large) letterPaint else functionPaint
         // Seul le libellé des lettres change d'échelle ; la ligne de base suit la taille du texte.
         val scale = if (letter) labelScale else 1f

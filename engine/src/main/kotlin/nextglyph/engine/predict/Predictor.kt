@@ -208,7 +208,8 @@ class Predictor(
                 inserted = raw
             }
         }
-        val bar = bar(raw, span, key, case, inserted, ranked, active, activeWeights, offered)
+        val elided = if (!literal && isElision(key, language)) "$raw'" else null
+        val bar = bar(raw, span, key, case, inserted, ranked, active, activeWeights, offered, elided)
         return Prediction(raw, key, case, inserted, ranked, bar, language.sentenceLanguage, span)
     }
 
@@ -300,13 +301,17 @@ class Predictor(
         return Commit(TextEdit(replace(prediction.span, prediction.inserted)), null, observe(language, prediction.inserted, settings))
     }
 
-    /** Tap sur une suggestion (§5.4) : remplace le mot en cours par [suggestion] et ajoute une espace automatique. */
+    /**
+     * Tap sur une suggestion (§5.4) : remplace le mot en cours par [suggestion] et ajoute une espace automatique,
+     * sauf après une apostrophe ou un trait d'union final (`j'`) : la suite s'écrit collée (§5.8).
+     */
     fun pickSuggestion(prediction: Prediction, suggestion: Suggestion, language: LanguageState, settings: PredictionSettings): Commit {
         val replaced = when {
             suggestion.isTyped -> prediction.span
             else -> prediction.candidates.firstOrNull { it.text == suggestion.text }?.replaces ?: prediction.word
         }
-        val edit = TextEdit(replace(replaced, suggestion.text + " "), endsWithAutoSpace = true)
+        val joined = suggestion.text.isNotEmpty() && suggestion.text.last() in JOINERS
+        val edit = TextEdit(replace(replaced, if (joined) suggestion.text else suggestion.text + " "), endsWithAutoSpace = !joined)
         return Commit(edit, null, observe(language, suggestion.text, settings))
     }
 
@@ -386,6 +391,101 @@ class Predictor(
         return Distribution(false, mass, end, probabilities)
     }
 
+    /**
+     * Distribution de la lettre suivante qui tient compte des apostrophes et traits d'union que l'on n'a pas tapés
+     * (mode extrême, §5.15) : aux mots qui commencent par [prefix] s'ajoutent, avec le poids que leur donne la
+     * correction (§5.5, §10.4), ceux qui s'écrivent avec un signe omis (`aujourd'hui`, `peut-être`) et les élisions
+     * françaises (`ces` → `c'es`, d'où le `t` de `c'est`). Une lettre qu'une correction attend reste ainsi tapable.
+     * Inconnue seulement si aucune de ces lectures n'est connue.
+     */
+    fun typingDistribution(prefix: String, language: LanguageState): Distribution {
+        requireLanguages(language)
+        if (prefix.isEmpty()) return distribution(prefix, language)
+        val weights = languageWeights(language)
+        val parts = sets.indices.mapNotNull { i ->
+            if (weights[i] <= 0.0) return@mapNotNull null
+            val readings = Readings()
+            addReadings(readings, i, prefix)
+            if (readings.mass > 0.0) Triple(weights[i], readings, sets[i].totalMass) else null
+        }
+        if (parts.isEmpty()) return Distribution.UNKNOWN
+        val norm = parts.sumOf { it.first }
+        val probabilities = DoubleArray(LexiconAlphabet.SIZE)
+        var end = 0.0
+        var mass = 0.0
+        for ((pi, readings, root) in parts) {
+            val w = pi / norm / readings.mass
+            for (c in probabilities.indices) probabilities[c] += w * readings.letters[c]
+            end += w * readings.end
+            mass += pi * readings.mass / root
+        }
+        return Distribution(false, mass, end, probabilities)
+    }
+
+    /** Masses cumulées des lectures d'un texte tapé dans une langue. */
+    private class Readings {
+        val letters = DoubleArray(LexiconAlphabet.SIZE)
+        var end = 0.0
+        var mass = 0.0
+
+        /** Ajoute la lecture de distribution [d] avec le poids [weight], limitée aux lettres [only] si elles sont données. */
+        fun add(d: Distribution, weight: Double, only: String? = null) {
+            if (d.isUnknownPrefix) return
+            val w = weight * d.totalMass
+            for (c in letters.indices) {
+                val char = LexiconAlphabet.CHARS[c]
+                if (only != null && char !in only) continue
+                val share = w * d.probability(char)
+                letters[c] += share
+                if (only != null) mass += share
+            }
+            if (only == null) {
+                mass += w
+                end += w * d.endProbability
+            }
+        }
+    }
+
+    private fun addReadings(readings: Readings, language: Int, prefix: String) {
+        val set = sets[language]
+        readings.add(set.distribution(prefix), 1.0)
+        for (i in 1..prefix.length) {
+            for (separator in SEPARATORS) {
+                readings.add(set.distribution(prefix.substring(0, i) + separator + prefix.substring(i)), config.correction.separator)
+            }
+        }
+        for ((elision, weight) in sources[language].elisions) {
+            if (!prefix.startsWith(elision)) continue
+            val rest = prefix.substring(elision.length)
+            if (rest.isEmpty()) {
+                readings.add(set.distribution(""), weight, only = config.elisionInitials)
+            } else if (rest[0] in config.elisionInitials) {
+                readings.add(set.distribution(rest), weight)
+            }
+        }
+    }
+
+    /**
+     * Signe que propose la touche de ponctuation dynamique du mode extrême (§5.15) après le mot en cours [word] :
+     * l'apostrophe après une élision (`j`, `qu`) ou quand le mot la continue souvent (`aujourd`), le trait d'union
+     * quand le mot le continue souvent (`peut`), la virgule sinon.
+     */
+    fun contextSign(word: String, language: LanguageState): String {
+        requireLanguages(language)
+        val key = keyOf(word) ?: return COMMA
+        if (isElision(key, language)) return "'"
+        val d = distribution(key, language)
+        return when {
+            d.probability('\'') >= SIGN_SHARE -> "'"
+            d.probability('-') >= SIGN_SHARE -> "-"
+            else -> COMMA
+        }
+    }
+
+    /** Vrai si [key] est une élision du français actif, présente dans son lexique avec l'apostrophe. */
+    private fun isElision(key: String, language: LanguageState): Boolean =
+        frenchIndex >= 0 && language.weights[frenchIndex] > 0.0 && sources[frenchIndex].elisions.any { it.first == key }
+
     private fun requireLanguages(language: LanguageState) {
         require(language.languages == languages) {
             "L'état de langue porte sur ${language.languages}, le prédicteur sur $languages."
@@ -428,6 +528,7 @@ class Predictor(
         active: List<LexiconSet>,
         activeWeights: List<Double>,
         offered: List<String>,
+        elided: String?,
     ): SuggestionBar {
         val list = ArrayList<Suggestion>(BAR_SIZE + 2)
         val seen = HashSet<String>()
@@ -439,6 +540,7 @@ class Predictor(
             SpaceCase.WORD -> {
                 add(Suggestion(inserted, highlighted = replaces))
                 if (replaces) add(Suggestion(raw, isTyped = true))
+                if (elided != null) add(Suggestion(elided))
                 for (text in offered) add(Suggestion(text))
                 for (variant in variants(raw, key, active, activeWeights)) add(Suggestion(variant))
             }
@@ -448,6 +550,8 @@ class Predictor(
             }
             else -> Unit
         }
+        // La forme élidée (`j'`, `qu'`) vient avant les complétions : elle se tape ainsi d'un seul appui.
+        if (elided != null) add(Suggestion(elided))
         for (candidate in ranked) if (candidate.key != key) add(Suggestion(candidate.text))
         return SuggestionBar.of(list)
     }
@@ -527,6 +631,10 @@ class Predictor(
 
     private companion object {
         const val BAR_SIZE = 3
+        const val COMMA = ","
+
+        /** Part des continuations à partir de laquelle la touche dynamique propose l'apostrophe ou le trait d'union. */
+        const val SIGN_SHARE = 0.2
         val SEPARATORS = charArrayOf('\'', '-')
         const val JOINERS = "'’ʼ-‑"
         const val APOSTROPHES = "'’ʼ"

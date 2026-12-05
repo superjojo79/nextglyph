@@ -52,7 +52,8 @@ class CandidateSource(
 ) {
     private val rootMass = lexicons.totalMass
     private val weights = config.correction
-    private val elisions: List<Pair<String, Double>> = elisionWeights()
+    /** Élisions connues du lexique et leur poids (devant un mot à initiale admise). */
+    internal val elisions: List<Pair<String, Double>> = elisionWeights()
 
     /**
      * Candidats pour le texte tapé [typed] (clé normalisée non vide). Si [taps] s'aligne sur [typed]

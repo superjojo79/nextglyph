@@ -40,6 +40,9 @@ enum class KeyKind {
 
     /** Touche `✦` du mode extrême (§5.15) : rend toutes les lettres, pour un mot ou en permanence. Gérée par la session. */
     FREE,
+
+    /** Touche de ponctuation dynamique du mode extrême (§5.15) : le signe suit le mot en cours. Gérée par la session. */
+    CONTEXT_SIGN,
 }
 
 /**
@@ -69,6 +72,7 @@ data class Key(val kind: KeyKind, val label: String, val restWidth: Float) {
             KeyKind.PC,
             KeyKind.NAV,
             KeyKind.FREE,
+            KeyKind.CONTEXT_SIGN,
             -> null
         }
 
@@ -80,6 +84,9 @@ data class Key(val kind: KeyKind, val label: String, val restWidth: Float) {
 
         /** Touche de caractère littéral (chiffre, symbole). */
         fun character(character: Char, restWidth: Float = LETTER_WIDTH): Key = Key(KeyKind.CHARACTER, character.toString(), restWidth)
+
+        /** Touche de ponctuation dynamique du mode extrême ; son libellé `'` désigne sa case dans la grille. */
+        fun contextSign(restWidth: Float): Key = Key(KeyKind.CONTEXT_SIGN, "'", restWidth)
 
         /** Emplacement vide de largeur [restWidth]. */
         fun empty(restWidth: Float): Key = Key(KeyKind.EMPTY, "", restWidth)
