@@ -4,8 +4,10 @@ import nextglyph.engine.contacts.ContactContext
 import nextglyph.engine.contacts.ContactDirectory
 import nextglyph.engine.contacts.ContactName
 import nextglyph.engine.contacts.ContactsConfig
+import nextglyph.engine.extreme.AlphabeticGrid
 import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.learn.PersonalDictionary
+import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.InMemoryRejectionStore
@@ -22,8 +24,14 @@ import nextglyph.engine.predict.RejectionStore
  * mots appris et des noms) : l'IME la fait en arrière-plan, puis installe le résultat dans la session.
  *
  * @property directory noms des contacts, ou `null` sans contact.
+ * @param learnedLexicons lexiques des mots appris et des noms de contacts (membres ajoutés aux lexiques principaux), dont les
+ *   lettres sont protégées dans le mode extrême ([protectedMask]).
  */
-class PredictionStack(private val levels: List<Predictor>, val directory: ContactDirectory? = null) {
+class PredictionStack(
+    private val levels: List<Predictor>,
+    val directory: ContactDirectory? = null,
+    private val learnedLexicons: List<Lexicon> = emptyList(),
+) {
 
     init {
         require(levels.isNotEmpty()) { "Au moins un prédicteur est requis." }
@@ -37,6 +45,22 @@ class PredictionStack(private val levels: List<Predictor>, val directory: Contac
 
     /** Codes des langues actives. */
     val languages: List<String> get() = base.languages
+
+    /**
+     * Lettres protégées du mode extrême (§5.15) : masque (bit `i` = `AlphabeticGrid.CHARS[i]`) des lettres qui prolongent
+     * [prefix] vers un mot appris (dictionnaire personnel) ou un nom de contact, 0 s'il n'y en a pas. Sans allocation.
+     */
+    fun protectedMask(prefix: String): Int {
+        var mask = 0
+        for (lexicon in learnedLexicons) {
+            val distribution = lexicon.distribution(prefix)
+            if (distribution.isUnknownPrefix) continue
+            for (i in 0 until AlphabeticGrid.SIZE) {
+                if (distribution.probability(AlphabeticGrid.CHARS[i]) > 0.0) mask = mask or (1 shl i)
+            }
+        }
+        return mask
+    }
 
     /** Donne les modèles de mot suivant à tous les prédicteurs (coupures des erreurs d'espace, issue #52). */
     fun useNgrams(models: Map<String, NgramModel>) {
@@ -70,11 +94,18 @@ class PredictionStack(private val levels: List<Predictor>, val directory: Contac
         ): PredictionStack {
             val sets = personal?.sets(base) ?: base
             val directory = ContactDirectory(contacts, sets, contactsConfig)
-            if (directory.isEmpty) return of(Predictor(sets, layout, config, rejections))
+            if (directory.isEmpty) return PredictionStack(listOf(Predictor(sets, layout, config, rejections)), null, learnedMembers(base, sets))
             val levels = (0..contactsConfig.maxBoostLevel).map { level ->
                 Predictor(directory.sets(level), layout, config, rejections, blockedAutocommit = directory.autocommitGuard(level))
             }
-            return PredictionStack(levels, directory)
+            return PredictionStack(levels, directory, learnedMembers(base, directory.sets(contactsConfig.maxBoostLevel)))
         }
+
+        /** Membres de [full] qui ne sont pas dans [base] (même instance) : mots appris et noms de contacts. */
+        private fun learnedMembers(base: Map<String, LexiconSet>, full: Map<String, LexiconSet>): List<Lexicon> =
+            full.flatMap { (language, set) ->
+                val known = base[language]?.members.orEmpty()
+                set.members.filter { member -> known.none { it === member } }
+            }
     }
 }

@@ -1,0 +1,48 @@
+# Abréviations de messagerie françaises, rédigées par le projet NextGlyph (licence Apache-2.0).
+# Format : forme<TAB>fréquence. Fréquence dans l'unité de fr-lexique (par million de mots x 100).
+# Paliers : 120 (très courante), 60 (courante), 30 (assez courante) ; jamais au-dessus de 1000.
+# Règles : abréviations réellement courantes, non offensantes, sans chiffre ni accent ; revue obligatoire.
+# Une forme déjà présente dans Lexique garde la plus grande des deux fréquences.
+
+bcp	120
+bjr	120
+cc	120
+mdr	120
+mtn	120
+pcq	120
+pk	120
+slt	120
+stp	120
+svp	120
+
+ajd	60
+bsr	60
+dc	60
+dmn	60
+dsl	60
+jsp	60
+jtm	60
+mdp	60
+pb	60
+pck	60
+pdt	60
+ptdr	60
+ptet	60
+qd	60
+qqch	60
+qqn	60
+rdv	60
+tjrs	60
+tkt	60
+tlm	60
+tt	60
+tte	60
+vrmt	60
+
+cad	30
+jpp	30
+pq	30
+qqs	30
+tjs	30
+tps	30
+tts	30

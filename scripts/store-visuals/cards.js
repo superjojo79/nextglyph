@@ -25,7 +25,7 @@ color:#fff;font-size:78px;font-weight:700;line-height:1.08;letter-spacing:-1.5px
   };
   await shot(`<div class=full><div>${logo}</div></div>`, 'intro.png');
   await shot(`<div class=full style="background:${bg}"></div>`, 'fond.png');
-  for (const [i, s] of v.steps.entries()) await shot(`<div class=cap>${s}</div>`, `legende-${i + 1}.png`, true);
+  for (const [key, s] of Object.entries(v.chapters)) await shot(`<div class=cap>${s}</div>`, `legende-${key}.png`, true);
   await shot(`<div class=full><div class=mark>${mark}</div>${v.outro.map(l => `<div class=line>${l}</div>`).join('')}<div class=sub>NextGlyph</div></div>`, 'fin.png');
   await b.close();
 })();

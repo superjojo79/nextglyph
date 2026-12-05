@@ -16,6 +16,9 @@ data class WordListInputs(
     val scowlTarGz: Path,
     val tatoebaFr: Path,
     val tatoebaEn: Path,
+    /** Abréviations de messagerie du projet (`tools/data/abbreviations-fr.txt`), ou `null`. */
+    val abbreviationsFr: Path? = null,
+    val abbreviationsEn: Path? = null,
     /** Langues à paquet téléchargeable (espagnol, néerlandais) : leur liste et leur corpus sont écrits à côté de fr et en. */
     val optional: List<OptionalLanguageInputs> = emptyList(),
 )
@@ -114,7 +117,12 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
             { it.substringAfterLast('/').let { n -> n.startsWith("lexique-grammalecte") && n.endsWith(".txt") } },
             DicollecteReader::read,
         )
-        val frResult = FrenchWordList.build(dicollecte.forms, lexique.perMillion)
+        val abbreviationsFr = inputs.abbreviationsFr?.let(Abbreviations::read).orEmpty()
+        val frBuilt = FrenchWordList.build(dicollecte.forms, lexique.perMillion)
+        val frResult = frBuilt.copy(
+            entries = Abbreviations.merge(frBuilt.entries, abbreviationsFr),
+            counters = frBuilt.counters + mapOf("abréviations de messagerie" to abbreviationsFr.size),
+        )
         val frCounters = frResult.counters + mapOf(
             "lignes Lexique mal formées" to lexique.malformedRows,
             "lignes Lexique à fréquence nulle" to lexique.zeroFrequencyRows,
@@ -124,7 +132,8 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         finish(Language.FR, frResult.copy(counters = frCounters), french, listDir)
         // Listes distribuées : une par licence (fr-lexique, fr-dicollecte), fusionnées par le moteur.
         val split = FrenchWordList.split(dicollecte.forms, lexique.perMillion)
-        writeList(listDir.resolve("$FRENCH_LEXIQUE.tsv"), split.lexique.entries)
+        // Abréviations du projet : Apache-2.0, aussi livrées dans fr-lexique (le projet en détient les droits).
+        writeList(listDir.resolve("$FRENCH_LEXIQUE.tsv"), Abbreviations.merge(split.lexique.entries, abbreviationsFr))
         writeList(listDir.resolve("$FRENCH_DICOLLECTE.tsv"), split.dicollecte.entries)
         log("Listes françaises séparées : ${split.lexique.entries.size} formes Lexique, ${split.dicollecte.entries.size} formes Dicollecte")
 
@@ -137,8 +146,11 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         val counter = TokenCounter()
         val tokenizer = Tokenizer(Language.EN)
         english.split.train.forEach { counter.addSentence(tokenizer.tokens(it)) }
-        val enResult = EnglishWordList.build(scowl.entries, counter)
+        val abbreviationsEn = inputs.abbreviationsEn?.let(Abbreviations::read).orEmpty()
+        val enBuilt = EnglishWordList.build(scowl.entries, counter)
+        val enResult = enBuilt.copy(entries = Abbreviations.merge(enBuilt.entries, abbreviationsEn))
         val enCounters = enResult.counters + mapOf(
+            "abréviations de messagerie" to abbreviationsEn.size,
             "formes SCOWL au-dessus du niveau ${EnglishWordList.MAX_LEVEL} (ignorées)" to scowl.skippedAboveLevel,
             "mots comptés dans le corpus d'entraînement" to counter.totalTokens.toInt(),
         )
@@ -245,6 +257,11 @@ object BuildWordListsCli {
     private const val TATOEBA_ES = "tatoeba-spa-sentences"
     private const val TATOEBA_NL = "tatoeba-nld-sentences"
 
+    private fun abbreviationsFile(manifest: Path, language: String): Path =
+        manifest.toAbsolutePath().resolveSibling("abbreviations-$language.txt").also {
+            if (!Files.isRegularFile(it)) throw WordListException("Fichier d'abréviations absent : $it")
+        }
+
     fun run(args: Array<String>, out: PrintStream, err: PrintStream): Int {
         if (args.size != 3) {
             err.println("Usage : buildWordLists <sources.json> <dossier de données> <dossier de sortie>")
@@ -269,7 +286,11 @@ object BuildWordListsCli {
                 optionalInput(Language.ES, RLA_ES, TATOEBA_ES, fileNames, ::input),
                 optionalInput(Language.NL, OPENTAAL_NL, TATOEBA_NL, fileNames, ::input),
             )
-            val inputs = WordListInputs(input(LEXIQUE), input(DICOLLECTE_LEXIQUE), input(SCOWL), input(TATOEBA_FR), input(TATOEBA_EN), optional)
+            // Abréviations versionnées à côté du manifeste : tools/data/abbreviations-<langue>.txt
+            val inputs = WordListInputs(
+                input(LEXIQUE), input(DICOLLECTE_LEXIQUE), input(SCOWL), input(TATOEBA_FR), input(TATOEBA_EN),
+                abbreviationsFile(manifest, "fr"), abbreviationsFile(manifest, "en"), optional,
+            )
             WordListPipeline { out.println(it) }.run(inputs, Paths.get(args[2]))
             EXIT_OK
         } catch (e: ManifestException) {

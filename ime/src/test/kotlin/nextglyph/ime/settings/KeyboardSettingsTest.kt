@@ -1,5 +1,6 @@
 package nextglyph.ime.settings
 
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.predict.Prudence
@@ -16,6 +17,24 @@ class KeyboardSettingsTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le mode extrême est une valeur du mode d'adaptation, classique par défaut`() {
+            val settings = read(KeyboardSettings.KEY_ADAPTATION to "extreme")
+
+            assertThat(settings.extreme).isTrue()
+            assertThat(settings.adaptationMode).isEqualTo(AdaptationMode.CALM_REINFORCED)
+            assertThat(settings.extremeLayout).isEqualTo(ExtremeLayoutKind.CLASSIC)
+            assertThat(KeyboardSettings().extreme).isFalse()
+        }
+
+        @Test
+        fun `la disposition alphabétique du mode extrême est lue`() {
+            val settings = read(KeyboardSettings.KEY_EXTREME_LAYOUT to "alphabetic")
+
+            assertThat(settings.extremeLayout).isEqualTo(ExtremeLayoutKind.ALPHABETIC)
+            assertThat(settings.extreme).isFalse()
+        }
+
 
         @Test
         fun `sans rien d'enregistré, les valeurs par défaut du §14`() {
@@ -84,7 +103,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(14).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(15).doesNotHaveDuplicates()
         }
 
         @Test
@@ -96,6 +115,13 @@ class KeyboardSettingsTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `une disposition extrême inconnue ou d'un autre type reprend le classique`() {
+            assertThat(read(KeyboardSettings.KEY_EXTREME_LAYOUT to "grid").extremeLayout).isEqualTo(ExtremeLayoutKind.CLASSIC)
+            assertThat(read(KeyboardSettings.KEY_EXTREME_LAYOUT to 2).extremeLayout).isEqualTo(ExtremeLayoutKind.CLASSIC)
+            assertThat(read(KeyboardSettings.KEY_ADAPTATION to "EXTREME").extreme).isFalse()
+        }
+
 
         @Test
         fun `valeurs inconnues ou d'un autre type - valeurs par défaut`() {
@@ -127,6 +153,19 @@ class KeyboardSettingsTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `les modes d'adaptation ordinaires désactivent le mode extrême`() {
+            for (mode in AdaptationMode.entries) {
+                assertThat(read(KeyboardSettings.KEY_ADAPTATION to KeyboardSettings.storedName(mode)).extreme).isFalse()
+            }
+        }
+
+        @Test
+        fun `la disposition extrême est un réglage de l'écran`() {
+            assertThat(KeyboardSettings.KEYS).contains(KeyboardSettings.KEY_EXTREME_LAYOUT)
+            assertThat(KeyboardSettings.KEYS).doesNotContain(KeyboardSettings.EXTREME)
+        }
+
 
         @ParameterizedTest
         @ValueSource(ints = [34, 46])

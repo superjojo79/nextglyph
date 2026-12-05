@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.superjojo79.nextglyph"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         // Tests instrumentés (AndroidX Test, Apache-2.0) : `./gradlew :ime:connectedFdroidDebugAndroidTest`, voir docs/FIELD-TESTS.md.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

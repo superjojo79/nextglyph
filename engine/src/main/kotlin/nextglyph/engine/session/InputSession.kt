@@ -9,6 +9,8 @@ import nextglyph.engine.edit.SentenceLanguage
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.edit.SpaceOrigin
 import nextglyph.engine.edit.TextEditor
+import nextglyph.engine.extreme.FreeMode
+import nextglyph.engine.extreme.FreeModeState
 import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.input.EditOperation
 import nextglyph.engine.input.EnterBehavior
@@ -146,6 +148,9 @@ class InputSession(
 
     private var composing = ""
 
+    // Touche `✦` du mode extrême (§5.15) : en mode `WORD`, le mot en cours est inséré tel quel puis adopté.
+    private val free = FreeModeState()
+
     // Frappes du mot en cours (issue #53) : en mémoire seulement, transmises à la seule prédiction.
     private val wordTaps = ArrayList<TypedTap?>()
     private var editState = EditState.INITIAL
@@ -220,6 +225,7 @@ class InputSession(
         shortcutUndo = null
         manualShift = ShiftState.OFF
         lastShiftTapMs = null
+        free.reset()
         pending.clear()
         cursor = if (selStart >= 0 && selEnd >= 0) minOf(selStart, selEnd) else UNKNOWN
         selectionLength = if (cursor == UNKNOWN) 0 else abs(selEnd - selStart)
@@ -266,6 +272,7 @@ class InputSession(
         }
         undo = null
         editState = EditState.INITIAL
+        free.endWord()
         refresh()
     }
 
@@ -286,12 +293,13 @@ class InputSession(
         when (key.kind) {
             KeyKind.LETTER -> onLetter(key.label, upper, offset)
             KeyKind.CHARACTER -> onCharacter(key.label)
+            KeyKind.CONTEXT_SIGN -> onCharacter(state.contextSign)
             KeyKind.SPACE -> onSpace()
             KeyKind.BACKSPACE -> onBackspace()
             KeyKind.ENTER -> onEnter()
             // Couches, majuscule du pavé mot de passe, séparateur décimal, emplacements vides :
             // gérés par l'IME (dispositions du profil, M3). Touches PC : événements clavier envoyés par l'IME (§5.10).
-            KeyKind.SYMBOLS, KeyKind.LETTERS, KeyKind.SHIFT, KeyKind.DECIMAL, KeyKind.EMPTY, KeyKind.PC, KeyKind.NAV -> Unit
+            KeyKind.SYMBOLS, KeyKind.LETTERS, KeyKind.SHIFT, KeyKind.DECIMAL, KeyKind.EMPTY, KeyKind.PC, KeyKind.NAV, KeyKind.FREE -> Unit
         }
         tapCounted = false
     }
@@ -341,6 +349,7 @@ class InputSession(
         require(text.isNotEmpty()) { "Un caractère ne peut pas être vide." }
         measuring?.onKey()
         heat?.onUntracked()
+        if (field.readsText) learning?.onSign(text, field.prediction)
         val sign = text.singleOrNull()
         when {
             !field.readsText || sign == null || sign.isDigit() -> plain(text, validate = false)
@@ -390,7 +399,8 @@ class InputSession(
         }
         var replaced: String? = null
         batch {
-            val p = currentPrediction()
+            val typed = currentPrediction()
+            val p = literalIfFree(typed)
             val predictor = predictor
             val language = language
             if (p != null && predictor != null && language != null && p.case != SpaceCase.NO_WORD && p.case != SpaceCase.DISABLED) {
@@ -408,7 +418,7 @@ class InputSession(
                     undo = commit.undo?.let { PendingUndo(it, language) }
                     if (p.inserted != p.word) replaced = p.inserted
                 }
-                learning?.onValidated(p, language, field.prediction, wordAutoCapital)
+                learnValidated(typed, p, language)
                 measuring?.onWord(
                     when {
                         replaced == null -> null
@@ -426,6 +436,7 @@ class InputSession(
                 if (result.operations.any { it is EditOperation.InsertText && it.text.startsWith('.') }) endSentence()
             }
         }
+        free.endWord()
         refresh()
         replaced?.let { onWordReplaced?.invoke(it) }
     }
@@ -518,6 +529,7 @@ class InputSession(
         editState = EditState.INITIAL
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
+        free.endWord()
         if (!field.readsText) {
             target.sendBackspaceKey()
             cursor = UNKNOWN
@@ -545,6 +557,7 @@ class InputSession(
     fun onEnter() {
         undo = null
         editState = EditState.INITIAL
+        free.endWord()
         learning?.onWordEnded()
         if (field.enter == EnterBehavior.NewLine) {
             noteInsert()
@@ -661,6 +674,32 @@ class InputSession(
         return inserted
     }
 
+    /** État de la touche `✦` du mode extrême (§5.15) ; aussi dans [KeyboardState.free]. */
+    val freeMode: FreeMode get() = free.mode
+
+    /**
+     * Appui sur `✦` (§5.15), calqué sur `⇧` : un appui rend toutes les lettres pour le mot en cours (inséré tel quel à la
+     * validation, puis adopté au dictionnaire personnel s'il n'est pas annulé), un double appui dans [doubleTapMs] les
+     * verrouille (comportement normal de NextGlyph sur le clavier complet), un appui sur un état actif revient au mode
+     * magique. [nowMs] : horloge monotone.
+     */
+    fun onFreeKey(nowMs: Long, doubleTapMs: Long = DOUBLE_TAP_MS) {
+        free.press(nowMs, doubleTapMs)
+        refresh()
+    }
+
+    /** Appui long sur `✦` : verrouille la saisie libre. Levé à chaque nouveau champ. */
+    fun onFreeKeyLongPress() {
+        free.lock()
+        refresh()
+    }
+
+    /**
+     * Lettres protégées du mode extrême (§5.15) pour le préfixe [prefix] : masque (bit `i` = `AlphabeticGrid.CHARS[i]`)
+     * des lettres qui mènent à un mot appris ou à un nom de contact. 0 sans prédicteur.
+     */
+    fun protectedLetters(prefix: String): Int = predictors?.protectedMask(prefix) ?: 0
+
     /**
      * Distribution mélangée de la lettre suivante (§10.6) pour l'adaptation visuelle, ou
      * [Distribution.UNKNOWN] sans prédicteur.
@@ -669,6 +708,16 @@ class InputSession(
         val predictor = predictor ?: return Distribution.UNKNOWN
         val language = language ?: return Distribution.UNKNOWN
         return predictor.distribution(prefix, language)
+    }
+
+    /**
+     * Distribution de la lettre suivante pour le mode extrême, signes omis compris
+     * ([nextglyph.engine.predict.Predictor.typingDistribution]), ou [Distribution.UNKNOWN] sans prédicteur.
+     */
+    fun typingDistribution(prefix: String): Distribution {
+        val predictor = predictor ?: return Distribution.UNKNOWN
+        val language = language ?: return Distribution.UNKNOWN
+        return predictor.typingDistribution(prefix, language)
     }
 
     /** Un caractère va être inséré par espace ou entrée : sa frappe est déjà comptée par `onKey`, sinon un marqueur. */
@@ -726,6 +775,7 @@ class InputSession(
         val language = language ?: return
         undo = null
         heatmap?.forgetRecent()
+        free.endWord()
         batch {
             val elision = item.text.last() in ELISION_ENDS
             commit(if (elision) item.text else item.text + " ")
@@ -746,6 +796,7 @@ class InputSession(
         val language = language ?: return
         undo = null
         heatmap?.forgetRecent()
+        free.endWord()
         batch {
             val p = currentPrediction() ?: return@batch
             val commit = predictor.pickSuggestion(p, Suggestion(item.text, item.highlighted, item.typed), language, field.prediction)
@@ -755,7 +806,11 @@ class InputSession(
             measuring?.onPick()
             apply(commit.edit)
             setLanguage(commit.language)
-            editState = EditState(if (atEnd()) SpaceOrigin.AUTO else SpaceOrigin.TYPED)
+            editState = when {
+                !commit.edit.endsWithAutoSpace -> EditState.INITIAL
+                atEnd() -> EditState(SpaceOrigin.AUTO)
+                else -> EditState(SpaceOrigin.TYPED)
+            }
         }
         refresh()
     }
@@ -780,23 +835,49 @@ class InputSession(
             if (validate) validateWord()
             commit(text)
         }
+        free.endWord()
         refresh()
     }
 
     /** Valide le mot en cours avant un signe (règles du §5.5, sans espace). */
     private fun validateWord() {
-        val p = currentPrediction()
+        val typed = currentPrediction()
+        val p = literalIfFree(typed)
         val predictor = predictor
         val language = language
         if (p != null && predictor != null && language != null && p.case != SpaceCase.NO_WORD && p.case != SpaceCase.DISABLED) {
             val commit = predictor.commitBeforePunctuation(p, language, field.prediction)
             apply(commit.edit)
             setLanguage(commit.language)
-            learning?.onValidated(p, language, field.prediction, wordAutoCapital)
+            learnValidated(typed, p, language)
         } else {
             learning?.onWordEnded()
         }
+        free.endWord()
         finishComposing()
+    }
+
+    /**
+     * Décision à appliquer pour le mot [typed] : en mode libre (`✦`, §5.15), le texte tapé tel quel, sans restitution
+     * d'accent, complétion ni correction ; sinon [typed].
+     */
+    private fun literalIfFree(typed: Prediction?): Prediction? =
+        if (free.mode == FreeMode.WORD && typed != null && typed.case != SpaceCase.NO_WORD && typed.case != SpaceCase.DISABLED) {
+            typed.asLiteral()
+        } else {
+            typed
+        }
+
+    /**
+     * Apprentissage d'un mot validé par espace ou ponctuation. [typed] : la décision de la prédiction ; [applied] :
+     * celle qui a été appliquée, différente (littérale) pour un mot libre (§5.15). Un mot libre absent des lexiques est
+     * adopté au dictionnaire personnel sans annulation ; celui qui y est déjà est seulement compté, comme un mot normal.
+     */
+    private fun learnValidated(typed: Prediction?, applied: Prediction, language: LanguageState) {
+        val literal = typed != null && applied !== typed
+        val known = typed?.case == SpaceCase.WORD
+        learning?.onValidated(if (literal && known) typed else applied, language, field.prediction, wordAutoCapital)
+        if (literal && !known) learning?.onFreeWordValidated(applied.word, language, field.prediction, wordAutoCapital)
     }
 
     private fun typeIntoWord(text: String) {
@@ -949,9 +1030,16 @@ class InputSession(
             offeredShortcut = offered
             val bar = if (offered != null) shortcutBar(offered) else bar(p, following)
             if (offered != null) nextWordBar = false
-            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion)
+            val sign = if (predictor != null && p != null) predictor.contextSign(p.word, before, lang!!) else KeyboardState.DEFAULT_SIGN
+            KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign, contextSigns())
         }
         onStateChanged?.invoke(state)
+    }
+
+    /** Signes du menu de la touche dynamique (§5.15) : les plus utilisés d'abord, sauf en incognito. */
+    private fun contextSigns(): List<String> {
+        val signs = learning?.data?.signs?.takeIf { LearningPolicy.allowsTaps(field.prediction) } ?: return KeyPopups.CONTEXT_SIGNS
+        return signs.order(KeyPopups.CONTEXT_SIGNS)
     }
 
     /**

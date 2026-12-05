@@ -49,10 +49,13 @@ class CandidateSource(
     private val adjacency: KeyAdjacency,
     private val config: PredictionConfig = PredictionConfig(),
     private val substitution: SpatialSubstitution? = null,
+    /** Inversions à deux traits d'union tapées collées (`atil` → `a-t-il`). */
+    internal val glued: List<GluedForm> = emptyList(),
 ) {
     private val rootMass = lexicons.totalMass
     private val weights = config.correction
-    private val elisions: List<Pair<String, Double>> = elisionWeights()
+    /** Élisions connues du lexique et leur poids (devant un mot à initiale admise). */
+    internal val elisions: List<Pair<String, Double>> = elisionWeights()
 
     /**
      * Candidats pour le texte tapé [typed] (clé normalisée non vide). Si [taps] s'aligne sur [typed]
@@ -72,6 +75,9 @@ class CandidateSource(
         }
         if (known) sources += Source(typed, 1.0, distribution.totalMass)
         if (!isWord) addElisions(typed, sources)
+        if (!isWord) {
+            for (g in glued) if (g.typed == typed) sources += Source(g.key, weights.separator, g.frequency, exactWord = true)
+        }
         var total = 0.0
         for (source in sources) total += source.bound
         // Préfixes par borne décroissante : aucun mot d'un préfixe ne dépasse poids × masse, si bien

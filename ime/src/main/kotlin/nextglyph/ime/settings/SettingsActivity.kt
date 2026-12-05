@@ -28,6 +28,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import nextglyph.engine.adapt.AdaptationMode
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.ImportReport
 import nextglyph.engine.lexicon.LexiconLanguage
@@ -196,12 +197,21 @@ class SettingsActivity : Activity() {
         )
         choice(
             root, R.string.pref_adaptation, R.string.pref_adaptation_summary, R.string.pref_adaptation_info,
-            KeyboardSettings.KEY_ADAPTATION, storedName(current.adaptationMode),
+            KeyboardSettings.KEY_ADAPTATION, if (current.extreme) KeyboardSettings.EXTREME else storedName(current.adaptationMode),
             listOf(
                 storedName(AdaptationMode.OFF) to R.string.pref_adaptation_off,
                 storedName(AdaptationMode.CALM) to R.string.pref_adaptation_calm,
                 storedName(AdaptationMode.CALM_REINFORCED) to R.string.pref_adaptation_calm_reinforced,
                 storedName(AdaptationMode.ELASTIC) to R.string.pref_adaptation_elastic,
+                KeyboardSettings.EXTREME to R.string.pref_adaptation_extreme,
+            ),
+        )
+        choice(
+            root, R.string.pref_extreme_layout, R.string.pref_extreme_layout_summary, R.string.pref_extreme_layout_info,
+            KeyboardSettings.KEY_EXTREME_LAYOUT, storedName(current.extremeLayout),
+            listOf(
+                storedName(ExtremeLayoutKind.CLASSIC) to R.string.pref_extreme_layout_classic,
+                storedName(ExtremeLayoutKind.ALPHABETIC) to R.string.pref_extreme_layout_alphabetic,
             ),
         )
         slider(

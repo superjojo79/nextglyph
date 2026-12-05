@@ -109,6 +109,13 @@ export class Lexicon {
     }
   }
 
+  /** Ajoute un mot après construction (dictionnaire personnel, mode extrême) ; retourne false si l'entrée est refusée. */
+  add(w, f) {
+    const before = this.skipped;
+    this.#add({ w, f });
+    return this.skipped === before;
+  }
+
   /** Nœud du préfixe (clé normalisée), ou null. */
   find(key) {
     let node = this.root;
