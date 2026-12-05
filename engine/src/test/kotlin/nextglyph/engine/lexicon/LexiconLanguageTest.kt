@@ -38,7 +38,25 @@ class LexiconLanguageTest {
             )
             assertThat(LexiconLanguage.files("en")).containsExactly(LexiconFile("en.nglx", "en"))
             assertThat(LexiconLanguage.ALL_FILES.map { it.baseName }).containsExactly("fr-lexique", "fr-dicollecte", "en")
-            assertThat(LexiconLanguage.SUPPORTED).containsExactly("fr", "en")
+            assertThat(LexiconLanguage.EMBEDDED).containsExactly("fr", "en")
+            assertThat(LexiconLanguage.OPTIONAL).containsExactly("es", "nl")
+            assertThat(LexiconLanguage.SUPPORTED).containsExactly("fr", "en", "es", "nl")
+        }
+
+        @Test
+        fun `les langues de paquet ont un lexique chacune, hors de l'APK`() {
+            assertThat(LexiconLanguage.files("es")).containsExactly(LexiconFile("es.nglx", "es"))
+            assertThat(LexiconLanguage.files("nl")).containsExactly(LexiconFile("nl.nglx", "nl"))
+            assertThat(LexiconLanguage.isEmbedded("fr")).isTrue()
+            assertThat(LexiconLanguage.isEmbedded("es")).isFalse()
+            assertThat(LexiconLanguage.ALL_FILES.map { it.language }).doesNotContain("es", "nl")
+            assertThat(LexiconLanguage.MAX_ACTIVE).isEqualTo(3)
+        }
+
+        @Test
+        fun `la langue du système ne choisit jamais une langue de paquet`() {
+            assertThat(LexiconLanguage.choose("es_ES")).isEqualTo("en")
+            assertThat(LexiconLanguage.choose("nl_BE", "fr")).isEqualTo("fr")
         }
 
         @Test

@@ -83,6 +83,18 @@ object KeyPopups {
         'c' to listOf("ç"),
     )
 
+    /**
+     * Variantes ajoutées (en tête de menu) quand la langue est active : l'espagnol a les voyelles à accent aigu
+     * `á í ó ú` (`é` est déjà dans le menu de base) et `ñ`. Le néerlandais n'ajoute rien : `ë ï é è ê ö ü ä` y sont déjà.
+     */
+    val LANGUAGE_ACCENTS: Map<String, Map<Char, List<String>>> = mapOf(
+        "es" to mapOf('a' to listOf("á"), 'i' to listOf("í"), 'o' to listOf("ó"), 'u' to listOf("ú"), 'n' to listOf("ñ")),
+    )
+
+    /** Variantes de la lettre [letter] : celles des [languages] actives, puis celles de [ACCENTS], sans doublon. */
+    fun accentsOf(letter: Char, languages: List<String>): List<String> =
+        (languages.flatMap { LANGUAGE_ACCENTS[it]?.get(letter).orEmpty() } + ACCENTS[letter].orEmpty()).distinct()
+
     /** Ponctuation rapide de l'appui long sur `?123` (§5.6). */
     val QUICK_PUNCTUATION: List<String> = listOf("-", "(", ")", "\"", ";", "@", "#")
 
@@ -134,7 +146,7 @@ object KeyPopups {
         symbolsMenu: SymbolsMenu = SymbolsMenu.QUICK_PUNCTUATION,
         emoji: Boolean = false,
     ): List<PopupItem> = when (key.kind) {
-        KeyKind.LETTER -> ACCENTS[key.label[0]].orEmpty().map { variant ->
+        KeyKind.LETTER -> accentsOf(key.label[0], languages).map { variant ->
             val text = if (upper) variant.uppercase(Locale.ROOT) else variant
             PopupItem(text, PopupAction.Text(text))
         }

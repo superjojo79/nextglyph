@@ -7,6 +7,8 @@ name: Paquet de dictionnaires
 # NEXTGLYPH_PACK_KEY de l'environnement « dictionnaires », jamais du dépôt.
 # Deux releases : « dictionnaires-<version> » (archive, non marquée « dernière version ») et la release fixe
 # « dictionnaires », dont les fichiers sont remplacés, qui donne l'URL stable lue par le clavier.
+# Le paquet de base (français, anglais) est accompagné d'un paquet par langue optionnelle (espagnol, néerlandais) :
+# nextglyph-es.ngpk et nextglyph-nl.ngpk, avec leurs manifestes es-manifest.txt, nl-manifest.txt et leurs signatures.
 
 on:
   workflow_dispatch:
@@ -52,15 +54,17 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$NEXTGLYPH_PACK_KEY" ] || { echo "::error::Secret NEXTGLYPH_PACK_KEY absent de l'environnement dictionnaires"; exit 1; }
-          ./gradlew :tools:buildDictionaryPack --no-build-cache --console=plain
+          ./gradlew :tools:buildDictionaryPack :tools:buildLanguagePackEs :tools:buildLanguagePackNl --no-build-cache --console=plain
 
       - name: Calculer l'empreinte et relever la version
         id: pack
         run: |
           set -euo pipefail
           cd tools/build/dictionary-pack
-          sha256sum nextglyph-dictionnaires.ngpk > nextglyph-dictionnaires.ngpk.sha256
-          cat nextglyph-dictionnaires.ngpk.sha256
+          for pack in nextglyph-dictionnaires nextglyph-es nextglyph-nl; do
+            sha256sum "$pack.ngpk" > "$pack.ngpk.sha256"
+            cat "$pack.ngpk.sha256"
+          done
           version="$(sed -n 's/^version=\([0-9]\{12\}\)$/\1/p' manifest.txt)"
           [ -n "$version" ] || { echo "::error::Version absente du manifeste"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -70,7 +74,10 @@ jobs:
         id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: tools/build/dictionary-pack/nextglyph-dictionnaires.ngpk
+          subject-path: |
+            tools/build/dictionary-pack/nextglyph-dictionnaires.ngpk
+            tools/build/dictionary-pack/nextglyph-es.ngpk
+            tools/build/dictionary-pack/nextglyph-nl.ngpk
 
       - name: Joindre l'attestation
         env:
@@ -93,7 +100,9 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
           gh release create "dictionnaires-$VERSION" \
             nextglyph-dictionnaires.ngpk nextglyph-dictionnaires.ngpk.sha256 \
+            nextglyph-es.ngpk nextglyph-es.ngpk.sha256 nextglyph-nl.ngpk nextglyph-nl.ngpk.sha256 \
             nextglyph-dictionnaires.ngpk.sigstore.json manifest.txt manifest.sig \
+            es-manifest.txt es-manifest.sig nl-manifest.txt nl-manifest.sig \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
             --title "Dictionnaires $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
 
@@ -111,5 +120,6 @@ jobs:
               --notes "Dernier paquet de dictionnaires, à l'URL stable lue par le clavier. Les versions : releases « dictionnaires-<version> »."
           fi
           gh release upload dictionnaires nextglyph-dictionnaires.ngpk manifest.txt manifest.sig \
+            nextglyph-es.ngpk es-manifest.txt es-manifest.sig nextglyph-nl.ngpk nl-manifest.txt nl-manifest.sig \
             --repo "$GITHUB_REPOSITORY" --clobber
           echo "Paquet $VERSION publié."

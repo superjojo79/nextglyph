@@ -30,11 +30,11 @@ object PackFormat {
     /** Nom du modèle de mot suivant d'une langue (`fr.ngrm`). */
     fun nextWordFileName(language: String): String = "$language.ngrm"
 
-    /** Fichiers de données : lexiques (ordre de [LexiconLanguage.ALL_FILES]) puis modèles de mot suivant. */
+    /** Fichiers de données du paquet de base : lexiques (ordre de [LexiconLanguage.ALL_FILES]) puis modèles de mot suivant. */
     val DATA_FILES: List<String> =
-        LexiconLanguage.ALL_FILES.map { it.name } + LexiconLanguage.SUPPORTED.map(::nextWordFileName)
+        LexiconLanguage.ALL_FILES.map { it.name } + LexiconLanguage.EMBEDDED.map(::nextWordFileName)
 
-    /** Fichiers que le manifeste liste, dans l'ordre du manifeste et de l'archive : les données puis [NOTICE]. */
+    /** Fichiers que le manifeste du paquet de base liste, dans l'ordre du manifeste et de l'archive : les données puis [NOTICE]. */
     val PACKED_FILES: List<String> = DATA_FILES + NOTICE
 
     /** Taille décompressée maximale d'une entrée. */

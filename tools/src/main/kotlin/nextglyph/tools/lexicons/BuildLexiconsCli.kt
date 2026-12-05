@@ -20,10 +20,14 @@ import java.nio.file.StandardOpenOption
  * `distribution` sur les préfixes de `<corpus>/<langue>-test.txt` et écrit `<sortie>/report.md`.
  * Le français est découpé par licence (un fichier par source, `docs/DATA.md`).
  *
+ * [languages] : les langues embarquées par défaut ; les langues de paquet (`es`, `nl`) pour
+ * `buildLanguageLexicons`, dont les fichiers vont dans un autre dossier que ceux de l'APK.
+ *
  * Code de sortie : 0 ; 1 si une entrée est invalide ou si les fichiers d'une langue dépassent
  * ensemble [sizeBudget] (le rapport est alors écrit quand même).
  */
 class BuildLexiconsCli(
+    private val languages: List<String> = LexiconLanguage.EMBEDDED,
     private val sizeBudget: Long = SIZE_BUDGET_BYTES,
     private val maxPrefixes: Int = MAX_PREFIXES,
     private val nanoTime: () -> Long = System::nanoTime,
@@ -39,7 +43,7 @@ class BuildLexiconsCli(
         val outDir = Paths.get(args[2])
         return try {
             Files.createDirectories(outDir)
-            val measures = LexiconLanguage.ALL_FILES.map { build(it, wordlists, corpus, outDir, out) }
+            val measures = languages.flatMap(LexiconLanguage::files).map { build(it, wordlists, corpus, outDir, out) }
             Files.writeString(outDir.resolve(REPORT_NAME), LexiconReport.render(measures, sizeBudget))
             val tooBig = LexiconReport.sizesByLanguage(measures).filter { it.value > sizeBudget }
             tooBig.forEach { (language, size) -> err.println("Lexiques $language : $size octets, au-delà du budget de $sizeBudget octets.") }

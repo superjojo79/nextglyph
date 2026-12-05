@@ -36,17 +36,17 @@ data class PackEntry(val name: String, val size: Long, val sha256: String) {
  * @property version entier `yyyyMMddHHmm` (UTC) de la construction, strictement croissant.
  * @property lexiconFormat `LexiconFormat.VERSION` de l'outil qui a construit le paquet.
  * @property ngramFormat `NgramFormat.VERSION` de l'outil qui a construit le paquet.
- * @property files les fichiers de [PackFormat.PACKED_FILES], tous obligatoires.
+ * @property files les fichiers de `PackSpec.packedFiles`, tous obligatoires.
  */
 data class PackManifest(val version: Long, val lexiconFormat: Int, val ngramFormat: Int, val files: List<PackEntry>) {
 
-    /** Texte du manifeste ; les fichiers sont écrits dans l'ordre de [PackFormat.PACKED_FILES]. */
-    fun serialize(): ByteArray = buildString {
+    /** Texte du manifeste ; les fichiers sont écrits dans l'ordre de `spec.packedFiles`. */
+    fun serialize(spec: PackSpec = PackSpec.BASE): ByteArray = buildString {
         append("format=").append(PackFormat.FORMAT).append('\n')
         append("version=").append(version).append('\n')
         append("lexiconFormat=").append(lexiconFormat).append('\n')
         append("ngramFormat=").append(ngramFormat).append('\n')
-        for (entry in files.sortedBy { PackFormat.PACKED_FILES.indexOf(it.name) }) {
+        for (entry in files.sortedBy { spec.packedFiles.indexOf(it.name) }) {
             append("file=").append(entry.name).append(' ').append(entry.size).append(' ').append(entry.sha256).append('\n')
         }
     }.toByteArray(Charsets.UTF_8)
@@ -66,12 +66,12 @@ data class PackManifest(val version: Long, val lexiconFormat: Int, val ngramForm
         private val NUMBER = Regex("[0-9]{1,18}")
 
         /**
-         * Lit un manifeste, strictement : clés dans l'ordre, fichiers de [PackFormat.PACKED_FILES] sans doublon
+         * Lit un manifeste, strictement : clés dans l'ordre, fichiers de `spec.packedFiles` sans doublon
          * ni absent, aucune ligne en trop.
          *
          * @throws PackException (`CORRUPT`) si le texte n'est pas conforme.
          */
-        fun parse(bytes: ByteArray): PackManifest {
+        fun parse(bytes: ByteArray, spec: PackSpec = PackSpec.BASE): PackManifest {
             val text = try {
                 Charsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -82,7 +82,7 @@ data class PackManifest(val version: Long, val lexiconFormat: Int, val ngramForm
             }
             if (!text.endsWith("\n")) throw corrupt("le texte doit finir par un saut de ligne")
             val lines = text.dropLast(1).split('\n')
-            if (lines.size < HEADER_KEYS.size + PackFormat.PACKED_FILES.size) throw corrupt("lignes manquantes")
+            if (lines.size < HEADER_KEYS.size + spec.packedFiles.size) throw corrupt("lignes manquantes")
 
             val header = HEADER_KEYS.mapIndexed { index, key -> number(lines[index], key) }
             if (header[0] != PackFormat.FORMAT.toLong()) throw corrupt("format ${header[0]} non pris en charge")
@@ -90,7 +90,7 @@ data class PackManifest(val version: Long, val lexiconFormat: Int, val ngramForm
             val files = lines.drop(HEADER_KEYS.size).map(::entry)
             val names = files.map { it.name }
             if (names.toSet().size != names.size) throw corrupt("fichier listé deux fois")
-            if (names.toSet() != PackFormat.PACKED_FILES.toSet()) throw corrupt("la liste des fichiers n'est pas celle attendue")
+            if (names.toSet() != spec.packedFiles.toSet()) throw corrupt("la liste des fichiers n'est pas celle attendue")
             return PackManifest(header[1], header[2].toInt(), header[3].toInt(), files)
         }
 

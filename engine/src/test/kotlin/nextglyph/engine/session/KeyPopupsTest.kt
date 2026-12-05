@@ -53,6 +53,17 @@ class KeyPopupsTest {
         }
 
         @Test
+        fun `espagnol actif - accents aigus et ñ en tête de menu, sans doublon`() {
+            val spanish = listOf("fr", "es")
+
+            assertThat(KeyPopups.forKey(Key.letter('n'), false, spanish).map { it.label }).containsExactly("ñ")
+            assertThat(KeyPopups.forKey(Key.letter('a'), false, spanish).map { it.label }).containsExactly("á", "à", "â", "ä", "æ")
+            assertThat(KeyPopups.forKey(Key.letter('e'), false, spanish).map { it.label }).containsExactly("é", "è", "ê", "ë")
+            assertThat(KeyPopups.forKey(Key.letter('u'), true, spanish).map { it.label }).containsExactly("Ú", "Ù", "Û", "Ü")
+            assertThat(KeyPopups.forKey(Key.letter('n'), false, bilingual)).isEmpty()
+        }
+
+        @Test
         fun `variantes en majuscules quand la majuscule est active`() {
             assertThat(KeyPopups.forKey(Key.letter('e'), true, bilingual).map { it.action })
                 .containsExactly(PopupAction.Text("É"), PopupAction.Text("È"), PopupAction.Text("Ê"), PopupAction.Text("Ë"))
