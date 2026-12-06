@@ -6,6 +6,7 @@ import nextglyph.engine.ngram.NgramPruning
 import nextglyph.engine.pack.PackFormat
 import nextglyph.engine.pack.PackManifest
 import nextglyph.engine.pack.PackSignature
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.pack.PackStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -63,8 +64,34 @@ class BuildDictionaryPackCliTest {
     private fun standard(vararg more: String, key: String? = pem(), lexicons: File = lexicons(), notice: File = notice()): Int =
         run("--lexicons", lexicons.path, "--notice", notice.path, "--out", File(dir, "out").path, *more, key = key)
 
+    private fun languageLexicons(language: String = "es"): File {
+        val folder = File(dir, "language-lexicons").apply { mkdirs() }
+        File(folder, "$language.nglx").writeBytes(LexiconBuilder(language).apply { add("casa", 100); add("año", 50) }.toByteArray())
+        File(folder, "$language.ngrm").writeBytes(
+            NgramModelBuilder(language, NgramPruning(1, 1, 8, 4, 1000, 0.0, 1)).apply { addSentence(listOf("la", "casa", "grande"), 3) }.build(),
+        )
+        return folder
+    }
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `paquet de langue - nom, manifeste et signature propres à la langue, installation à blanc`() {
+            val code = standard("--version", "202612051200", "--language", "es", lexicons = languageLexicons())
+
+            assertThat(code).isEqualTo(0)
+            val output = File(dir, "out")
+            assertThat(output.list()!!.toList())
+                .containsExactlyInAnyOrder("nextglyph-es.ngpk", "es-manifest.txt", "es-manifest.sig")
+            val spec = PackSpec.forLanguage("es")
+            val manifest = PackManifest.parse(File(output, "es-manifest.txt").readBytes(), spec)
+            assertThat(manifest.files.map { it.name }).containsExactly("es.nglx", "es.ngrm", "NOTICE.txt")
+            assertThat(PackSignature.verify(File(output, "es-manifest.txt").readBytes(), File(output, "es-manifest.sig").readBytes(), listOf(pair.public))).isTrue()
+            assertThat(stdout).contains("3 fichiers, vérifié par une installation à blanc")
+            val installed = PackStore(File(dir, "check"), listOf(pair.public), spec = spec).install(File(output, "nextglyph-es.ngpk").inputStream())
+            assertThat(installed.file("es.nglx")).isFile()
+        }
+
         @Test
         fun `écrit le paquet, le manifeste et la signature`() {
             val code = standard("--version", "202611241830")
@@ -111,6 +138,20 @@ class BuildDictionaryPackCliTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `langue de paquet inconnue ou embarquée - refusée avec l'usage`() {
+            assertThat(standard("--language", "fr", lexicons = languageLexicons())).isEqualTo(1)
+            assertThat(stderr).contains("Langue de paquet invalide : « fr »", "Usage :")
+        }
+
+        @Test
+        fun `paquet de langue sans ses fichiers - refusé`() {
+            val code = standard("--language", "nl", lexicons = languageLexicons("es"))
+
+            assertThat(code).isEqualTo(1)
+            assertThat(stderr).contains("Fichier introuvable", "nl.nglx")
+        }
+
         @Test
         fun `échoue sans clé de signature`() {
             assertThat(standard(key = null)).isEqualTo(1)

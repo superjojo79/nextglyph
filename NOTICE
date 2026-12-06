@@ -49,6 +49,23 @@ French inflected forms lexicon v7.7 (Dicollecte / Grammalecte)
   other source (every form has the same floor frequency). Changes: conversion
   to a binary lexicon format. Source: https://www.grammalecte.net/dic/
 
+RLA-ES, Spanish spelling dictionary sources (commit cf67981)
+  Santiago Bosio, Ismael Olea and contributors. https://github.com/sbosio/rla-es
+  License: GPL 3+, LGPL 3+ or MPL 1.1+, at the user's choice; NextGlyph uses it
+  under the Mozilla Public License, https://www.mozilla.org/MPL/
+  NextGlyph distributes data derived from it (es.nglx, a downloadable
+  dictionary pack) as a separate data file that keeps this license. Changes:
+  affix expansion, lowercasing, conversion to a binary lexicon format.
+
+OpenTaal Dutch word list (commit b250510)
+  Stichting OpenTaal. https://github.com/OpenTaal/opentaal-wordlist
+  License: BSD 3-Clause (also offered under CC BY 3.0).
+  Copyright (c) Stichting OpenTaal. All rights reserved. Redistribution and use
+  in source and binary forms, with or without modification, are permitted
+  provided that the conditions of the BSD 3-Clause license are met (see the
+  project's LICENSE file). Changes: lowercasing, conversion to a binary
+  lexicon format (nl.nglx, a downloadable dictionary pack).
+
 Tatoeba-derived English frequencies are distributed in en.nglx together with
 the SCOWL word list (see the Tatoeba entry below). Tatoeba-derived next-word
 models (word-sequence statistics) are distributed in fr.ngrm and en.ngrm.

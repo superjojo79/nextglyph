@@ -152,3 +152,64 @@ object ScowlReader {
         return ScowlWords(entries, skipped, used)
     }
 }
+
+/** Sources du vocabulaire espagnol : fichiers de lemmes avec drapeaux et fichier d'affixes de RLA-ES. */
+data class RlaEsSource(val affixes: String, val entries: List<String>, val files: Int)
+
+/**
+ * Archive `.tar.gz` du dépôt RLA-ES (`sbosio/rla-es`, licence au choix GPL/LGPL/MPL, ici MPL) : le fichier
+ * d'affixes `ortografia/afijos/afijos.txt` et les listes de lemmes des dossiers `ortografia/palabras/RAE` et `noRAE`
+ * (génériques et par pays, sous `l10n`) et les fichiers `toponimos-*.txt` de `toponimos`, comme `herramientas/make_dict.sh`
+ * les assemble pour le dictionnaire général. Les fichiers `.old` et les notices sont ignorés.
+ */
+object RlaEsReader {
+
+    private val AFFIXES = Regex("(?:^|/)ortografia/afijos/afijos\\.txt$")
+    private val WORDS = Regex(
+        "(?:^|/)ortografia/palabras/(?:(?:RAE|noRAE)/(?:l10n/[^/]+/)?[^/]+|toponimos/(?:l10n/[^/]+/)?toponimos-[^/]+)\\.txt$",
+    )
+
+    fun isRlaEsFile(name: String): Boolean = AFFIXES.containsMatchIn(name) || WORDS.containsMatchIn(name)
+
+    /** @throws WordListException si le fichier d'affixes ou toute liste de lemmes manque. */
+    fun read(files: Map<String, ByteArray>): RlaEsSource {
+        val affixes = files.entries.firstOrNull { AFFIXES.containsMatchIn(it.key) }
+            ?: throw WordListException("RLA-ES : fichier d'affixes ortografia/afijos/afijos.txt absent de l'archive")
+        val entries = ArrayList<String>()
+        var used = 0
+        for ((name, bytes) in files.entries.sortedBy { it.key }) {
+            if (!WORDS.containsMatchIn(name)) continue
+            used++
+            for (raw in String(bytes, Charsets.UTF_8).lineSequence()) {
+                val line = stripComment(raw)
+                if (line.isNotEmpty()) entries += line
+            }
+        }
+        if (used == 0) throw WordListException("RLA-ES : aucune liste de lemmes (ortografia/palabras/...) dans l'archive")
+        return RlaEsSource(String(affixes.value, Charsets.UTF_8), entries, used)
+    }
+
+    /** Retire un commentaire (`#` en début de ligne ou après un blanc) et les blancs de bord. */
+    internal fun stripComment(line: String): String {
+        val trimmed = line.trim().removePrefix("\uFEFF")
+        if (trimmed.startsWith("#")) return ""
+        val hash = Regex("\\s#").find(trimmed)
+        return (if (hash == null) trimmed else trimmed.substring(0, hash.range.first)).trim()
+    }
+}
+
+/** Liste de mots en clair, un par ligne (OpenTaal : néerlandais, BSD 3-Clause). */
+object PlainWordListReader {
+
+    data class Result(val words: List<String>, val blankLines: Int)
+
+    fun read(lines: Sequence<String>): Result {
+        val words = ArrayList<String>()
+        var blank = 0
+        for (raw in lines) {
+            val word = canonicalApostrophes(raw.trim().removePrefix("\uFEFF"))
+            if (word.isEmpty()) blank++ else words += word
+        }
+        return Result(words, blank)
+    }
+}

@@ -86,6 +86,18 @@ object KeyPopups {
         'c' to listOf("ç"),
     )
 
+    /**
+     * Variantes ajoutées (en tête de menu) quand la langue est active : l'espagnol a les voyelles à accent aigu
+     * `á í ó ú` (`é` est déjà dans le menu de base) et `ñ`. Le néerlandais n'ajoute rien : `ë ï é è ê ö ü ä` y sont déjà.
+     */
+    val LANGUAGE_ACCENTS: Map<String, Map<Char, List<String>>> = mapOf(
+        "es" to mapOf('a' to listOf("á"), 'i' to listOf("í"), 'o' to listOf("ó"), 'u' to listOf("ú"), 'n' to listOf("ñ")),
+    )
+
+    /** Variantes de la lettre [letter] : celles des [languages] actives, puis celles de [ACCENTS], sans doublon. */
+    fun accentsOf(letter: Char, languages: List<String>): List<String> =
+        (languages.flatMap { LANGUAGE_ACCENTS[it]?.get(letter).orEmpty() } + ACCENTS[letter].orEmpty()).distinct()
+
     /** Ponctuation rapide de l'appui long sur `?123` (§5.6). */
     val QUICK_PUNCTUATION: List<String> = listOf("-", "(", ")", "\"", ";", "@", "#")
 
@@ -133,6 +145,8 @@ object KeyPopups {
      *
      * @param upper la prochaine lettre sera une majuscule (variantes en majuscules).
      * @param languages langues actives (menu de l'espace seulement s'il y en a plusieurs).
+     * @param accentLanguages langues actives dont les variantes s'ajoutent aux lettres (`ñ`, `á`... pour l'espagnol) ;
+     *   [languages] par défaut, mais à passer aussi quand le menu de l'espace est absent (champs sans barre).
      * @param symbolsMenu contenu du menu de `?123`.
      * @param emoji le panneau des émojis est proposé (appui long sur `↵`, profils texte, §5.11).
      * @param signs ordre des signes de la touche de ponctuation dynamique (les plus utilisés d'abord).
@@ -143,9 +157,10 @@ object KeyPopups {
         languages: List<String>,
         symbolsMenu: SymbolsMenu = SymbolsMenu.QUICK_PUNCTUATION,
         emoji: Boolean = false,
+        accentLanguages: List<String> = languages,
         signs: List<String> = CONTEXT_SIGNS,
     ): List<PopupItem> = when (key.kind) {
-        KeyKind.LETTER -> ACCENTS[key.label[0]].orEmpty().map { variant ->
+        KeyKind.LETTER -> accentsOf(key.label[0], accentLanguages).map { variant ->
             val text = if (upper) variant.uppercase(Locale.ROOT) else variant
             PopupItem(text, PopupAction.Text(text))
         }

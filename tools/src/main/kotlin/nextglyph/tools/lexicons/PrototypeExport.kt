@@ -64,7 +64,7 @@ object ExportPrototypeDataCli {
         return try {
             val outDir = Paths.get(args[1])
             Files.createDirectories(outDir)
-            for (language in Language.entries) {
+            for (language in Language.CORE) {
                 val tsv = Paths.get(args[0]).resolve("${language.code}.tsv")
                 val entries = WordListTsv.parse(Files.readAllLines(tsv), tsv.fileName.toString())
                 val target = outDir.resolve("${language.code}.json")

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test
 
 class DictionaryUrlsTest {
 
+    private val BASE = "https://github.com/superjojo79/nextglyph/releases/download/dictionnaires/"
+
     @Nested
     inner class HappyPath {
         @Test
@@ -15,6 +17,21 @@ class DictionaryUrlsTest {
                 assertThat(DictionaryUrls.isHttps(url)).`as`(url).isTrue()
                 assertThat(url).startsWith("https://github.com/superjojo79/nextglyph/releases/download/dictionnaires/")
             }
+        }
+
+        @Test
+        fun `URL d'un paquet de langue - mêmes dossier et https, noms propres à la langue`() {
+            assertThat(DictionaryUrls.pack("es")).isEqualTo(BASE + "nextglyph-es.ngpk")
+            assertThat(DictionaryUrls.manifest("nl")).isEqualTo(BASE + "nl-manifest.txt")
+            assertThat(DictionaryUrls.signature("nl")).isEqualTo(BASE + "nl-manifest.sig")
+            assertThat(DictionaryUrls.isHttps(DictionaryUrls.pack("es"))).isTrue()
+        }
+
+        @Test
+        fun `sans langue, les URL sont celles du paquet de base`() {
+            assertThat(DictionaryUrls.pack(null)).isEqualTo(DictionaryUrls.PACK)
+            assertThat(DictionaryUrls.manifest(null)).isEqualTo(DictionaryUrls.MANIFEST)
+            assertThat(DictionaryUrls.signature(null)).isEqualTo(DictionaryUrls.SIGNATURE)
         }
 
         @Test

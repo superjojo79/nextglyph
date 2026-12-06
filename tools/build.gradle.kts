@@ -119,6 +119,25 @@ tasks.register<JavaExec>("buildLexicons") {
     outputs.dir(layout.buildDirectory.dir("lexicons"))
 }
 
+// build/language-lexicons/<lang>.nglx et <lang>.ngrm pour les langues de paquet (es, nl) dont la liste existe :
+// jamais dans l'APK (la configuration « lexiconElements » ne les expose pas), seulement dans les paquets de langue.
+tasks.register<JavaExec>("buildLanguageLexicons") {
+    group = "data"
+    description = "Construit les lexiques et modèles de mot suivant des langues de paquet (build/language-lexicons)."
+    dependsOn("buildWordLists")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.lexicons.BuildLanguageLexiconsMainKt")
+    maxHeapSize = "3g"
+    args(
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.buildDirectory.dir("corpus").get().asFile.path,
+        layout.buildDirectory.dir("language-lexicons").get().asFile.path,
+    )
+    inputs.dir(layout.buildDirectory.dir("wordlists"))
+    inputs.files(layout.buildDirectory.dir("corpus").map { it.asFileTree.matching { include("*-test.txt", "*-train.txt") } })
+    outputs.dir(layout.buildDirectory.dir("language-lexicons"))
+}
+
 // Lexiques binaires exposés aux autres modules (ime : assets de l'APK) sans copie manuelle :
 // configuration sortante portant un attribut d'usage propre, construite par buildLexicons.
 configurations.consumable("lexiconElements") {
@@ -150,6 +169,7 @@ tasks.register<JavaExec>("exportPrototypeData") {
 pitest {
     excludedClasses.addAll(
         "nextglyph.tools.lexicons.BuildLexiconsMainKt",
+        "nextglyph.tools.lexicons.BuildLanguageLexiconsMainKt",
         "nextglyph.tools.lexicons.ExportPrototypeDataMainKt",
     )
 }
@@ -306,6 +326,30 @@ tasks.register<JavaExec>("buildDictionaryPack") {
         ),
     )
     outputs.upToDateWhen { false }
+}
+
+// build/dictionary-pack/nextglyph-<lang>.ngpk, <lang>-manifest.txt et <lang>-manifest.sig : paquets de langue signés
+// (es, nl), à partir de build/language-lexicons. Même clé et même NOTICE que le paquet de base.
+for (language in listOf("es", "nl")) {
+    tasks.register<JavaExec>("buildLanguagePack${language.replaceFirstChar { it.uppercase() }}") {
+        group = "data"
+        description = "Construit le paquet de langue signé « $language » (build/dictionary-pack ; clé dans NEXTGLYPH_PACK_KEY)."
+        dependsOn("buildLanguageLexicons")
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("nextglyph.tools.pack.BuildDictionaryPackMainKt")
+        val version = providers.gradleProperty("packVersion")
+        args(
+            listOfNotNull(
+                "--lexicons", layout.buildDirectory.dir("language-lexicons").get().asFile.path,
+                "--notice", rootProject.layout.projectDirectory.file("NOTICE").asFile.path,
+                "--out", layout.buildDirectory.dir("dictionary-pack").get().asFile.path,
+                "--language", language,
+                version.orNull?.let { "--version" },
+                version.orNull,
+            ),
+        )
+        outputs.upToDateWhen { false }
+    }
 }
 
 // Point d'entrée sans logique (délègue à BuildDictionaryPackCli), exclu de PIT comme les autres.

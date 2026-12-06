@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.ContactsContract
+import nextglyph.engine.lexicon.LexiconLanguage
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.pack.PackStore
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.stats.TypingStats
@@ -45,6 +47,17 @@ class AppServices private constructor(context: Context) {
      * installations sont bloquantes : jamais sur le fil principal.
      */
     val packs = PackStore(File(app.noBackupFilesDir, PACKS_DIRECTORY))
+
+    /**
+     * Paquets de langue installés (espagnol, néerlandais ; spec §10.8), un magasin par langue dans son propre dossier
+     * (`packs-es`). Mêmes règles que [packs] : lectures et installations bloquantes, jamais sur le fil principal.
+     */
+    val languagePacks: Map<String, PackStore> = LexiconLanguage.OPTIONAL.associateWith { language ->
+        PackStore(File(app.noBackupFilesDir, "$PACKS_DIRECTORY-$language"), spec = PackSpec.forLanguage(language))
+    }
+
+    /** Magasin du paquet de [language], ou du paquet de base si [language] est nul. */
+    fun packStore(language: String?): PackStore = if (language == null) packs else languagePacks.getValue(language)
 
     /** Noms des contacts (en mémoire seulement). */
     val contacts = ContactsRepository({ ContactsSource.read(app.contentResolver) }, io, main)

@@ -18,12 +18,13 @@ import java.nio.file.StandardOpenOption
  * `buildNgrams <listes> <corpus> <sortie>` : pour chaque langue, construit `<sortie>/<langue>.ngrm`
  * (modèle de mot suivant, issue #51) à partir des phrases de `<corpus>/<langue>-train.txt` et de la
  * liste de mots `<listes>/<langue>.tsv`, le recharge par `mmap`, mesure les taux de réussite sur
- * `<corpus>/<langue>-test.txt` et écrit `<sortie>/ngram-report.md`.
+ * `<corpus>/<langue>-test.txt` et écrit `<sortie>/ngram-report.md`. [languages] : les langues embarquées par défaut.
  *
  * Code de sortie : 0 ; 1 si une entrée est invalide ou si un modèle dépasse [sizeBudget] (le rapport
  * est alors écrit quand même).
  */
 class BuildNgramsCli(
+    private val languages: List<Language> = Language.CORE,
     private val sizeBudget: Long = NGRAM_SIZE_BUDGET_BYTES,
     private val pruning: NgramPruning = NgramTrainer.DEFAULT_PRUNING,
     private val nanoTime: () -> Long = System::nanoTime,
@@ -39,7 +40,7 @@ class BuildNgramsCli(
         val outDir = Paths.get(args[2])
         return try {
             Files.createDirectories(outDir)
-            val measures = Language.entries.map { build(it, wordlists, corpus, outDir, out) }
+            val measures = languages.map { build(it, wordlists, corpus, outDir, out) }
             Files.writeString(outDir.resolve(REPORT_NAME), NgramReport.render(measures, sizeBudget))
             val tooBig = measures.filter { it.sizeBytes > sizeBudget }
             tooBig.forEach { err.println("Modèle ${it.languageTag} : ${it.sizeBytes} octets, au-delà du budget de $sizeBudget octets.") }

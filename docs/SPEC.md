@@ -661,6 +661,15 @@ Beaucoup d'utilisateurs alternent les deux langues, parfois dans une même phras
 - **Indicateur.** La touche espace affiche discrètement la langue dominante (`FR`, `EN`). Un appui long sur l'espace ouvre le menu des langues : verrouiller le français, verrouiller l'anglais, ou mode automatique (par défaut).
 - **Réglages.** Langues actives : français, anglais, ou les deux (défaut : les deux) ; langue préférée de départ ; variante anglaise US ou UK.
 
+### 10.8 Langues supplémentaires (espagnol, néerlandais)
+
+Le français et l'anglais sont dans l'APK. L'**espagnol** et le **néerlandais** sont livrés en **paquets de langue** : un paquet `.ngpk` signé par langue (`nextglyph-es.ngpk`, `nextglyph-nl.ngpk`), qui contient le lexique de la langue (`es.nglx`), son modèle de mot suivant (`es.ngrm`) et `NOTICE.txt`. Il s'installe comme le paquet de base (§10.7 : téléchargement dans la variante `play`, import d'un fichier dans les deux), dans son propre dossier, avec la même vérification (signature par les clés de `PackKeys.TRUSTED`, empreintes, chargement à l'essai) ; un paquet n'est accepté que par la langue pour laquelle il est fait.
+
+- **Langues actives.** Jusqu'à **trois** langues actives en même temps (`LexiconLanguage.MAX_ACTIVE`), parmi le français, l'anglais et les langues dont le paquet est installé. Le score de langue (§10.6) et le mélange s'appliquent tels quels à N langues. Une langue de paquet n'est jamais choisie toute seule d'après la langue du système : seul le réglage l'active.
+- **Sources.** Espagnol : RLA-ES (listes de lemmes et règles d'affixes Hunspell, développées par `tools/` ; licence MPL retenue parmi GPL/LGPL/MPL) et fréquences calculées sur Tatoeba `spa`. Néerlandais : liste OpenTaal (BSD 3-Clause) et fréquences calculées sur Tatoeba `nld`. Aucune de ces deux langues n'a de fréquences de sous-titres ni de niveaux de fréquence : la fréquence d'une forme est son nombre d'occurrences dans Tatoeba plus 1 (`docs/DATA.md`).
+- **Saisie.** L'appui long donne `ñ`, `á í ó ú` quand l'espagnol est actif ; `¿` et `¡` sont sur les symboles `?` et `!`. Les règles propres au français (typographie, élisions) ne s'appliquent pas à ces langues.
+- **Limites connues.** Pas de contexte de correction (`a`/`à`...) ni de variante régionale à choisir : le lexique espagnol regroupe toutes les variantes de RLA-ES. Les fréquences de Tatoeba favorisent les phrases d'apprentissage et les prénoms (`Tom`).
+
 ### 10.7 Mise à jour des dictionnaires
 
 Issue #62. Les dictionnaires embarqués dans l'APK (§10.1, §10.2) restent la base hors ligne et le point de retour. Un **paquet de dictionnaires signé** peut les remplacer sans réinstaller l'application ; rien d'autre (code, réglage, disposition) ne passe par un paquet.

@@ -1,10 +1,12 @@
 package nextglyph.tools.pack
 
+import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackEntry
 import nextglyph.engine.pack.PackException
 import nextglyph.engine.pack.PackFormat
 import nextglyph.engine.pack.PackKeys
 import nextglyph.engine.pack.PackManifest
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.pack.PackSignature
 import nextglyph.engine.pack.PackWriter
 import nextglyph.engine.pack.PackStore
@@ -19,10 +21,13 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * `buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm]` :
+ * `buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm] [--language <code>]` :
  * assemble le paquet de dictionnaires signé (spec §10, `docs/PUBLISHING.md`) à partir des fichiers de
  * `:tools:buildLexicons` et du `NOTICE` du dépôt, et écrit dans le dossier de sortie [PACK_NAME],
  * `manifest.txt` et `manifest.sig`.
+ *
+ * Avec `--language es` (ou `nl`), assemble à la place le paquet de cette langue à partir de `<dossier>/es.nglx` et
+ * `es.ngrm` (`:tools:buildLanguageLexicons`) et écrit `nextglyph-es.ngpk`, `es-manifest.txt` et `es-manifest.sig`.
  *
  * La clé privée (PEM PKCS#8) est lue dans la variable d'environnement [KEY_VARIABLE]. Avant de terminer,
  * l'outil vérifie la signature avec les clés de confiance (`PackKeys.TRUSTED`) et installe à blanc le paquet produit
@@ -45,7 +50,7 @@ class BuildDictionaryPackCli(
             Options.parse(args, DateTimeFormatter.ofPattern(VERSION_PATTERN).withZone(ZoneOffset.UTC).format(clock()))
         } catch (e: IllegalArgumentException) {
             err.println(e.message)
-            err.println("Usage : buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm]")
+            err.println("Usage : buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm] [--language es|nl]")
             return EXIT_FAILURE
         }
         val pem = environment(KEY_VARIABLE)
@@ -70,7 +75,8 @@ class BuildDictionaryPackCli(
     }
 
     private fun build(options: Options, key: PrivateKey, out: PrintStream) {
-        val sources = PackFormat.PACKED_FILES.associateWith { name ->
+        val spec = options.language?.let(PackSpec::forLanguage) ?: PackSpec.BASE
+        val sources = spec.packedFiles.associateWith { name ->
             val file = if (name == PackFormat.NOTICE) options.notice else File(options.lexicons, name)
             require(file.isFile) { "Fichier introuvable : $file." }
             file
@@ -78,7 +84,7 @@ class BuildDictionaryPackCli(
         val manifest = PackManifest.create(
             options.version,
             sources.map { (name, file) -> PackEntry.of(name, file) },
-        ).serialize()
+        ).serialize(spec)
         val signature = PackSignature.sign(manifest, key)
         val keys = trustedKeys()
         require(PackSignature.verify(manifest, signature, keys)) {
@@ -86,28 +92,28 @@ class BuildDictionaryPackCli(
         }
 
         Files.createDirectories(options.out.toPath())
-        val pack = File(options.out, PACK_NAME)
-        pack.outputStream().buffered().use { PackWriter.write(it, manifest, signature, sources) }
-        File(options.out, PackFormat.MANIFEST).writeBytes(manifest)
-        File(options.out, PackFormat.SIGNATURE).writeBytes(signature)
+        val pack = File(options.out, PackFormat.packFileName(options.language))
+        pack.outputStream().buffered().use { PackWriter.write(it, manifest, signature, sources, spec) }
+        File(options.out, PackFormat.manifestFileName(options.language)).writeBytes(manifest)
+        File(options.out, PackFormat.signatureFileName(options.language)).writeBytes(signature)
 
         val scratch = Files.createTempDirectory("nextglyph-pack").toFile()
         try {
-            val installed = PackStore(scratch, keys).install(pack.inputStream().buffered())
-            out.println("Paquet ${installed.version} : ${pack.length()} octets, ${PackFormat.PACKED_FILES.size} fichiers, vérifié par une installation à blanc.")
+            val installed = PackStore(scratch, keys, spec = spec).install(pack.inputStream().buffered())
+            out.println("Paquet ${installed.version} : ${pack.length()} octets, ${spec.packedFiles.size} fichiers, vérifié par une installation à blanc.")
         } finally {
             scratch.deleteRecursively()
         }
     }
 
-    private class Options(val lexicons: File, val notice: File, val out: File, val version: Long) {
+    private class Options(val lexicons: File, val notice: File, val out: File, val version: Long, val language: String?) {
         companion object {
             fun parse(args: Array<String>, defaultVersion: String): Options {
                 val values = HashMap<String, String>()
                 var i = 0
                 while (i < args.size) {
                     val name = args[i]
-                    require(name in setOf("--lexicons", "--notice", "--out", "--version")) { "Option inconnue : « $name »." }
+                    require(name in setOf("--lexicons", "--notice", "--out", "--version", "--language")) { "Option inconnue : « $name »." }
                     require(i + 1 < args.size) { "Valeur manquante pour $name." }
                     require(values.put(name, args[i + 1]) == null) { "Option répétée : $name." }
                     i += 2
@@ -115,7 +121,11 @@ class BuildDictionaryPackCli(
                 fun required(name: String) = values[name] ?: throw IllegalArgumentException("Option obligatoire manquante : $name.")
                 val version = values["--version"] ?: defaultVersion
                 require(VERSION_REGEX.matches(version)) { "Version invalide : « $version » (yyyyMMddHHmm attendu)." }
-                return Options(File(required("--lexicons")), File(required("--notice")), File(required("--out")), version.toLong())
+                val language = values["--language"]
+                require(language == null || language in LexiconLanguage.OPTIONAL) {
+                    "Langue de paquet invalide : « $language » (${LexiconLanguage.OPTIONAL.joinToString(", ")} attendu)."
+                }
+                return Options(File(required("--lexicons")), File(required("--notice")), File(required("--out")), version.toLong(), language)
             }
         }
     }
@@ -124,7 +134,7 @@ class BuildDictionaryPackCli(
         const val EXIT_OK = 0
         const val EXIT_FAILURE = 1
         const val KEY_VARIABLE = "NEXTGLYPH_PACK_KEY"
-        const val PACK_NAME = "nextglyph-dictionnaires" + PackFormat.EXTENSION
+        const val PACK_NAME = PackFormat.BASE_PACK_NAME
         private const val VERSION_PATTERN = "yyyyMMddHHmm"
         private val VERSION_REGEX = Regex("[0-9]{12}")
     }

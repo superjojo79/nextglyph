@@ -6,6 +6,17 @@ import java.util.Locale
 enum class Language(val code: String, val tatoebaCode: String) {
     FR("fr", "fra"),
     EN("en", "eng"),
+    ES("es", "spa"),
+    NL("nl", "nld"),
+    ;
+
+    companion object {
+        /** Langues embarquées dans l'APK (analyses de §15, mode bilingue de référence). */
+        val CORE: List<Language> = listOf(FR, EN)
+
+        /** Langues livrées en paquets téléchargeables (issue « langues activables »). */
+        val OPTIONAL: List<Language> = listOf(ES, NL)
+    }
 }
 
 /**
@@ -19,7 +30,7 @@ enum class Language(val code: String, val tatoebaCode: String) {
  *   suivi du mot élidé : `l'école` donne `l'` et `école`. C'est la convention du §5.8 :
  *   l'élision est validée seule, puis le mot suivant commence sans espace. Le lexique français
  *   contient donc `l'`, `qu'`... comme entrées.
- * - Anglais : aucune coupure ; `don't`, `Tom's` restent un seul mot.
+ * - Anglais, espagnol, néerlandais : aucune coupure ; `don't`, `Tom's`, `auto's` restent un seul mot.
  */
 class Tokenizer(private val language: Language) {
 

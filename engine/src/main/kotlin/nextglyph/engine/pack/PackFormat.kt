@@ -27,14 +27,26 @@ object PackFormat {
     /** Extension d'un paquet. */
     const val EXTENSION: String = ".ngpk"
 
+    /** Nom du paquet de base publié (`nextglyph-dictionnaires.ngpk`). */
+    const val BASE_PACK_NAME: String = "nextglyph-dictionnaires$EXTENSION"
+
+    /** Nom du paquet de base (`language` nul) ou du paquet de langue (`nextglyph-es.ngpk`), tel qu'il est publié. */
+    fun packFileName(language: String?): String = if (language == null) BASE_PACK_NAME else "nextglyph-$language$EXTENSION"
+
+    /** Nom du manifeste publié à côté du paquet : `manifest.txt` pour le paquet de base, `es-manifest.txt` pour une langue. */
+    fun manifestFileName(language: String?): String = if (language == null) MANIFEST else "$language-$MANIFEST"
+
+    /** Nom de la signature publiée à côté du paquet : `manifest.sig`, ou `es-manifest.sig` pour une langue. */
+    fun signatureFileName(language: String?): String = if (language == null) SIGNATURE else "$language-$SIGNATURE"
+
     /** Nom du modèle de mot suivant d'une langue (`fr.ngrm`). */
     fun nextWordFileName(language: String): String = "$language.ngrm"
 
-    /** Fichiers de données : lexiques (ordre de [LexiconLanguage.ALL_FILES]) puis modèles de mot suivant. */
+    /** Fichiers de données du paquet de base : lexiques (ordre de [LexiconLanguage.ALL_FILES]) puis modèles de mot suivant. */
     val DATA_FILES: List<String> =
-        LexiconLanguage.ALL_FILES.map { it.name } + LexiconLanguage.SUPPORTED.map(::nextWordFileName)
+        LexiconLanguage.ALL_FILES.map { it.name } + LexiconLanguage.EMBEDDED.map(::nextWordFileName)
 
-    /** Fichiers que le manifeste liste, dans l'ordre du manifeste et de l'archive : les données puis [NOTICE]. */
+    /** Fichiers que le manifeste du paquet de base liste, dans l'ordre du manifeste et de l'archive : les données puis [NOTICE]. */
     val PACKED_FILES: List<String> = DATA_FILES + NOTICE
 
     /** Taille décompressée maximale d'une entrée. */

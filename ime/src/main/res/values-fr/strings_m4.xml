@@ -28,9 +28,12 @@
 
     <string name="pref_section_languages">Langues</string>
     <string name="pref_languages">Langues actives</string>
-    <string name="pref_languages_both">Français et anglais</string>
     <string name="pref_language_fr">Français</string>
     <string name="pref_language_en">Anglais</string>
+    <string name="pref_language_es">Espagnol</string>
+    <string name="pref_language_nl">Néerlandais</string>
+    <string name="pref_languages_choose">Choisir les langues…</string>
+    <string name="pref_languages_invalid">Choisissez entre 1 et %1$d langues.</string>
     <string name="pref_preferred_language">Langue préférée de départ</string>
     <string name="pref_preferred_auto">Selon la langue du système</string>
 

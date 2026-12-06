@@ -31,6 +31,34 @@ class AssetLexiconsPackTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `langues disponibles - embarquées toujours, langues de paquet si leur paquet est installé`() {
+            val opened = ArrayList<String>()
+
+            val result = AssetLexicons.openAvailable(listOf("fr", "es", "nl", "en"), setOf("es"), { opened += it; "lexique-$it" }, noFailure)
+
+            assertThat(result).containsExactly(
+                org.assertj.core.api.Assertions.entry("fr", "lexique-fr"),
+                org.assertj.core.api.Assertions.entry("es", "lexique-es"),
+                org.assertj.core.api.Assertions.entry("en", "lexique-en"),
+            )
+            assertThat(opened).containsExactly("fr", "es", "en")
+        }
+
+        @Test
+        fun `paquet de langue illisible - signalé, langue ignorée, les autres restent`() {
+            val failures = ArrayList<String>()
+
+            val result = AssetLexicons.openAvailable(
+                listOf("fr", "es", "nl"), setOf("es", "nl"),
+                { if (it == "es") throw FileNotFoundException("es.nglx") else it },
+                { language, _ -> failures += language },
+            )
+
+            assertThat(result.keys).containsExactly("fr", "nl")
+            assertThat(failures).containsExactly("es")
+        }
+
+        @Test
         fun `charge un lexique depuis un fichier du paquet`(@TempDir dir: File) {
             val file = File(dir, "fr-lexique.nglx").apply { writeBytes(lexiconBytes) }
 
@@ -82,6 +110,13 @@ class AssetLexiconsPackTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `échec d'une langue embarquée - propagé`() {
+            assertThatThrownBy {
+                AssetLexicons.openAvailable(listOf("fr"), emptySet(), { throw FileNotFoundException("fr-lexique.nglx") }, noFailure)
+            }.isInstanceOf(FileNotFoundException::class.java)
+        }
+
+        @Test
         fun `un échec du paquet est signalé puis la langue repart des assets`() {
             val failures = mutableListOf<Pair<String, Exception>>()
             val error = LexiconFormatException("paquet tronqué")
@@ -116,6 +151,12 @@ class AssetLexiconsPackTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `aucune langue ou aucun paquet installé - rien d'ouvert hors des langues embarquées`() {
+            assertThat(AssetLexicons.openAvailable(emptyList(), setOf("es"), { it }, noFailure)).isEmpty()
+            assertThat(AssetLexicons.openAvailable(listOf("es", "nl"), emptySet(), { it }, noFailure)).isEmpty()
+        }
+
         @Test
         fun `un fichier de paquet vide est refusé`(@TempDir dir: File) {
             val empty = File(dir, "vide").apply { writeBytes(ByteArray(0)) }

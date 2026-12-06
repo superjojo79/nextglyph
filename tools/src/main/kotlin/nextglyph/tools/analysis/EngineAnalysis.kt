@@ -321,7 +321,7 @@ class EngineAnalysis(private val config: EngineAnalysisConfig = EngineAnalysisCo
         val words = sentences.sumOf { it.size }
         val layout = KeyboardLayouts.AZERTY
         val both = Predictor(mapOf("fr" to sets.getValue(Language.FR), "en" to sets.getValue(Language.EN)), layout, cacheSize = config.cacheSize)
-        val alone = Language.entries.associateWith { Predictor(mapOf(it.code to sets.getValue(it)), layout, cacheSize = config.cacheSize) }
+        val alone = Language.CORE.associateWith { Predictor(mapOf(it.code to sets.getValue(it)), layout, cacheSize = config.cacheSize) }
         appendLine("## Corpus mixte — ${sentences.size} phrases, $words mots, AZERTY, deux lexiques actifs").appendLine()
         appendLine("| Fautes | Prudence | Auto (% mots) | Fausses (% auto) | Référence : fausses (% auto) | Attribuables à la langue (% des fausses) | Langue dominante correcte | Langue de la phrase correcte |")
         appendLine("|---|---|---|---|---|---|---|---|")

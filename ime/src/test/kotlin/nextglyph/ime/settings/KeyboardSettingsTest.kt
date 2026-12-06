@@ -147,6 +147,8 @@ class KeyboardSettingsTest {
             assertThatThrownBy { KeyboardSettings(bottomMarginDp = 49) }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { KeyboardSettings(languages = emptyList()) }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { KeyboardSettings(languages = listOf("de")) }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy { KeyboardSettings(languages = listOf("fr", "fr")) }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy { KeyboardSettings(languages = listOf("fr", "en", "es", "nl")) }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { KeyboardSettings(preferredLanguage = "de") }.isInstanceOf(IllegalArgumentException::class.java)
         }
     }
@@ -195,6 +197,28 @@ class KeyboardSettingsTest {
         fun `deux langues explicitement`() {
             assertThat(read(KeyboardSettings.KEY_LANGUAGES to "both").languages).containsExactly("fr", "en")
             assertThat(read(KeyboardSettings.KEY_LANGUAGES to "fr").languages).containsExactly("fr")
+        }
+
+        @Test
+        fun `jusqu'à trois langues actives, langues de paquet comprises`() {
+            assertThat(read(KeyboardSettings.KEY_LANGUAGES to "fr,en,es").languages).containsExactly("fr", "en", "es")
+            assertThat(read(KeyboardSettings.KEY_LANGUAGES to "nl,fr").languages).containsExactly("nl", "fr")
+            assertThat(read(KeyboardSettings.KEY_LANGUAGES to "es").languages).containsExactly("es")
+        }
+
+        @Test
+        fun `les langues se relisent telles qu'elles ont été enregistrées`() {
+            val stored = KeyboardSettings.serializeLanguages(listOf("fr", "es", "nl"))
+
+            assertThat(stored).isEqualTo("fr,es,nl")
+            assertThat(KeyboardSettings.parseLanguages(stored)).containsExactly("fr", "es", "nl")
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["fr,en,es,nl", "fr,fr", "fr,de", "", ",", "fr,", "FR", "fr en", "both"])
+        fun `liste de langues invalide - langues par défaut`(value: String) {
+            assertThat(KeyboardSettings.parseLanguages(value)).isNull()
+            assertThat(read(KeyboardSettings.KEY_LANGUAGES to value).languages).containsExactly("fr", "en")
         }
 
         @Test

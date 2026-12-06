@@ -3,7 +3,7 @@
     <!-- Mise à jour des dictionnaires (issue #62, spec §10.7). -->
     <string name="pref_section_dictionaries">Dictionaries</string>
     <string name="pref_section_dictionaries_summary">Word lists used for suggestions and corrections.</string>
-    <string name="pref_section_dictionaries_info">The keyboard ships with its dictionaries inside the app. A signed dictionary pack can replace them without reinstalling the app: download it in your browser (or from the project page), then import the file here. The pack is checked (NextGlyph signature, compatibility, checksums) before use; if anything is wrong, nothing changes. Resetting brings back the dictionaries bundled with the app. Nothing you type is ever sent anywhere.</string>
+    <string name="pref_section_dictionaries_info">The keyboard ships with its dictionaries inside the app. A signed dictionary pack can replace them without reinstalling the app: download it in your browser (or from the project page), then import the file here. The pack is checked (NextGlyph signature, compatibility, checksums) before use; if anything is wrong, nothing changes. Resetting brings back the dictionaries bundled with the app. Nothing you type is ever sent anywhere. Spanish and Dutch are not in the app: each comes as its own language pack, installed the same way (download or import), then chosen in Languages.</string>
     <string name="dictionaries_status_original">Original dictionaries</string>
     <string name="dictionaries_status_updated">Updated on %1$s</string>
     <string name="dictionaries_browser">Download in the browser</string>
@@ -25,6 +25,13 @@
     <string name="pref_dictionaries_online_summary">Lets you look for a new dictionary pack from this screen.</string>
     <string name="pref_dictionaries_online_info">Off by default. When on, the Search for an update button contacts GitHub, and only when you tap it: no background check, no schedule. Nothing personal and no identifier is sent, only the request for the public files. The downloaded pack is verified like an imported one.</string>
     <string name="dictionaries_check">Search for an update</string>
+    <string name="dictionaries_language_title">%1$s (language pack)</string>
+    <string name="dictionaries_language_absent">Not installed</string>
+    <string name="dictionaries_language_download">Search and download this language</string>
+    <string name="dictionaries_language_remove">Remove this language pack</string>
+    <string name="dictionaries_language_remove_title">Remove %1$s?</string>
+    <string name="dictionaries_language_remove_confirm">The language pack will be deleted. The language stays unavailable until you install the pack again.</string>
+    <string name="dictionaries_language_removed">Language pack removed.</string>
     <string name="dictionaries_error_signature">Pack not signed by NextGlyph.</string>
     <string name="dictionaries_error_incompatible">Pack made for another version of the keyboard.</string>
     <string name="dictionaries_error_outdated">This pack is not newer than your dictionaries.</string>

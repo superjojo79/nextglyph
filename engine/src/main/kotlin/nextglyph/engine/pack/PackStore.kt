@@ -28,7 +28,7 @@ import java.util.zip.ZipOutputStream
 data class InstalledPack(val manifest: PackManifest, val directory: File) {
     val version: Long get() = manifest.version
 
-    /** Fichier [name] du paquet (existe pour les noms de [PackFormat.PACKED_FILES]). */
+    /** Fichier [name] du paquet (existe pour les noms de `PackSpec.packedFiles`). */
     fun file(name: String): File = File(directory, name)
 }
 
@@ -39,11 +39,13 @@ data class InstalledPack(val manifest: PackManifest, val directory: File) {
  *
  * @param keys clés publiques dont l'une doit avoir signé le manifeste.
  * @param limits plafonds de lecture de l'archive.
+ * @param spec contenu attendu : le paquet de base par défaut, ou celui d'une langue ([PackSpec.forLanguage]).
  */
 class PackStore(
     private val root: File,
     private val keys: List<PublicKey> = PackKeys.trusted(),
     private val limits: PackLimits = PackLimits(),
+    private val spec: PackSpec = PackSpec.BASE,
 ) {
 
     /**
@@ -54,7 +56,7 @@ class PackStore(
     fun current(): InstalledPack? = try {
         val version = File(root, POINTER).readText(Charsets.UTF_8).trim().toLongOrNull()
         val directory = File(root, version.toString())
-        val manifest = PackManifest.parse(File(directory, PackFormat.MANIFEST).readBytes())
+        val manifest = PackManifest.parse(File(directory, PackFormat.MANIFEST).readBytes(), spec)
         val complete = manifest.version == version && manifest.compatible &&
             manifest.files.all { File(directory, it.name).let { file -> file.isFile && file.length() == it.size } }
         if (complete) InstalledPack(manifest, directory) else null
@@ -116,7 +118,7 @@ class PackStore(
         if (!PackSignature.verify(manifest, signature, keys)) {
             throw PackException(PackException.Reason.SIGNATURE, "Signature du paquet invalide : paquet non reconnu.")
         }
-        val parsed = PackManifest.parse(manifest)
+        val parsed = PackManifest.parse(manifest, spec)
         if (!parsed.compatible) {
             throw PackException(PackException.Reason.INCOMPATIBLE, "Paquet incompatible avec cette version du clavier.")
         }
@@ -124,7 +126,7 @@ class PackStore(
     }
 
     private fun extract(input: InputStream, staging: File) {
-        val allowed = PackFormat.PACKED_FILES.toSet() + PackFormat.MANIFEST + PackFormat.SIGNATURE
+        val allowed = spec.packedFiles.toSet() + PackFormat.MANIFEST + PackFormat.SIGNATURE
         val seen = HashSet<String>()
         var total = 0L
         val buffer = ByteArray(BUFFER_BYTES)
@@ -181,7 +183,7 @@ class PackStore(
             if (!file.isFile || file.length() != entry.size) throw corrupt("« ${entry.name} » absent ou de taille inattendue")
             if (PackFormat.sha256(file) != entry.sha256) throw corrupt("« ${entry.name} » ne correspond pas à son empreinte")
         }
-        for (name in PackFormat.DATA_FILES) tryLoad(File(staging, name))
+        for (name in spec.dataFiles) tryLoad(File(staging, name))
         return manifest
     }
 
@@ -242,18 +244,19 @@ object PackWriter {
 
     /**
      * Écrit l'archive dans [out] sans la fermer : entrées dans l'ordre `manifest.txt`, `manifest.sig`, puis
-     * [PackFormat.PACKED_FILES], compressées (DEFLATED), datées du 1980-01-01 : mêmes entrées, mêmes octets.
+     * `spec.packedFiles`, compressées (DEFLATED), datées du 1980-01-01 : mêmes entrées, mêmes octets.
      *
-     * @param files fichier source de chaque nom de [PackFormat.PACKED_FILES].
+     * @param files fichier source de chaque nom de `spec.packedFiles`.
+     * @param spec contenu du paquet : le paquet de base par défaut.
      * @throws IllegalArgumentException si un des fichiers manque.
      */
-    fun write(out: OutputStream, manifest: ByteArray, signature: ByteArray, files: Map<String, File>) {
-        val missing = PackFormat.PACKED_FILES.filter { it !in files }
+    fun write(out: OutputStream, manifest: ByteArray, signature: ByteArray, files: Map<String, File>, spec: PackSpec = PackSpec.BASE) {
+        val missing = spec.packedFiles.filter { it !in files }
         require(missing.isEmpty()) { "Fichiers manquants dans le paquet : ${missing.joinToString()}." }
         val zip = ZipOutputStream(out)
         put(zip, PackFormat.MANIFEST) { it.write(manifest) }
         put(zip, PackFormat.SIGNATURE) { it.write(signature) }
-        for (name in PackFormat.PACKED_FILES) {
+        for (name in spec.packedFiles) {
             put(zip, name) { FileInputStream(files.getValue(name)).use { input -> input.copyTo(it) } }
         }
         zip.finish()

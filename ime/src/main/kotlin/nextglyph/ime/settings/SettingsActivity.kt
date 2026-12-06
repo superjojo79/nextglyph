@@ -44,7 +44,6 @@ import nextglyph.ime.dictionary.DictionaryMessages
 import nextglyph.ime.dictionary.DictionaryUrls
 import nextglyph.ime.dictionary.Distribution
 import nextglyph.ime.settings.KeyboardSettings.Companion.AUTO
-import nextglyph.ime.settings.KeyboardSettings.Companion.BOTH
 import nextglyph.ime.settings.KeyboardSettings.Companion.storedName
 import java.io.InputStream
 import java.text.NumberFormat
@@ -77,6 +76,16 @@ class SettingsActivity : Activity() {
     private lateinit var dictionariesReset: Button
     private var dictionariesCheck: Button? = null
     private var dictionariesBusy = false
+    private lateinit var languagesSummary: TextView
+    private val languagePackStatus = HashMap<String, TextView>()
+    private val languagePackRemove = HashMap<String, Button>()
+    private val onlineButtons = ArrayList<Button>()
+
+    /** Langues de paquet dont le paquet est installé (lu hors du fil principal, mis à jour par [refreshDictionaries]). */
+    private var installedLanguagePacks: Set<String> = emptySet()
+
+    /** Langue du paquet en cours d'import (`null` : paquet de base), le temps du sélecteur de fichier. */
+    private var importLanguage: String? = null
     private val preferences: SharedPreferences get() = services.preferences
 
     override fun attachBaseContext(newBase: Context) {
@@ -238,31 +247,42 @@ class SettingsActivity : Activity() {
         )
 
         section(root, R.string.pref_section_languages)
-        val languages = if (current.languages.size == 2) BOTH else current.languages[0]
-        choice(
-            root, R.string.pref_languages, R.string.pref_languages_summary, R.string.pref_languages_info,
-            KeyboardSettings.KEY_LANGUAGES, languages,
-            listOf(BOTH to R.string.pref_languages_both, LexiconLanguage.FRENCH to R.string.pref_language_fr, LexiconLanguage.ENGLISH to R.string.pref_language_en),
-        )
+        label(root, R.string.pref_languages, R.string.pref_languages_summary, R.string.pref_languages_info)
+        languagesSummary = text(root, languagesText(current.languages))
+        button(root, R.string.pref_languages_choose) { chooseLanguages() }
         choice(
             root, R.string.pref_preferred_language, R.string.pref_preferred_language_summary, R.string.pref_preferred_language_info,
             KeyboardSettings.KEY_PREFERRED_LANGUAGE, current.preferredLanguage ?: AUTO,
-            listOf(AUTO to R.string.pref_preferred_auto, LexiconLanguage.FRENCH to R.string.pref_language_fr, LexiconLanguage.ENGLISH to R.string.pref_language_en),
+            listOf(AUTO to R.string.pref_preferred_auto) + LexiconLanguage.SUPPORTED.map { it to languageNameRes(it) },
         )
 
         section(root, R.string.pref_section_dictionaries, R.string.pref_section_dictionaries_summary, R.string.pref_section_dictionaries_info)
         dictionariesStatus = text(root, getString(R.string.dictionaries_status_original))
-        button(root, R.string.dictionaries_browser) { openPackInBrowser() }
-        button(root, R.string.dictionaries_import) { startPackImport() }
+        button(root, R.string.dictionaries_browser) { openPackInBrowser(null) }
+        button(root, R.string.dictionaries_import) { startPackImport(null) }
         dictionariesReset = button(root, R.string.dictionaries_reset) { confirmResetDictionaries() }.also { it.visibility = View.GONE }
+        for (language in LexiconLanguage.OPTIONAL) {
+            text(root, getString(R.string.dictionaries_language_title, getString(languageNameRes(language)))).also {
+                it.setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+            }
+            languagePackStatus[language] = text(root, getString(R.string.dictionaries_language_absent))
+            button(root, R.string.dictionaries_browser) { openPackInBrowser(language) }
+            button(root, R.string.dictionaries_import) { startPackImport(language) }
+            if (Distribution.downloader != null) {
+                onlineButtons += button(root, R.string.dictionaries_language_download) { checkForUpdate(language) }
+            }
+            languagePackRemove[language] = button(root, R.string.dictionaries_language_remove) { confirmRemoveLanguage(language) }
+                .also { it.visibility = View.GONE }
+        }
         if (Distribution.downloader != null) {
             val online = preferences.getBoolean(KeyboardSettings.KEY_ONLINE_UPDATES, false)
             toggle(
                 root, R.string.pref_dictionaries_online, R.string.pref_dictionaries_online_summary, R.string.pref_dictionaries_online_info,
                 KeyboardSettings.KEY_ONLINE_UPDATES, online,
-            ) { checked -> dictionariesCheck?.visibility = if (checked) View.VISIBLE else View.GONE }
-            dictionariesCheck = button(root, R.string.dictionaries_check) { checkForUpdate() }
-                .also { it.visibility = if (online) View.VISIBLE else View.GONE }
+            ) { checked -> showOnlineButtons(checked) }
+            dictionariesCheck = button(root, R.string.dictionaries_check) { checkForUpdate(null) }
+                .also { onlineButtons += it }
+            showOnlineButtons(online)
         }
 
         section(root, R.string.pref_section_typing)
@@ -371,32 +391,86 @@ class SettingsActivity : Activity() {
 
     // Dictionnaires (§10.7).
 
-    /** Met à jour la ligne d'état et le bouton de retour à l'origine d'après le paquet installé (lu hors du fil principal). */
+    /** Met à jour les lignes d'état et les boutons d'après les paquets installés (lus hors du fil principal). */
     private fun refreshDictionaries() {
         if (!::dictionariesStatus.isInitialized) return
         Thread({
             val version = services.packs.current()?.version
-            runOnUiThread { if (!isDestroyed) showDictionaries(version) }
+            val versions = LexiconLanguage.OPTIONAL.associateWith { services.languagePacks.getValue(it).current()?.version }
+            runOnUiThread { if (!isDestroyed) showDictionaries(version, versions) }
         }, DICTIONARIES_THREAD).start()
     }
 
-    private fun showDictionaries(version: Long?) {
+    private fun showDictionaries(version: Long?, languageVersions: Map<String, Long?>) {
         dictionariesStatus.text = if (version == null) {
             getString(R.string.dictionaries_status_original)
         } else {
             getString(R.string.dictionaries_status_updated, DictionaryMessages.formatVersion(version, resources.configuration.locales[0]))
         }
         dictionariesReset.visibility = if (version == null) View.GONE else View.VISIBLE
+        installedLanguagePacks = languageVersions.filterValues { it != null }.keys
+        for ((language, languageVersion) in languageVersions) {
+            languagePackStatus[language]?.text = if (languageVersion == null) {
+                getString(R.string.dictionaries_language_absent)
+            } else {
+                getString(R.string.dictionaries_status_updated, DictionaryMessages.formatVersion(languageVersion, resources.configuration.locales[0]))
+            }
+            languagePackRemove[language]?.visibility = if (languageVersion == null) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun showOnlineButtons(visible: Boolean) {
+        for (button in onlineButtons) button.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    /** Nom d'une langue pour les listes (« Français ») : ressource de [language]. */
+    private fun languageNameRes(language: String): Int = when (language) {
+        LexiconLanguage.FRENCH -> R.string.pref_language_fr
+        LexiconLanguage.ENGLISH -> R.string.pref_language_en
+        LexiconLanguage.SPANISH -> R.string.pref_language_es
+        else -> R.string.pref_language_nl
+    }
+
+    private fun languagesText(languages: List<String>): String = languages.joinToString(", ") { getString(languageNameRes(it)) }
+
+    /**
+     * Choix des langues actives (§10.6, §10.8) : cases à cocher parmi le français, l'anglais et les langues dont le paquet est
+     * installé ; une à [LexiconLanguage.MAX_ACTIVE] langues.
+     */
+    private fun chooseLanguages() {
+        val available = LexiconLanguage.EMBEDDED + LexiconLanguage.OPTIONAL.filter { it in installedLanguagePacks }
+        val active = services.settings.languages
+        val checked = BooleanArray(available.size) { available[it] in active }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_languages)
+            .setMultiChoiceItems(available.map { getString(languageNameRes(it)) }.toTypedArray(), checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val selected = available.filterIndexed { index, _ -> checked[index] }
+                if (selected.isEmpty() || selected.size > LexiconLanguage.MAX_ACTIVE) {
+                    Toast.makeText(this, getString(R.string.pref_languages_invalid, LexiconLanguage.MAX_ACTIVE), Toast.LENGTH_LONG).show()
+                } else {
+                    preferences.edit().putString(KeyboardSettings.KEY_LANGUAGES, KeyboardSettings.serializeLanguages(selected)).apply()
+                    languagesSummary.text = languagesText(selected)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /**
      * Exécute [work] sur un fil d'arrière-plan (une seule opération à la fois), puis [done] sur le fil principal si
      * l'écran existe encore. L'état d'avancement [progress] remplace la ligne d'état en attendant.
      */
-    private fun <T> inBackground(progress: Int, work: () -> T, done: (Result<T>) -> Unit) {
+    private fun <T> inBackground(progress: Int, work: () -> T, done: (Result<T>) -> Unit) =
+        inBackgroundOn(dictionariesStatus, progress, work, done)
+
+    /** Comme [inBackground], l'état d'avancement s'affichant sur [statusView] (ligne d'état d'un paquet de langue). */
+    private fun <T> inBackgroundOn(statusView: TextView, progress: Int, work: () -> T, done: (Result<T>) -> Unit) {
         if (dictionariesBusy) return
         dictionariesBusy = true
-        dictionariesStatus.setText(progress)
+        statusView.setText(progress)
         Thread({
             val outcome: Result<T> = try {
                 Result.success(work())
@@ -410,9 +484,12 @@ class SettingsActivity : Activity() {
         }, DICTIONARIES_THREAD).start()
     }
 
-    /** Installe le paquet lu dans [open] ; les lexiques du clavier sont rechargés ensuite (compteur de génération). */
-    private fun installPack(open: () -> InputStream) {
-        open().use { services.packs.install(it) }
+    /** Ligne d'état du paquet de [language] (`null` : paquet de base). */
+    private fun statusOf(language: String?): TextView = language?.let { languagePackStatus[it] } ?: dictionariesStatus
+
+    /** Installe le paquet de [language] (base si nul) lu dans [open] ; les lexiques du clavier sont rechargés ensuite (compteur de génération). */
+    private fun installPack(language: String?, open: () -> InputStream) {
+        open().use { services.packStore(language).install(it) }
         services.notifyDictionariesChanged()
     }
 
@@ -422,15 +499,16 @@ class SettingsActivity : Activity() {
         refreshDictionaries()
     }
 
-    private fun openPackInBrowser() {
+    private fun openPackInBrowser(language: String?) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DictionaryUrls.PACK)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DictionaryUrls.pack(language))))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.dictionaries_browser_missing, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun startPackImport() {
+    private fun startPackImport(language: String?) {
+        importLanguage = language
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
@@ -438,10 +516,12 @@ class SettingsActivity : Activity() {
     }
 
     private fun importPack(uri: Uri) {
-        inBackground(
+        val language = importLanguage
+        inBackgroundOn(
+            statusOf(language),
             R.string.dictionaries_installing,
             {
-                installPack {
+                installPack(language) {
                     val stream = try {
                         contentResolver.openInputStream(uri)
                     } catch (_: Exception) {
@@ -475,14 +555,41 @@ class SettingsActivity : Activity() {
             .show()
     }
 
-    /** Variante `play` : lit le manifeste publié, vérifié par le magasin de paquets ; propose le téléchargement s'il est plus récent. */
-    private fun checkForUpdate() {
+    /** Retire le paquet de [language] : la langue n'est plus disponible tant qu'il n'est pas réinstallé (§10.8). */
+    private fun confirmRemoveLanguage(language: String) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dictionaries_language_remove_title, getString(languageNameRes(language))))
+            .setMessage(R.string.dictionaries_language_remove_confirm)
+            .setPositiveButton(R.string.dictionaries_language_remove) { _, _ ->
+                inBackgroundOn(
+                    statusOf(language),
+                    R.string.dictionaries_installing,
+                    {
+                        services.packStore(language).reset()
+                        services.notifyDictionariesChanged()
+                    },
+                ) { outcome ->
+                    val message = outcome.exceptionOrNull()?.let(DictionaryMessages::forError) ?: R.string.dictionaries_language_removed
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    refreshDictionaries()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Variante `play` : lit le manifeste publié du paquet de [language] (base si nul), vérifié par son magasin ;
+     * propose le téléchargement s'il est plus récent (ou si rien n'est installé).
+     */
+    private fun checkForUpdate(language: String?) {
         val downloader = Distribution.downloader ?: return
-        inBackground(
+        inBackgroundOn(
+            statusOf(language),
             R.string.dictionaries_checking,
             {
-                val (manifest, signature) = downloader.fetchManifest()
-                services.packs.checkUpdate(manifest, signature)
+                val (manifest, signature) = downloader.fetchManifest(language)
+                services.packStore(language).checkUpdate(manifest, signature)
             },
         ) { outcome ->
             refreshDictionaries()
@@ -491,19 +598,24 @@ class SettingsActivity : Activity() {
             when {
                 error != null -> Toast.makeText(this, DictionaryMessages.forError(error), Toast.LENGTH_LONG).show()
                 newer == null -> Toast.makeText(this, R.string.dictionaries_up_to_date, Toast.LENGTH_LONG).show()
-                else -> confirmDownload(downloader, newer)
+                else -> confirmDownload(downloader, language, newer)
             }
         }
     }
 
-    private fun confirmDownload(downloader: DictionaryDownloader, manifest: PackManifest) {
+    private fun confirmDownload(downloader: DictionaryDownloader, language: String?, manifest: PackManifest) {
         val date = DictionaryMessages.formatVersion(manifest.version, resources.configuration.locales[0])
         val megabytes = DictionaryMessages.megabytes(manifest.files.sumOf { it.size })
         AlertDialog.Builder(this)
             .setTitle(R.string.dictionaries_update_title)
             .setMessage(getString(R.string.dictionaries_update_available, date, megabytes))
             .setPositiveButton(R.string.dictionaries_update_download) { _, _ ->
-                inBackground(R.string.dictionaries_downloading, { installPack(downloader::openPack) }, ::showInstallResult)
+                inBackgroundOn(
+                    statusOf(language),
+                    R.string.dictionaries_downloading,
+                    { installPack(language) { downloader.openPack(language) } },
+                    ::showInstallResult,
+                )
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

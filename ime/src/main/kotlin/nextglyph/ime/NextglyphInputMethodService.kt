@@ -190,9 +190,13 @@ class NextglyphInputMethodService : InputMethodService() {
     }
 
     /** Dictionnaires du paquet installé s'il y en a un, sinon de l'APK ; un fichier de paquet illisible est journalisé. À appeler hors du fil principal. */
-    private fun dictionarySource() = AssetLexicons(assets, services.packs.current()) { language, error ->
+    private fun dictionarySource() = AssetLexicons(assets, services.packs.current(), installedLanguagePacks()) { language, error ->
         Log.w(LOG_TAG, "Paquet de dictionnaires illisible ($language) : dictionnaires de l'application utilisés", error)
     }
+
+    /** Paquets de langue installés (espagnol, néerlandais), par langue. À appeler hors du fil principal. */
+    private fun installedLanguagePacks() =
+        services.languagePacks.mapNotNull { (language, store) -> store.current()?.let { language to it } }.toMap()
 
     /** Demande les lexiques et les modèles du mot suivant de toutes les langues, en arrière-plan. */
     private fun loadDictionaries() {
@@ -528,6 +532,8 @@ class NextglyphInputMethodService : InputMethodService() {
         val executor = worker ?: return
         val base = LinkedHashMap<String, LexiconSet>()
         for (language in settings.languages) all[language]?.let { base[language] = it }
+        // Langue de paquet active dont le paquet a disparu (retour à l'origine) : on retombe sur les langues de l'APK.
+        if (base.isEmpty()) for (language in LexiconLanguage.EMBEDDED) all[language]?.let { base[language] = it }
         if (base.isEmpty()) return
         val data = services.learned.data
         lexiconRevision = data?.personal?.lexiconRevision ?: Long.MIN_VALUE
@@ -548,7 +554,7 @@ class NextglyphInputMethodService : InputMethodService() {
         // Langue préférée modifiée : l'état de langue repart de la nouvelle préférence.
         if (resetLanguage) session.setPredictors(null)
         resetLanguage = false
-        session.setPredictors(stack, preferredLanguage())
+        session.setPredictors(stack, preferredLanguage().takeIf { it in stack.languages } ?: stack.languages.first())
         session.setNextWordModels(nextWordModels)
         keyboardView?.let { view ->
             view.languages = stack.languages

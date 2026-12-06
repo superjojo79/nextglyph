@@ -83,6 +83,54 @@
       "sha256": "3b5b3ecfcac5037b09f81ef048fa16fedc4d24838db5b6fbeedca1dfab374cbf",
       "size": 24947715,
       "license": "CC BY 2.0 FR"
+    },
+    {
+      "id": "tatoeba-spa-sentences",
+      "language": "es",
+      "need": "c",
+      "url": "https://downloads.tatoeba.org/exports/per_language/spa/spa_sentences.tsv.bz2",
+      "mirrors": [
+        "https://github.com/superjojo79/nextglyph/releases/download/donnees-2026-12-05/spa_sentences.tsv.bz2"
+      ],
+      "sha256": "35488d8280f04d7a48eb3cdf490299bb14b6e8231a3b98701c04b0f99baf9161",
+      "size": 6391448,
+      "license": "CC BY 2.0 FR"
+    },
+    {
+      "id": "tatoeba-nld-sentences",
+      "language": "nl",
+      "need": "c",
+      "url": "https://downloads.tatoeba.org/exports/per_language/nld/nld_sentences.tsv.bz2",
+      "mirrors": [
+        "https://github.com/superjojo79/nextglyph/releases/download/donnees-2026-12-05/nld_sentences.tsv.bz2"
+      ],
+      "sha256": "b8a96bf62b7d95b1a5967429c46c852d95aafe7c4575c4a317c9bb7ebe9ce2ab",
+      "size": 2506583,
+      "license": "CC BY 2.0 FR"
+    },
+    {
+      "id": "opentaal-wordlist-b250510-nl",
+      "language": "nl",
+      "need": "a",
+      "url": "https://raw.githubusercontent.com/OpenTaal/opentaal-wordlist/b250510dda431785f962019167d1415198ff3905/wordlist.txt",
+      "mirrors": [
+        "https://github.com/superjojo79/nextglyph/releases/download/donnees-2026-12-05/wordlist.txt"
+      ],
+      "sha256": "12e5fb5e3c73840b583b30016926d1f63a75e9bf1652a3a6634b2ba7c49ad7be",
+      "size": 5104598,
+      "license": "BSD 3-Clause (ou CC BY 3.0)"
+    },
+    {
+      "id": "rla-es-cf67981-es",
+      "language": "es",
+      "need": "a",
+      "url": "https://github.com/sbosio/rla-es/archive/cf67981ae1b2b9c4dfdb20affbf6d3d6bbae0b1d.tar.gz",
+      "mirrors": [
+        "https://github.com/superjojo79/nextglyph/releases/download/donnees-2026-12-05/cf67981ae1b2b9c4dfdb20affbf6d3d6bbae0b1d.tar.gz"
+      ],
+      "sha256": "cb5149454814b497b3ee9fc12e8c672ec52de46c2bc636634c5d27fb58d90632",
+      "size": 3056346,
+      "license": "MPL 1.1 ou ultérieure (choisie : MPL-2.0 ; triple licence GPL/LGPL/MPL)"
     }
   ]
 }

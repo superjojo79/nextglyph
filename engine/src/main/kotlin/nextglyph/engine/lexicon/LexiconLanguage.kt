@@ -29,19 +29,38 @@ object LexiconLanguage {
 
     const val FRENCH: String = "fr"
     const val ENGLISH: String = "en"
+    const val SPANISH: String = "es"
+    const val DUTCH: String = "nl"
 
-    /** Codes des lexiques embarqués. */
-    val SUPPORTED: List<String> = listOf(FRENCH, ENGLISH)
+    /** Codes des lexiques embarqués dans l'APK (aussi dans le paquet de base). */
+    val EMBEDDED: List<String> = listOf(FRENCH, ENGLISH)
+
+    /**
+     * Langues livrées en paquets de langue téléchargeables ou importables (un paquet signé par langue, issue
+     * « langues activables ») : absentes de l'APK, utilisables une fois leur paquet installé.
+     */
+    val OPTIONAL: List<String> = listOf(SPANISH, DUTCH)
+
+    /** Toutes les langues connues : [EMBEDDED] puis [OPTIONAL]. */
+    val SUPPORTED: List<String> = EMBEDDED + OPTIONAL
+
+    /** Nombre maximal de langues actives en même temps (réglage « Langues », §10.6). */
+    const val MAX_ACTIVE: Int = 3
+
+    /** Vrai si [language] est dans l'APK, faux si elle vient d'un paquet de langue. */
+    fun isEmbedded(language: String): Boolean = language in EMBEDDED
 
     /** Fichiers de lexique d'une langue prise en charge, dans l'ordre de fusion. */
     fun files(language: String): List<LexiconFile> = when (language) {
         FRENCH -> listOf(LexiconFile("fr-lexique.nglx", FRENCH, caseless = true), LexiconFile("fr-dicollecte.nglx", FRENCH))
         ENGLISH -> listOf(LexiconFile("en.nglx", ENGLISH))
+        SPANISH -> listOf(LexiconFile("es.nglx", SPANISH))
+        DUTCH -> listOf(LexiconFile("nl.nglx", DUTCH))
         else -> throw IllegalArgumentException("Langue de lexique inconnue : « $language ».")
     }
 
-    /** Tous les fichiers embarqués, langue par langue. */
-    val ALL_FILES: List<LexiconFile> get() = SUPPORTED.flatMap(::files)
+    /** Tous les fichiers embarqués (paquet de base), langue par langue. */
+    val ALL_FILES: List<LexiconFile> get() = EMBEDDED.flatMap(::files)
 
     /**
      * Assemble les lexiques chargés de [language] (un par fichier de [files], dans le même ordre)
@@ -57,12 +76,13 @@ object LexiconLanguage {
     }
 
     /**
-     * Langue du premier des [localeTags] (dans l'ordre de préférence) dont la langue est prise en
-     * charge ; l'anglais si aucune ne l'est. Accepte un code de langue (`fr`) ou une balise de
+     * Langue du premier des [localeTags] (dans l'ordre de préférence) dont la langue est embarquée ;
+     * l'anglais si aucune ne l'est (une langue de paquet n'est choisie que par les réglages, jamais seule
+     * par la langue du système : son paquet peut être absent). Accepte un code de langue (`fr`) ou une balise de
      * locale (`fr-CA`, `fr_BE`) ; les valeurs vides ou `null` sont ignorées.
      */
     fun choose(vararg localeTags: String?): String =
-        localeTags.firstNotNullOfOrNull { primaryLanguage(it).takeIf { language -> language in SUPPORTED } } ?: ENGLISH
+        localeTags.firstNotNullOfOrNull { primaryLanguage(it).takeIf { language -> language in EMBEDDED } } ?: ENGLISH
 
     private fun primaryLanguage(tag: String?): String =
         tag.orEmpty().substringBefore('-').substringBefore('_').lowercase(Locale.ROOT)

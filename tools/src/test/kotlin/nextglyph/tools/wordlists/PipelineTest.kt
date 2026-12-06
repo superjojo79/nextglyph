@@ -94,6 +94,50 @@ class PipelineTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `espagnol et néerlandais - listes, corpus et statistiques écrits à côté de fr et en`(@TempDir dir: Path) {
+            val base = createInputs(dir)
+            val data = dir.resolve("data")
+            val rla = data.resolve("rla-es.tar.gz")
+            ArchiveFixtures.tarGz(
+                rla,
+                mapOf(
+                    "rla-es-abc/ortografia/afijos/afijos.txt" to "SET UTF-8\nFLAG UTF-8\nSFX S Y 1\nSFX S 0 s [aeiou]\n".toByteArray(),
+                    "rla-es-abc/ortografia/palabras/RAE/Nombres.txt" to "# licence\nnombre/S\nsuma\n".toByteArray(),
+                ),
+            )
+            val spa = data.resolve("spa_sentences.tsv.bz2")
+            ArchiveFixtures.bzip2(spa, ArchiveFixtures.tatoeba("spa", 300, "Veo"))
+            val opentaal = data.resolve("wordlist.txt")
+            Files.writeString(opentaal, "nombre\nhuis\n\ndubbel woord\n")
+            val nld = data.resolve("nld_sentences.tsv.bz2")
+            ArchiveFixtures.bzip2(nld, ArchiveFixtures.tatoeba("nld", 300, "Ik zie"))
+            val inputs = base.copy(
+                optional = listOf(
+                    OptionalLanguageInputs(Language.ES, rla, spa),
+                    OptionalLanguageInputs(Language.NL, opentaal, nld),
+                ),
+            )
+            val out = dir.resolve("build")
+
+            WordListPipeline().run(inputs, out)
+
+            val es = Files.readAllLines(out.resolve("wordlists/es.tsv"))
+            // « nombre » : dans chaque phrase d'entraînement (≈ 270) + plancher ; « nombres » : plancher seul.
+            assertThat(es.map { it.substringBefore('\t') }).containsExactly("nombre", "nombres", "suma")
+            assertThat(es.first().substringAfter('\t').toLong()).isGreaterThan(200L)
+            assertThat(es.drop(1).map { it.substringAfter('\t') }).containsOnly("1")
+            val nl = Files.readAllLines(out.resolve("wordlists/nl.tsv"))
+            assertThat(nl.map { it.substringBefore('\t') }).containsExactlyInAnyOrder("nombre", "huis")
+            assertThat(Files.readString(out.resolve("wordlists/es-stats.txt"))).contains("lemmes RLA-ES : 2")
+            assertThat(Files.readString(out.resolve("wordlists/nl-stats.txt")))
+                .contains("lignes vides OpenTaal : 1").contains("formes du vocabulaire : 3")
+            assertThat(Files.exists(out.resolve("corpus/es-train.txt"))).isTrue()
+            assertThat(Files.exists(out.resolve("corpus/nl-test.txt"))).isTrue()
+            // Le corpus mixte reste français-anglais.
+            assertThat(Files.readAllLines(out.resolve("corpus/mixed-test-languages.txt"))).containsOnly("fr", "en")
+        }
+
+        @Test
         fun `couverture - mots les plus fréquents et occurrences`() {
             val test = listOf("Le chat dort.", "Le chien dort.", "Le chat mange xyz")
 

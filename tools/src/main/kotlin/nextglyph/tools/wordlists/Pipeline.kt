@@ -19,7 +19,15 @@ data class WordListInputs(
     /** Abréviations de messagerie du projet (`tools/data/abbreviations-fr.txt`), ou `null`. */
     val abbreviationsFr: Path? = null,
     val abbreviationsEn: Path? = null,
+    /** Langues à paquet téléchargeable (espagnol, néerlandais) : leur liste et leur corpus sont écrits à côté de fr et en. */
+    val optional: List<OptionalLanguageInputs> = emptyList(),
 )
+
+/**
+ * Sources d'une langue à paquet téléchargeable : [vocabulary] est l'archive RLA-ES (`.tar.gz`) pour [Language.ES]
+ * et la liste de mots OpenTaal pour [Language.NL] ; [tatoeba] l'export des phrases de la langue.
+ */
+data class OptionalLanguageInputs(val language: Language, val vocabulary: Path, val tatoeba: Path)
 
 /** Part d'un ensemble couverte : [covered] sur [total]. */
 data class Coverage(val covered: Int, val total: Int) {
@@ -148,10 +156,42 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         )
         finish(Language.EN, enResult.copy(counters = enCounters), english, listDir)
 
+        for (input in inputs.optional) buildOptional(input, corpusDir, listDir)
+
         log("Corpus mixte")
         val mixed = MixedCorpus.interleave(french.split.test, english.split.test)
         writeLines(corpusDir.resolve("mixed-test.txt"), mixed.sentences)
         writeLines(corpusDir.resolve("mixed-test-languages.txt"), mixed.languages.map { it.code })
+    }
+
+    private fun buildOptional(input: OptionalLanguageInputs, corpusDir: Path, listDir: Path) {
+        val language = input.language
+        log("Vocabulaire ${language.code} : ${input.vocabulary.fileName}")
+        val counters = LinkedHashMap<String, Int>()
+        val vocabulary: Collection<String> = when (language) {
+            Language.ES -> {
+                val source = RlaEsReader.read(Archives.readTarGz(input.vocabulary, RlaEsReader::isRlaEsFile))
+                val affixes = HunspellAffixes.parse(source.affixes.lineSequence())
+                val unknownFlags = LinkedHashMap<Char, Int>()
+                val forms = HunspellExpander.expandAll(source.entries.asSequence(), affixes, unknownFlags)
+                counters["lemmes RLA-ES"] = source.entries.size
+                counters["drapeaux inconnus (ignorés)"] = unknownFlags.values.sum()
+                forms
+            }
+            Language.NL -> {
+                val read = Files.newBufferedReader(input.vocabulary, Charsets.UTF_8).use { PlainWordListReader.read(it.lineSequence()) }
+                counters["lignes vides OpenTaal"] = read.blankLines
+                read.words
+            }
+            else -> throw WordListException("Langue ${language.code} : pas de source de vocabulaire optionnelle")
+        }
+        val corpus = prepareCorpus(input.tatoeba, language, corpusDir)
+        val counter = TokenCounter()
+        val tokenizer = Tokenizer(language)
+        corpus.split.train.forEach { counter.addSentence(tokenizer.tokens(it)) }
+        val result = CorpusWordList.build(vocabulary, counter)
+        val all = result.counters + counters + mapOf("mots comptés dans le corpus d'entraînement" to counter.totalTokens.toInt())
+        finish(language, result.copy(counters = all), corpus, listDir)
     }
 
     private class PreparedCorpus(val split: CorpusSplit, val ignored: Int)
@@ -212,6 +252,10 @@ object BuildWordListsCli {
     private const val SCOWL = "scowl-final-lists-2020-12-07-en"
     private const val TATOEBA_FR = "tatoeba-fra-sentences"
     private const val TATOEBA_EN = "tatoeba-eng-sentences"
+    private const val RLA_ES = "rla-es-cf67981-es"
+    private const val OPENTAAL_NL = "opentaal-wordlist-b250510-nl"
+    private const val TATOEBA_ES = "tatoeba-spa-sentences"
+    private const val TATOEBA_NL = "tatoeba-nld-sentences"
 
     private fun abbreviationsFile(manifest: Path, language: String): Path =
         manifest.toAbsolutePath().resolveSibling("abbreviations-$language.txt").also {
@@ -237,10 +281,15 @@ object BuildWordListsCli {
                     if (!Files.isRegularFile(it)) throw WordListException("Fichier absent : $it (lancer :tools:fetchData)")
                 }
             }
+            // Espagnol et néerlandais : construits seulement si leurs quatre fichiers sont dans le manifeste.
+            val optional = listOfNotNull(
+                optionalInput(Language.ES, RLA_ES, TATOEBA_ES, fileNames, ::input),
+                optionalInput(Language.NL, OPENTAAL_NL, TATOEBA_NL, fileNames, ::input),
+            )
             // Abréviations versionnées à côté du manifeste : tools/data/abbreviations-<langue>.txt
             val inputs = WordListInputs(
                 input(LEXIQUE), input(DICOLLECTE_LEXIQUE), input(SCOWL), input(TATOEBA_FR), input(TATOEBA_EN),
-                abbreviationsFile(manifest, "fr"), abbreviationsFile(manifest, "en"),
+                abbreviationsFile(manifest, "fr"), abbreviationsFile(manifest, "en"), optional,
             )
             WordListPipeline { out.println(it) }.run(inputs, Paths.get(args[2]))
             EXIT_OK
@@ -255,4 +304,13 @@ object BuildWordListsCli {
             EXIT_FAILURE
         }
     }
+
+    private fun optionalInput(
+        language: Language,
+        vocabularyId: String,
+        tatoebaId: String,
+        fileNames: Map<String, String>,
+        input: (String) -> Path,
+    ): OptionalLanguageInputs? =
+        if (vocabularyId in fileNames && tatoebaId in fileNames) OptionalLanguageInputs(language, input(vocabularyId), input(tatoebaId)) else null
 }
