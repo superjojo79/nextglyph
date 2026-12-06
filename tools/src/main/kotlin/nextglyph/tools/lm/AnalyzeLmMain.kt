@@ -17,9 +17,9 @@ import kotlin.math.abs
 import kotlin.system.measureNanoTime
 
 private const val SENTENCES = 3000
-private const val FREQUENT_WORDS = 300
+private const val FREQUENT_WORDS = 150
 private const val LATENCY_SENTENCES = 100
-private const val LATENCY_VOCABULARY = 20_000
+private val TOPS = listOf(8, 5)
 private const val CANDIDATE_SENTENCES = 15_000
 private const val SHINGLE = 6
 private const val WIKI_NGRAM_WORDS = 60_000_000L
@@ -62,16 +62,34 @@ fun main(args: Array<String>) {
         val strictTuned = analysis.evaluate(tune, strict)
         val safe = strict.indices.filter { strictTuned[it].damagedRate <= tuned[0].damagedRate }
         val prudent = strict[safe.maxByOrNull { strictTuned[it].fixedRate } ?: strict.lastIndex]
-        val rankers = listOf(engine) + best + prudent
+        val rankers = listOf(engine) + best + prudent + TOPS.map { prudent.copy(top = it, spaceTop = if (it == TOPS.first()) Int.MAX_VALUE else it) }
         val results = analysis.evaluate(eval, rankers)
         report.append("## $name — ${eval.size} phrases, ${results[0].words} mots\n\n")
         report.append("| Classement | Poids | Frappes économisées | Mot suivant dans les 3 | Fautes corrigées | Remplacements à tort |\n|---|---|---|---|---|---|\n")
         for ((ranker, c) in rankers.zip(results)) {
-            report.append("| ${ranker.kind.label}${ranker.minProb?.let { ", seuil de correction $it" }.orEmpty()} | ${ranker.weight} | ${pct(c.saved)} | ${pct(c.topThree)} | ${pct(c.fixedRate)} | ${pct(c.damagedRate)} |\n")
+            report.append("| ${ranker.kind.label}${ranker.minProb?.let { ", seuil de correction $it" }.orEmpty()}${ranker.top.takeIf { it < Int.MAX_VALUE }?.let { ", $it candidats à la frappe, ${ranker.spaceTop.takeIf { s -> s < Int.MAX_VALUE } ?: 20} à l'espace" }.orEmpty()} | ${ranker.weight} | ${pct(c.saved)} | ${pct(c.topThree)} | ${pct(c.fixedRate)} | ${pct(c.damagedRate)} |\n")
         }
         report.append('\n')
     }
-    report.append(latency(neural, sets.values.first().take(LATENCY_SENTENCES), words(wordLists, LATENCY_VOCABULARY), Files.size(model.resolve("fr.nglm"))))
+    report.append("## Coût (PC, un seul fil, Kotlin pur)\n\n- Taille du modèle : ${Files.size(model.resolve("fr.nglm"))} octets\n")
+    val benchmarked = sets.values.first().take(LATENCY_SENTENCES)
+    for (top in listOf(Int.MAX_VALUE) + TOPS) {
+        val (starts, letters) = analysis.benchmark(benchmarked, Ranker(Ranker.Kind.NEURAL, 1.3, top = top))
+        val label = if (top == Int.MAX_VALUE) "20" else top.toString()
+        report.append("- Reclassement à chaque lettre ($label candidats) : médiane ${ms(letters, 0.5)}, p95 ${ms(letters, 0.95)}\n")
+        if (top == Int.MAX_VALUE) report.append("- Mots proposés avant la première lettre (une fois par mot) : médiane ${ms(starts, 0.5)}, p95 ${ms(starts, 0.95)}\n")
+    }
+    val appendTimes = ArrayList<Long>()
+    repeat(2) { pass ->
+        for (sentence in benchmarked) {
+            val scorer = SentenceScorer(neural)
+            for (word in sentence) {
+                val t = measureNanoTime { scorer.append(word.text) }
+                if (pass == 1) appendTimes += t
+            }
+        }
+    }
+    report.append("- Ajout d'un mot au contexte (une fois par mot) : médiane ${ms(appendTimes, 0.5)}, p95 ${ms(appendTimes, 0.95)}\n")
     val output = Paths.get(args[4])
     output.parent?.let(Files::createDirectories)
     Files.writeString(output, report)
@@ -155,28 +173,7 @@ private fun check(model: NeuralLm, file: Path) {
     check(abs(found - expected.toDouble()) < 0.05) { "Le moteur Kotlin ne reproduit pas le modèle." }
 }
 
-/** Temps, sur un seul fil : ajout d'un mot au contexte, puis reclassement de 20 candidats. */
-private fun latency(model: NeuralLm, sentences: List<List<TestWord>>, candidates: List<String>, bytes: Long): String {
-    val append = ArrayList<Long>()
-    val rerank = ArrayList<Long>()
-    repeat(2) { pass ->
-        for ((s, sentence) in sentences.withIndex()) {
-            val scorer = SentenceScorer(model)
-            for ((w, word) in sentence.withIndex()) {
-                val some = List(20) { candidates[(s * 31 + w * 7 + it * 13) % candidates.size] }
-                val a = measureNanoTime { scorer.append(word.text) }
-                val r = measureNanoTime { some.forEach { scorer.logProb(it) } }
-                if (pass == 1) {
-                    append += a
-                    rerank += r
-                }
-            }
-        }
-    }
-    fun ms(values: List<Long>, quantile: Double) = String.format(Locale.ROOT, "%.2f ms", values.sorted()[(values.size * quantile).toInt()] / 1e6)
-    return "## Coût (PC, un seul fil, Kotlin pur)\n\n- Taille du modèle : $bytes octets\n" +
-        "- Ajout d'un mot au contexte : médiane ${ms(append, 0.5)}, p95 ${ms(append, 0.95)}\n" +
-        "- Reclassement de 20 candidats : médiane ${ms(rerank, 0.5)}, p95 ${ms(rerank, 0.95)}\n"
-}
+private fun ms(values: List<Long>, quantile: Double) =
+    String.format(Locale.ROOT, "%.2f ms", values.sorted()[(values.size * quantile).toInt()] / 1e6)
 
 private fun pct(value: Double) = String.format(Locale.ROOT, "%.2f %%", value * 100)

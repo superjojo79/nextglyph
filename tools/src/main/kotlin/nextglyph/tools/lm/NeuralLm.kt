@@ -10,12 +10,32 @@ class NeuralLmFormatException(message: String) : RuntimeException("Modèle neuro
 class QuantizedMatrix(val rows: Int, val cols: Int, private val scales: FloatArray, private val values: ByteArray) {
     /** Ajoute à `out[row]` le produit de la ligne `row` de la matrice par [vector]. */
     fun addTimes(vector: FloatArray, out: FloatArray) {
+        val blocks = cols - cols % UNROLL
         for (row in 0 until rows) {
             val base = row * cols
-            var sum = 0f
-            for (col in 0 until cols) sum += values[base + col] * vector[col]
-            out[row] += sum * scales[row]
+            // Quatre cumuls indépendants : la boucle n'attend plus le résultat de l'addition précédente.
+            var s0 = 0f
+            var s1 = 0f
+            var s2 = 0f
+            var s3 = 0f
+            var col = 0
+            while (col < blocks) {
+                s0 += values[base + col] * vector[col]
+                s1 += values[base + col + 1] * vector[col + 1]
+                s2 += values[base + col + 2] * vector[col + 2]
+                s3 += values[base + col + 3] * vector[col + 3]
+                col += UNROLL
+            }
+            while (col < cols) {
+                s0 += values[base + col] * vector[col]
+                col++
+            }
+            out[row] += (s0 + s1 + s2 + s3) * scales[row]
         }
+    }
+
+    private companion object {
+        const val UNROLL = 4
     }
 
     /** Ligne [row] dé-quantifiée. */
@@ -24,6 +44,7 @@ class QuantizedMatrix(val rows: Int, val cols: Int, private val scales: FloatArr
 
 /** Découpage d'un mot en sous-mots (BPE), identique à `tools/lm/bpe.py`. */
 class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, Int>>) {
+    private val encoded = java.util.concurrent.ConcurrentHashMap<String, IntArray>()
     private val ids: Map<String, Int> = vocabulary.withIndex().associate { it.value to it.index }
     private val ranks: Map<Pair<String, String>, Int> =
         merges.withIndex().associate { (rank, pair) -> (vocabulary[pair.first] to vocabulary[pair.second]) to rank }
@@ -31,6 +52,10 @@ class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, In
     fun encode(word: String): IntArray {
         require(word.isNotEmpty()) { "Le mot à découper est vide." }
         if (word == NUMBER_TOKEN) return intArrayOf(NUMBER)
+        return encoded.getOrPut(word) { split(word) }
+    }
+
+    private fun split(word: String): IntArray {
         val symbols = word.map { it.toString() }.toMutableList()
         symbols[symbols.lastIndex] = symbols.last() + END
         while (symbols.size > 1) {

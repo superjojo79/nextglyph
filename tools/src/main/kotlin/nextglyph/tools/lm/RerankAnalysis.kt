@@ -20,7 +20,7 @@ import kotlin.math.ln
 import kotlin.random.Random
 
 /** Façon de classer les candidats : moteur seul, ou moteur reclassé par un modèle de contexte avec le poids [weight]. */
-data class Ranker(val kind: Kind, val weight: Double, val minProb: Double? = null) {
+data class Ranker(val kind: Kind, val weight: Double, val minProb: Double? = null, val top: Int = Int.MAX_VALUE, val spaceTop: Int = Int.MAX_VALUE) {
     enum class Kind(val label: String) {
         ENGINE("moteur actuel"),
         NGRAM("reclassement n-gramme embarqué"),
@@ -98,6 +98,37 @@ class RerankAnalysis(
         return rankers.indices.map { r -> RankerCounters().also { total -> perSentence.forEach { total.add(it[r]) } } }
     }
 
+    /**
+     * Temps de reclassement par frappe, sur un seul fil, en rejouant les phrases : une mesure au début du mot (les
+     * mots proposés avant la première lettre) puis une par lettre tapée, les calculs d'un préfixe servant aux suivants.
+     * Les candidats du moteur sont calculés hors mesure.
+     */
+    fun benchmark(sentences: List<List<TestWord>>, ranker: Ranker): Pair<List<Long>, List<Long>> {
+        val starts = ArrayList<Long>()
+        val times = ArrayList<Long>()
+        repeat(2) { pass ->
+            for (words in sentences) {
+                val scorer = SentenceScorer(neural)
+                for ((i, word) in words.withIndex()) {
+                    if (word.key != null) {
+                        val context = Context(words, i, scorer)
+                        val start = System.nanoTime()
+                        context.pool.sortedByDescending { context.score(it, Ranker.Kind.NEURAL) }.take(BAR)
+                        if (pass == 1) starts += System.nanoTime() - start
+                        for (length in 1..word.key.length) {
+                            val list = candidates(predict(word.key.take(length), context))
+                            val begin = System.nanoTime()
+                            rank(list, context, ranker)
+                            if (pass == 1) times += System.nanoTime() - begin
+                        }
+                    }
+                    scorer.append(word.text)
+                }
+            }
+        }
+        return starts to times
+    }
+
     private fun sentence(words: List<TestWord>, rankers: List<Ranker>, random: Random): List<RankerCounters> {
         val counters = rankers.map { RankerCounters() }
         val scorer = SentenceScorer(neural)
@@ -147,11 +178,14 @@ class RerankAnalysis(
     /** Candidats (texte en minuscules, probabilité du moteur) reclassés : mêmes probabilités cumulées. */
     private fun rank(candidates: List<Pair<String, Double>>, context: Context, ranker: Ranker): List<Pair<String, Double>> {
         if (ranker.kind == Ranker.Kind.ENGINE || candidates.isEmpty()) return candidates
+        // Seuls les meilleurs candidats du moteur sont reclassés ; les autres suivent dans l'ordre du moteur.
+        val rest = candidates.drop(ranker.top)
+        val candidates = candidates.take(ranker.top)
         val scores = candidates.map { (text, p) -> ln(maxOf(p, UNSEEN)) + ranker.weight * context.score(text, ranker.kind) }
         val max = scores.max()
         val exps = scores.map { exp(it - max) }
         val scale = candidates.sumOf { it.second } / exps.sum()
-        return candidates.indices.map { candidates[it].first to exps[it] * scale }.sortedByDescending { it.second }
+        return candidates.indices.map { candidates[it].first to exps[it] * scale }.sortedByDescending { it.second } + rest
     }
 
     private fun predict(typed: String, context: Context): Prediction {
@@ -195,7 +229,7 @@ class RerankAnalysis(
             var inserted = prediction.inserted.lowercase(Locale.ROOT)
             // Un mot du dictionnaire n'est pas reclassé : seule la validation d'un texte inconnu change.
             if (ranker.kind != Ranker.Kind.ENGINE && case != SpaceCase.WORD) {
-                val ranked = rank(list, context, ranker)
+                val ranked = rank(list, context, ranker.copy(top = ranker.spaceTop))
                 val first = ranked.getOrNull(0)
                 val second = ranked.getOrNull(1)?.second ?: 0.0
                 val dominant = first != null && first.second >= (ranker.minProb ?: settings.prudence.minProb) && first.second >= settings.prudence.minRatio * second
@@ -218,7 +252,7 @@ class RerankAnalysis(
         private const val CACHE = 100_000
         private const val BAR = 3
         private const val FOLLOWERS = 2000
-        private const val NEXT_FROM_NGRAM = 50
+        private const val NEXT_FROM_NGRAM = 30
         private const val UNSEEN = 1e-7
 
         /** Mot de test à partir d'un mot en minuscules. */
