@@ -4,12 +4,12 @@
 
 ## Conclusion
 
-- **Oui, le gain est net** : +5,5 à +10,3 points de frappes économisées, au-delà du seuil fixé (+3 points).
+- **Oui, le gain est net** : en reclassant tous les candidats, +5,5 à +10,3 points de frappes économisées, au-delà du seuil fixé (+3 points). En le limitant aux 8 meilleurs candidats à chaque lettre (réglage retenu pour la vitesse), +3,3 à +7,5 points.
 - Un n-gramme construit sur le même Wikipédia fait moins bien (4 à 6,6 points de moins), pour un fichier 5,7 fois plus gros : le gain ne vient pas seulement du corpus.
 - **Pour la correction automatique, il faut être prudent.** Tel quel, le reclassement double à peu près les remplacements à tort. Avec un seuil de validation de 0,95, ils restent au niveau actuel (écart de −0,02 à +0,09 point) et les fautes corrigées montent de 2 à 6 points.
-- **Le point à régler est le temps de calcul** : 12,6 ms (médiane) pour reclasser 20 candidats sur PC, en Kotlin pur non optimisé. C'est trop pour le fil d'affichage d'un téléphone.
+- **Temps de calcul** (voir « Coût ») : après optimisation, le reclassement d'une lettre coûte 0,04 ms en médiane et 3,5 ms au pire courant (95ᵉ centile) sur PC ; le reclassement à l'espace et la liste de début de mot, une fois par mot, 2 à 7 ms. Sur téléphone, **pas encore mesuré**.
 
-Recommandation : intégrer, sous condition que le temps de calcul sur téléphone soit d'abord ramené à un niveau acceptable (mesure sur appareil avant toute intégration).
+Recommandation : le gain justifie de passer à l'étape suivante, une mesure sur le S25 avec un micro-benchmark, avant toute intégration au clavier.
 
 ## Résultats
 
@@ -20,37 +20,46 @@ Trois jeux de test, français, AZERTY. Chacun : 3 000 phrases, la première moit
 | Tatoeba (11 769 mots) | moteur actuel | 44,68 % | 33,38 % | 40,16 % | 0,73 % |
 | | n-gramme embarqué | 45,49 % | 33,38 % | 48,19 % | 0,97 % |
 | | n-gramme Wikipédia | 43,59 % | 23,13 % | 47,82 % | 0,99 % |
-| | neuronal | **50,19 %** | 33,00 % | 58,52 % | 1,64 % |
-| | neuronal, seuil 0,95 | **50,19 %** | 33,00 % | 42,25 % | 0,82 % |
+| | neuronal | **50,17 %** | 33,02 % | 58,52 % | 1,64 % |
+| | neuronal, seuil 0,95 | **50,17 %** | 33,02 % | 42,25 % | 0,82 % |
+| | idem, 8 candidats à la frappe | 48,00 % | 33,02 % | 42,25 % | 0,82 % |
 | Discussions Wikipédia (19 097 mots) | moteur actuel | 36,91 % | 16,44 % | 38,27 % | 1,97 % |
 | | n-gramme embarqué | 37,15 % | 16,44 % | 40,90 % | 2,03 % |
 | | n-gramme Wikipédia | 41,56 % | 21,14 % | 47,98 % | 2,37 % |
-| | neuronal | **45,55 %** | 23,30 % | 57,36 % | 3,36 % |
-| | neuronal, seuil 0,95 | **45,55 %** | 23,30 % | 42,39 % | 1,95 % |
+| | neuronal | **45,51 %** | 23,11 % | 57,36 % | 3,36 % |
+| | neuronal, seuil 0,95 | **45,51 %** | 23,11 % | 42,39 % | 1,95 % |
+| | idem, 8 candidats à la frappe | 43,28 % | 23,11 % | 42,39 % | 1,95 % |
 | Articles Wikipédia (23 932 mots) | moteur actuel | 32,55 % | 13,79 % | 36,63 % | 1,83 % |
 | | n-gramme embarqué | 32,75 % | 13,79 % | 38,71 % | 1,95 % |
 | | n-gramme Wikipédia | 37,95 % | 21,91 % | 44,65 % | 2,20 % |
-| | neuronal | **42,86 %** | 23,95 % | 55,83 % | 3,70 % |
-| | neuronal, seuil 0,95 | **42,86 %** | 23,95 % | 42,49 % | 1,91 % |
+| | neuronal | **42,80 %** | 23,66 % | 55,83 % | 3,70 % |
+| | neuronal, seuil 0,95 | **42,80 %** | 23,66 % | 42,49 % | 1,91 % |
+| | idem, 8 candidats à la frappe | 40,09 % | 23,66 % | 42,49 % | 1,91 % |
 
-Les « n-gramme » et « neuronal » sont des **reclassements** des 20 candidats du moteur. Le n-gramme embarqué est `fr.ngrm` (Tatoeba). Le n-gramme Wikipédia est construit pour la comparaison sur 60 millions de mots du même corpus (14,8 Mo).
+Les « n-gramme » et « neuronal » sont des **reclassements** des 20 candidats du moteur ; « 8 candidats à la frappe » ne reclasse que les 8 premiers à chaque lettre et garde 20 à l'espace (validation). Le n-gramme embarqué est `fr.ngrm` (Tatoeba). Le n-gramme Wikipédia est construit pour la comparaison sur 60 millions de mots du même corpus (14,8 Mo).
 
 ### Définitions
 
 - **Frappes économisées** : l'utilisateur simulé choisit le mot dès qu'il est parmi les trois premiers candidats (un appui), sinon il le tape en entier puis une espace. C'est un maximum théorique : un utilisateur réel ne regarde pas la barre à chaque lettre.
-- **Mot suivant dans les 3** : avant la première lettre. Le reclassement neuronal choisit parmi les 50 suivants du n-gramme et les 300 mots les plus fréquents.
+- **Mot suivant dans les 3** : avant la première lettre. Le reclassement neuronal choisit parmi les 30 suivants du n-gramme et les 150 mots les plus fréquents.
 - **Fautes** : chaque lettre est remplacée par une voisine avec une probabilité de 5 %. « Corrigées » : mots mal tapés que l'espace rétablit. « Remplacements à tort » : mots remplacés par autre chose que le mot voulu, en part de tous les mots.
 
 ### Coût
 
-| Mesure (PC, un seul fil, Kotlin pur) | Médiane | 95ᵉ centile |
+Mesure sur PC, un seul fil, Kotlin pur, en rejouant 100 phrases de Tatoeba avec les vrais candidats du moteur (hors mesure) ; les calculs d'une lettre servent aux suivantes dans le mot, comme le ferait une application.
+
+| Étape | Médiane | 95ᵉ centile |
 |---|---|---|
-| Ajout d'un mot au contexte (une fois par mot) | 1,1 ms | 2,5 ms |
-| Reclassement de 20 candidats (à chaque frappe) | 12,6 ms | 22,0 ms |
+| Ajout d'un mot validé au contexte (une fois par mot) | 0,69 ms | 2,06 ms |
+| Mots proposés avant la première lettre (une fois par mot) | 2,24 ms | 4,83 ms |
+| Reclassement à chaque lettre, 8 candidats | 0,04 ms | 3,54 ms |
+| Reclassement à chaque lettre ou à l'espace, 20 candidats | 1,39 ms | 7,25 ms |
 
-Fichier du modèle : 2 624 179 octets. Les 20 candidats de cette mesure sont tirés parmi les 20 000 mots les plus fréquents, sans réutiliser les calculs d'une frappe précédente : c'est plutôt pessimiste. Aucune mesure sur téléphone n'a été faite ; on peut s'attendre à plusieurs fois plus lent (estimation).
+La médiane très basse à la lettre vient du partage des calculs : la première lettre d'un mot coûte quelques millisecondes, les suivantes presque rien. Ce qui compte pour la fluidité est le pire cas, donc le 95ᵉ centile.
 
-Pistes, non mesurées : calculer sur un fil d'arrière-plan et afficher le classement du moteur en attendant ; ne noter que le premier sous-mot pendant la frappe ; optimiser la multiplication matricielle (arithmétique entière, déroulage) ; réduire la couche cachée.
+Optimisations faites, par rapport à la première version (12,6 ms de médiane pour 20 candidats sans réutilisation) : boucle de multiplication à quatre cumuls indépendants, découpage en sous-mots mis en cache, reclassement limité aux 8 meilleurs candidats à chaque lettre, liste de début de mot réduite. Fichier du modèle : 2 624 179 octets.
+
+**Aucune mesure sur téléphone** : on peut s'attendre à plusieurs fois plus lent (estimation). Pistes restantes, non faites : calcul sur un fil d'arrière-plan avec affichage du classement du moteur en attendant, arithmétique entière, réduction de la couche cachée ou de la sortie à une liste restreinte.
 
 ## Limites
 
@@ -59,6 +68,7 @@ Pistes, non mesurées : calculer sur un fil d'arrière-plan et afficher le class
 - Les phrases de test Wikipédia partageant 6 mots d'affilée avec l'entraînement ont été écartées (environ la moitié) : les messages types recopiés d'une page à l'autre donnaient au n-gramme Wikipédia 63 % de frappes économisées, un résultat de mémoire et non de prédiction.
 - La simulation ne reproduit pas tout le clavier : trois premiers candidats au lieu de la barre, pas de position des doigts, pas de découpage des espaces, contexte du moteur limité au mot précédent.
 - Le meilleur poids du reclassement est au bord de la grille essayée (1,3) ; le gain plafonne déjà entre 1,0 et 1,3.
+- Les 8 candidats retenus à la frappe coûtent 2,2 à 2,7 points de frappes économisées par rapport aux 20 ; 5 candidats en coûtent 4 à 5 et dégradent la correction.
 - La perte due à la quantification int8 n'a pas été mesurée séparément (toutes les mesures utilisent le modèle int8).
 
 ## Comment le modèle est entraîné
