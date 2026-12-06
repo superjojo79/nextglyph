@@ -56,7 +56,8 @@ class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, In
     }
 
     private fun split(word: String): IntArray {
-        val symbols = word.map { it.toString() }.toMutableList()
+        // Points de code Unicode, comme `list(word)` de bpe.py (pas des unités UTF-16).
+        val symbols = word.codePoints().toArray().map { String(Character.toChars(it)) }.toMutableList()
         symbols[symbols.lastIndex] = symbols.last() + END
         while (symbols.size > 1) {
             var best = -1
@@ -137,6 +138,8 @@ class NeuralLm private constructor(
                 val magic = ByteArray(MAGIC.length).also { buffer.get(it) }
                 if (String(magic, Charsets.US_ASCII) != MAGIC) throw NeuralLmFormatException("en-tête inconnu")
                 val vocabularySize = size(buffer.int, "vocabulaire")
+                // Les identifiants réservés (début, inconnu, nombre) doivent exister.
+                if (vocabularySize <= BpeEncoder.NUMBER) throw NeuralLmFormatException("vocabulaire trop petit ($vocabularySize)")
                 val embed = size(buffer.int, "plongement")
                 val hidden = size(buffer.int, "couche cachée")
                 val mergeCount = buffer.int

@@ -109,6 +109,20 @@ class NeuralLmCalculTest {
         }
 
         @Test
+        fun `un caractère hors plan de base reste un seul symbole`() {
+            // U+1D49C occupe deux unités UTF-16 mais un seul point de code : un symbole, donc un seul sous-mot.
+            assertThat(model.encoder.encode("\uD835\uDC9C")).containsExactly(BpeEncoder.UNKNOWN)
+        }
+
+        @Test
+        fun `un vocabulaire sans les identifiants réservés est refusé`() {
+            val bytes = java.nio.ByteBuffer.allocate(21).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put("NGLM1".toByteArray()).putInt(2).putInt(1).putInt(1).putInt(0).array()
+
+            assertThatThrownBy { NeuralLm.load(bytes) }.hasMessageContaining("vocabulaire trop petit")
+        }
+
+        @Test
         fun `un contexte vide donne le même résultat qu'aucun contexte`() {
             assertThat(SentenceScorer(model, emptyList()).logProb("a")).isEqualTo(SentenceScorer(model).logProb("a"))
         }

@@ -450,9 +450,13 @@ tasks.register<Jar>("lmBenchmarkJar") {
     archiveFileName.set("lm-benchmark-classes.jar")
     destinationDirectory.set(layout.buildDirectory.dir("lm-benchmark"))
     from(sourceSets.main.get().output) {
-        include("nextglyph/tools/lm/NeuralLm*", "nextglyph/tools/lm/QuantizedMatrix*", "nextglyph/tools/lm/BpeEncoder*")
-        include("nextglyph/tools/lm/LmState*", "nextglyph/tools/lm/SentenceScorer*", "nextglyph/tools/lm/LmBenchmark*")
+        include("nextglyph/tools/lm/LmBenchmark*")
         include("nextglyph/tools/wordlists/Tokenizer*", "nextglyph/tools/wordlists/Language*")
+    }
+    // Le modèle vit dans le moteur : on n'en prend que le paquet nextglyph.engine.lm.
+    dependsOn(":engine:jar")
+    from({ zipTree(project(":engine").tasks.named<Jar>("jar").get().archiveFile) }) {
+        include("nextglyph/engine/lm/**")
     }
     from({ configurations.runtimeClasspath.get().filter { it.name.startsWith("kotlin-stdlib") }.map { zipTree(it) } }) {
         exclude("META-INF/**", "module-info.class")
