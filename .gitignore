@@ -30,3 +30,8 @@ signing.properties
 # Fuzzing (Jazzer) : corpus généré et plantages locaux
 .cifuzz-corpus/
 crash-*
+
+# Modèle neuronal (évaluation) : données, environnement Python, poids entraînés
+/tools/lm/data/
+/tools/lm/.venv/
+/tools/lm/__pycache__/
