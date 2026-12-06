@@ -370,6 +370,13 @@ tasks.register<JavaExec>("analyzeLm") {
 pitest {
     excludedClasses.add("nextglyph.tools.lm.AnalyzeLmMainKt")
     excludedClasses.add("nextglyph.tools.lm.LmBenchmarkKt")
+    // Outils de mesure hors ligne (rapport LM1) : ils ne ship pas ; le calcul du modèle (NeuralLm) reste muté.
+    excludedClasses.addAll(
+        "nextglyph.tools.lm.RerankAnalysis*",
+        "nextglyph.tools.lm.Ranker*",
+        "nextglyph.tools.lm.LmBenchmark*",
+        "nextglyph.tools.lm.AnalyzeLmMainKt*",
+    )
 }
 
 // Trace de saisie (candidats du moteur) pour le micro-benchmark : tools/lm/data/bench/trace.txt.
