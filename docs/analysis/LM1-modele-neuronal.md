@@ -7,9 +7,9 @@
 - **Oui, le gain est net** : en reclassant tous les candidats, +5,5 à +10,3 points de frappes économisées, au-delà du seuil fixé (+3 points). En le limitant aux 8 meilleurs candidats à chaque lettre (réglage retenu pour la vitesse), +3,3 à +7,5 points.
 - Un n-gramme construit sur le même Wikipédia fait moins bien (4 à 6,6 points de moins), pour un fichier 5,7 fois plus gros : le gain ne vient pas seulement du corpus.
 - **Pour la correction automatique, il faut être prudent.** Tel quel, le reclassement double à peu près les remplacements à tort. Avec un seuil de validation de 0,95, ils restent au niveau actuel (écart de −0,02 à +0,09 point) et les fautes corrigées montent de 2 à 6 points.
-- **Temps de calcul** (voir « Coût ») : après optimisation, le reclassement d'une lettre coûte 0,04 ms en médiane et 3,5 ms au pire courant (95ᵉ centile) sur PC ; le reclassement à l'espace et la liste de début de mot, une fois par mot, 2 à 7 ms. Sur téléphone, **pas encore mesuré**.
+- **Temps de calcul** (voir « Coût ») : sur un Samsung Galaxy S25 Ultra, le reclassement d'un mot tapé coûte **10,8 ms en médiane et 20,9 ms au 95ᵉ centile**, en Kotlin pur et sans optimisation poussée. À la lettre, la médiane est quasi nulle et le cas lent 4 ms. C'est à faire sur un fil d'arrière-plan.
 
-Recommandation : le gain justifie de passer à l'étape suivante, une mesure sur le S25 avec un micro-benchmark, avant toute intégration au clavier.
+Recommandation : **intégrer**, derrière un réglage et hors du fil d'affichage, après avoir vérifié la consommation sur une journée de frappe et la licence applicable aux poids (voir `DATA.md`).
 
 ## Résultats
 
@@ -61,7 +61,19 @@ La médiane très basse à la lettre vient du partage des calculs : la première
 
 Optimisations faites, par rapport à la première version (12,6 ms de médiane pour 20 candidats sans réutilisation) : boucle de multiplication à quatre cumuls indépendants, découpage en sous-mots mis en cache, reclassement limité aux 8 meilleurs candidats à chaque lettre, liste de début de mot réduite. Fichier du modèle : 2 624 179 octets.
 
-**Aucune mesure sur téléphone** : on peut s'attendre à plusieurs fois plus lent (estimation). Pistes restantes, non faites : calcul sur un fil d'arrière-plan avec affichage du classement du moteur en attendant, arithmétique entière, réduction de la couche cachée ou de la sortie à une liste restreinte.
+**Mesure sur téléphone** (Samsung Galaxy S25 Ultra, 2026-12-06, `app_process` lancé par `adb`, mêmes 100 phrases, 5 passes) :
+
+| Étape | PC (médiane / 95ᵉ) | S25 (médiane / 95ᵉ) |
+|---|---|---|
+| Mots proposés avant la première lettre | 2,19 / 4,94 ms | 3,12 / 5,13 ms |
+| Reclassement à chaque lettre | 0,01 / 3,41 ms | 0,00 / 4,06 ms |
+| Reclassement à l'espace | 2,06 / 8,01 ms | 2,85 / 10,81 ms |
+| Ajout du mot au contexte | 0,70 / 2,07 ms | 1,02 / 2,42 ms |
+| **Total par mot tapé** | 8,35 / 17,17 ms | **10,80 / 20,90 ms** |
+
+Le S25 est donc à peine plus lent que le PC de développement (qui faisait tourner d'autres charges pendant la mesure). Réserves : processus `shell` sans concurrence d'un vrai clavier, JIT chauffée par les passes précédentes (les premiers mots après un démarrage à froid seront plus lents), téléphone au repos et non sous contrainte thermique, appareil haut de gamme. Un téléphone d'entrée de gamme peut être plusieurs fois plus lent. La consommation n'est pas mesurée ; à raison d'environ 11 ms par mot, une journée de frappe représente quelques secondes de calcul.
+
+Pistes restantes, non faites : calcul sur un fil d'arrière-plan avec affichage du classement du moteur en attendant, arithmétique entière, réduction de la couche cachée ou de la sortie à une liste restreinte.
 
 ## Limites
 
@@ -70,6 +82,7 @@ Optimisations faites, par rapport à la première version (12,6 ms de médiane p
 - Les phrases de test Wikipédia partageant 6 mots d'affilée avec l'entraînement ont été écartées (environ la moitié) : les messages types recopiés d'une page à l'autre donnaient au n-gramme Wikipédia 63 % de frappes économisées, un résultat de mémoire et non de prédiction.
 - La simulation ne reproduit pas tout le clavier : trois premiers candidats au lieu de la barre, pas de position des doigts, pas de découpage des espaces, contexte du moteur limité au mot précédent.
 - Le meilleur poids du reclassement est au bord de la grille essayée (1,3) ; le gain plafonne déjà entre 1,0 et 1,3.
+- Un seul modèle de téléphone mesuré, haut de gamme.
 - Les 8 candidats retenus à la frappe coûtent 2,2 à 2,7 points de frappes économisées par rapport aux 20 ; 5 candidats en coûtent 4 à 5 et dégradent la correction.
 - La perte due à la quantification int8 n'a pas été mesurée séparément (toutes les mesures utilisent le modèle int8).
 
