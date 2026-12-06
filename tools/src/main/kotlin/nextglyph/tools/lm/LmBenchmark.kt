@@ -1,5 +1,6 @@
 package nextglyph.tools.lm
 
+import nextglyph.engine.lm.*
 import nextglyph.tools.wordlists.Language
 import nextglyph.tools.wordlists.Tokenizer
 import java.nio.file.Files

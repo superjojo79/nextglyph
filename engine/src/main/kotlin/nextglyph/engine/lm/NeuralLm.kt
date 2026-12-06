@@ -1,4 +1,4 @@
-package nextglyph.tools.lm
+package nextglyph.engine.lm
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

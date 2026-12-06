@@ -1,11 +1,11 @@
-package nextglyph.tools.lm
+package nextglyph.engine.lm
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Écrit un modèle `.nglm` minuscule pour les tests. */
-internal object TinyModelWriter {
+object TinyModelWriter {
     private val vocabulary = listOf("<s>", "<unk>", "<num>", "a", "b_", "a_", "ab_")
 
     private fun le(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
@@ -19,7 +19,7 @@ internal object TinyModelWriter {
     }
 
     /** Modèle minuscule dont les poids sont nuls, sauf le biais de sortie : la prédiction ne dépend que de lui. */
-    internal fun file(bias: IntArray = IntArray(7), magic: String = "NGLM1", embed: Int = 2, merge: Pair<Int, Int> = 3 to 4): ByteArray {
+    fun file(bias: IntArray = IntArray(7), magic: String = "NGLM1", embed: Int = 2, merge: Pair<Int, Int> = 3 to 4): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(magic.toByteArray())
         out.ints(vocabulary.size, embed, 3, 1)
@@ -41,11 +41,11 @@ internal object TinyModelWriter {
     }
 }
 
-internal fun tinyModel(bias: IntArray = IntArray(7), magic: String = "NGLM1", embed: Int = 2, merge: Pair<Int, Int> = 3 to 4): ByteArray =
+fun tinyModel(bias: IntArray = IntArray(7), magic: String = "NGLM1", embed: Int = 2, merge: Pair<Int, Int> = 3 to 4): ByteArray =
     TinyModelWriter.file(bias, magic, embed, merge)
 
 /** Modèle à poids non nuls et sa référence en double précision, pour vérifier le calcul du LSTM. */
-internal class RichModel(seed: Long = 7L) {
+class RichModel(seed: Long = 7L) {
     val vocabulary = listOf("<s>", "<unk>", "<num>", "a", "b_", "a_", "ab_")
     val embed = 6
     val hidden = 5

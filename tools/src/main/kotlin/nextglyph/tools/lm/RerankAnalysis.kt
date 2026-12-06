@@ -1,5 +1,6 @@
 package nextglyph.tools.lm
 
+import nextglyph.engine.lm.*
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.lexicon.LexiconSet

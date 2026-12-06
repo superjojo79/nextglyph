@@ -1,5 +1,6 @@
 package nextglyph.tools.lm
 
+import nextglyph.engine.lm.*
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.ngram.NgramModelBuilder
 import nextglyph.engine.ngram.NgramPruning

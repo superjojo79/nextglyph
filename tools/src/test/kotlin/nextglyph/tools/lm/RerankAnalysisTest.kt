@@ -1,5 +1,6 @@
 package nextglyph.tools.lm
 
+import nextglyph.engine.lm.*
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.tools.analysis.WordListLoader
 import nextglyph.engine.ngram.NgramModel
