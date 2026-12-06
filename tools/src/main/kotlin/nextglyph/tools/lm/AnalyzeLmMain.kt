@@ -28,7 +28,7 @@ private val THRESHOLDS = listOf(0.7, 0.8, 0.9, 0.95, 0.98, 0.995)
 
 /** Arguments : dossier wordlists, dossier corpus, dossier lexicons, dossier `tools/lm/data`, fichier de sortie. */
 fun main(args: Array<String>) {
-    require(args.size == 5) { "Usage : analyzeLm <wordlists> <corpus> <lexicons> <données lm> <sortie>" }
+    require(args.size in 5..6) { "Usage : analyzeLm <wordlists> <corpus> <lexicons> <données lm> <sortie> [trace]" }
     val (wordLists, corpus, lexicons, data) = args.take(4).map { Paths.get(it) }
     val model = data.resolve("model")
     val neural = NeuralLm.load(Files.readAllBytes(model.resolve("fr.nglm")))
@@ -36,7 +36,8 @@ fun main(args: Array<String>) {
     val input = AnalyzeCorpusCli.input(Language.FR, KeyboardLayout.AZERTY, wordLists, corpus, System.out, split = true)
     val ngram = NgramModel.load(ByteBuffer.wrap(Files.readAllBytes(lexicons.resolve("fr.ngrm"))))
     val frequent = words(wordLists, FREQUENT_WORDS)
-    val wikiNgram = wikiNgram(data)
+    val trace = args.getOrNull(5)?.let(Paths::get)
+    val wikiNgram = if (trace == null) wikiNgram(data) else ngram
     val analysis = RerankAnalysis(input.set, ngram, neural, frequent, wikiNgram)
     val tokenizer = Tokenizer(Language.FR)
     val sets = linkedMapOf(
@@ -44,6 +45,12 @@ fun main(args: Array<String>) {
         "Discussions Wikipédia (pages jamais vues)" to sample(unseen(data, lines(data, "talk"))) { it.split(' ') },
         "Articles Wikipédia (pages jamais vues)" to sample(unseen(data, lines(data, "article"))) { it.split(' ') },
     )
+    if (trace != null) {
+        trace.parent?.let(Files::createDirectories)
+        Files.write(trace, analysis.trace(sets.values.first().take(LATENCY_SENTENCES), TOPS.first()))
+        println("Trace de saisie écrite dans $trace")
+        return
+    }
     val report = StringBuilder("# Résultats bruts de l'évaluation du modèle neuronal\n\n")
     report.append("Poids du reclassement réglés sur la première moitié de chaque échantillon, mesures sur la seconde.\n\n")
     for ((name, sentences) in sets) {

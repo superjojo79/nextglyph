@@ -369,4 +369,42 @@ tasks.register<JavaExec>("analyzeLm") {
 
 pitest {
     excludedClasses.add("nextglyph.tools.lm.AnalyzeLmMainKt")
+    excludedClasses.add("nextglyph.tools.lm.LmBenchmarkKt")
+}
+
+// Trace de saisie (candidats du moteur) pour le micro-benchmark : tools/lm/data/bench/trace.txt.
+tasks.register<JavaExec>("exportLmTrace") {
+    group = "data"
+    description = "Écrit la trace de saisie rejouée par le micro-benchmark du modèle neuronal (PC ou Android)."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.lm.AnalyzeLmMainKt")
+    maxHeapSize = "4g"
+    args(
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.buildDirectory.dir("corpus").get().asFile.path,
+        layout.buildDirectory.dir("lexicons").get().asFile.path,
+        layout.projectDirectory.dir("lm/data").asFile.path,
+        layout.buildDirectory.file("analysis/unused.md").get().asFile.path,
+        layout.projectDirectory.file("lm/data/bench/trace.txt").asFile.path,
+    )
+    outputs.upToDateWhen { false }
+}
+
+// Classes du micro-benchmark seules, avec la bibliothèque Kotlin : à convertir en dex pour Android (tools/lm/bench-android.ps1).
+tasks.register<Jar>("lmBenchmarkJar") {
+    group = "data"
+    description = "Jar du micro-benchmark du modèle neuronal, sans dépendance au moteur."
+    dependsOn("classes")
+    archiveFileName.set("lm-benchmark-classes.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("lm-benchmark"))
+    from(sourceSets.main.get().output) {
+        include("nextglyph/tools/lm/NeuralLm*", "nextglyph/tools/lm/QuantizedMatrix*", "nextglyph/tools/lm/BpeEncoder*")
+        include("nextglyph/tools/lm/LmState*", "nextglyph/tools/lm/SentenceScorer*", "nextglyph/tools/lm/LmBenchmark*")
+        include("nextglyph/tools/wordlists/Tokenizer*", "nextglyph/tools/wordlists/Language*")
+    }
+    from({ configurations.runtimeClasspath.get().filter { it.name.startsWith("kotlin-stdlib") }.map { zipTree(it) } }) {
+        exclude("META-INF/**", "module-info.class")
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }

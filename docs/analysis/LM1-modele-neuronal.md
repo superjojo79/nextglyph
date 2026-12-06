@@ -55,6 +55,8 @@ Mesure sur PC, un seul fil, Kotlin pur, en rejouant 100 phrases de Tatoeba avec 
 | Reclassement à chaque lettre, 8 candidats | 0,04 ms | 3,54 ms |
 | Reclassement à chaque lettre ou à l'espace, 20 candidats | 1,39 ms | 7,25 ms |
 
+Mesure complète par mot tapé (micro-benchmark `LmBenchmark`, trace de 100 phrases, 5 passes) : **total par mot 8,4 ms en médiane, 17,2 ms au 95ᵉ centile** sur PC (mots proposés 2,2 ms, lettres 0,01 ms, espace 2,1 ms, ajout au contexte 0,7 ms). Ce total est à répartir sur un fil d'arrière-plan pendant que l'utilisateur tape, mais il montre l'ordre de grandeur à multiplier sur téléphone. Le même code tourne sur Android sans application (`tools/lm/bench-android.ps1`).
+
 La médiane très basse à la lettre vient du partage des calculs : la première lettre d'un mot coûte quelques millisecondes, les suivantes presque rien. Ce qui compte pour la fluidité est le pire cas, donc le 95ᵉ centile.
 
 Optimisations faites, par rapport à la première version (12,6 ms de médiane pour 20 candidats sans réutilisation) : boucle de multiplication à quatre cumuls indépendants, découpage en sous-mots mis en cache, reclassement limité aux 8 meilleurs candidats à chaque lettre, liste de début de mot réduite. Fichier du modèle : 2 624 179 octets.

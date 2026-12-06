@@ -129,6 +129,28 @@ class RerankAnalysis(
         return starts to times
     }
 
+    /** Trace de saisie pour [LmBenchmark] : les candidats du moteur, mot par mot ([top] à la lettre, 20 à l'espace). */
+    fun trace(sentences: List<List<TestWord>>, top: Int): List<String> {
+        val lines = ArrayList<String>()
+        for (words in sentences) {
+            lines += "S"
+            val scorer = SentenceScorer(neural)
+            for ((i, word) in words.withIndex()) {
+                if (word.key != null) {
+                    val context = Context(words, i, scorer)
+                    lines += "W\t${word.text}\t${context.pool.joinToString("|")}"
+                    for (length in 1..word.key.length) {
+                        val list = candidates(predict(word.key.take(length), context)).map { it.first }
+                        lines += (if (length == word.key.length) "E\t" + list.joinToString("|") else "L\t" + list.take(top).joinToString("|"))
+                    }
+                }
+                lines += "A\t${word.text}"
+                scorer.append(word.text)
+            }
+        }
+        return lines
+    }
+
     private fun sentence(words: List<TestWord>, rankers: List<Ranker>, random: Random): List<RankerCounters> {
         val counters = rankers.map { RankerCounters() }
         val scorer = SentenceScorer(neural)
