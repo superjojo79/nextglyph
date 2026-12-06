@@ -4,6 +4,8 @@
 
 # NextGlyph
 
+**Français** | [English](README.en.md)
+
 Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWERTY compacte et facile à reconnaître, et met en avant, à chaque lettre tapée, les lettres qui peuvent encore former un mot valide.
 
 - Objectif : gagner en vitesse et en place à l'écran, sans perte de confort.
