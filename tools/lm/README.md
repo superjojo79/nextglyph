@@ -24,7 +24,7 @@ Wikimedia ne conserve les dumps que quelques mois : au-delà, `fetch.py` doit vi
 Rejoue une trace de saisie (100 phrases Tatoeba, candidats déjà calculés par le moteur) avec le seul modèle neuronal, à l'identique sur PC et sur Android. Il faut un téléphone en USB avec le débogage USB activé et le SDK Android (`adb`, `d8`).
 
 ```sh
-powershell -File tools/lm/bench-android.ps1
+powershell -ExecutionPolicy Bypass -File tools/lm/bench-android.ps1
 ```
 
 Mesures : mots proposés avant la première lettre, reclassement à chaque lettre et à l'espace, ajout du mot validé au contexte, et surtout le **total par mot tapé** (à répartir sur un fil d'arrière-plan). Sur PC : `java -cp tools/build/lm-benchmark/lm-benchmark-classes.jar nextglyph.tools.lm.LmBenchmarkKt tools/lm/data/model/fr.nglm tools/lm/data/bench/trace.txt`.

@@ -1,6 +1,6 @@
 # Micro-benchmark du modèle neuronal sur un téléphone Android branché en USB (débogage USB activé).
 # Aucune application n'est installée : le code est exécuté par `app_process` depuis /data/local/tmp.
-# Usage (depuis la racine du dépôt) : powershell -File tools/lm/bench-android.ps1
+# Usage (depuis la racine du dépôt) : powershell -ExecutionPolicy Bypass -File tools/lm/bench-android.ps1
 $ErrorActionPreference = "Stop"
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
 $adb = Join-Path $sdk "platform-tools\adb.exe"
