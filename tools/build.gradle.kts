@@ -344,3 +344,29 @@ tasks.register<JavaExec>("analyzeExtreme") {
 pitest {
     excludedClasses.add("nextglyph.tools.analysis.extreme.AnalyzeExtremeMainKt")
 }
+
+// ---------------------------------------------------------------------------
+// Évaluation d'un modèle de langage neuronal (package nextglyph.tools.lm), hors ligne.
+// ---------------------------------------------------------------------------
+
+// Le modèle est entraîné au préalable par tools/lm (voir tools/lm/README.md).
+tasks.register<JavaExec>("analyzeLm") {
+    group = "data"
+    description = "Compare le moteur actuel à son reclassement par n-gramme et par modèle neuronal."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.lm.AnalyzeLmMainKt")
+    maxHeapSize = "14g"
+    args(
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.buildDirectory.dir("corpus").get().asFile.path,
+        layout.buildDirectory.dir("lexicons").get().asFile.path,
+        layout.projectDirectory.dir("lm/data").asFile.path,
+        layout.buildDirectory.file("analysis/LM1-results.md").get().asFile.path,
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.lm.AnalyzeLmMainKt")
+}
