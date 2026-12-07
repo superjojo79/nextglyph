@@ -1,5 +1,6 @@
 package nextglyph.tools.lm
 
+import nextglyph.engine.lm.*
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested

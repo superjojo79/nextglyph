@@ -1,4 +1,4 @@
-package nextglyph.tools.lm
+package nextglyph.engine.lm
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -106,6 +106,20 @@ class NeuralLmCalculTest {
 
             assertThat(state.logProbs[0].toDouble()).isLessThanOrEqualTo(0.0).isGreaterThan(-1e-3)
             assertThat(state.logProbs[1].toDouble()).isCloseTo(-255.0, offset(1e-2))
+        }
+
+        @Test
+        fun `un caractère hors plan de base reste un seul symbole`() {
+            // U+1D49C occupe deux unités UTF-16 mais un seul point de code : un symbole, donc un seul sous-mot.
+            assertThat(model.encoder.encode("\uD835\uDC9C")).containsExactly(BpeEncoder.UNKNOWN)
+        }
+
+        @Test
+        fun `un vocabulaire sans les identifiants réservés est refusé`() {
+            val bytes = java.nio.ByteBuffer.allocate(21).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put("NGLM1".toByteArray()).putInt(2).putInt(1).putInt(1).putInt(0).array()
+
+            assertThatThrownBy { NeuralLm.load(bytes) }.hasMessageContaining("vocabulaire trop petit")
         }
 
         @Test
