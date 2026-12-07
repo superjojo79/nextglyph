@@ -66,6 +66,15 @@ class Predictor(
     private val sources: List<CandidateSource> = sets.map {
         CandidateSource(it, adjacency, config, substitution, if (it.language == LexiconLanguage.FRENCH) inversions?.glued.orEmpty() else emptyList())
     }
+    // Avec un second avis, le moteur lit RANKER_POOL formes par préfixe au lieu de formsPerPrefix, comme dans les
+    // mesures du rapport LM1 ; ces sources et leur cache ne servent qu'alors.
+    private val wideSources: List<CandidateSource> by lazy {
+        val wide = config.copy(formsPerPrefix = maxOf(config.formsPerPrefix, RANKER_POOL))
+        sets.map {
+            CandidateSource(it, adjacency, wide, substitution, if (it.language == LexiconLanguage.FRENCH) inversions?.glued.orEmpty() else emptyList())
+        }
+    }
+    private val wideCaches: List<LruCache>? by lazy { if (cacheSize > 0) sets.map { LruCache(cacheSize) } else null }
     private val display = DisplayForms(config.accentDominance)
     private val spaceEdits = SpaceEdits(languages.map { lexicons.getValue(it) }, languages, config.spaceEdits)
     private val confusions = Confusions(config.confusion)
@@ -147,13 +156,15 @@ class Predictor(
         var isWord = false
         var total = 0.0
         val scores = LinkedHashMap<String, ScoredKey>()
+        val readers = if (ranker == null) sources else wideSources
+        val cached = if (ranker == null) caches else wideCaches
         for (i in sets.indices) {
             val pi = weights[i]
             if (pi <= 0.0) continue
             val found = if (spatialTaps != null) {
-                sources[i].lookup(key, spatialTaps)
+                readers[i].lookup(key, spatialTaps)
             } else {
-                caches?.get(i)?.getOrPut(key) { sources[i].lookup(key) } ?: sources[i].lookup(key)
+                cached?.get(i)?.getOrPut(key) { readers[i].lookup(key) } ?: readers[i].lookup(key)
             }
             isWord = isWord || found.isWord
             total += pi * found.total

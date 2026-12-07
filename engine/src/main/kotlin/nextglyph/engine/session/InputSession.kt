@@ -1,5 +1,7 @@
 package nextglyph.engine.session
 
+import nextglyph.engine.predict.CandidateRanker
+import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.contacts.ContactContext
 import nextglyph.engine.edit.AutoCapitalization
 import nextglyph.engine.edit.EditConfig
@@ -86,6 +88,9 @@ class InputSession(
         private set
 
     private var ngramModels: Map<String, NgramModel> = emptyMap()
+
+    // Second avis neuronal (français seulement), calculé en arrière-plan ; `null` : désactivé.
+    private var neural: BackgroundRanker? = null
 
     // La barre affichée propose les mots suivants (et non les suggestions du mot en cours) : un tap les insère.
     private var nextWordBar = false
@@ -208,6 +213,26 @@ class InputSession(
         refresh()
     }
 
+    /**
+     * Installe (ou retire, avec `null`) le second avis neuronal. Il ne sert que dans une phrase en français ; son
+     * arrivée rafraîchit la barre, et l'espace insère ce qu'elle montre.
+     */
+    fun setNeuralRanker(ranker: BackgroundRanker?) {
+        neural?.clear()
+        neural = ranker
+        ranker?.onReady = { refresh() }
+        refresh()
+    }
+
+    /** Avis pour le mot en cours de [before] : le contexte est la phrase qui le précède. */
+    private fun rankerFor(before: CharSequence?): CandidateRanker? {
+        val ranker = neural ?: return null
+        if (before == null || language?.sentenceLanguage != LexiconLanguage.FRENCH) return null
+        val word = WordPrefix.currentWord(before, 0, elisionLanguage()).orEmpty()
+        if (word.isEmpty()) return null
+        return ranker.forContext(before.dropLast(word.length).takeLastWhile { it !in SENTENCE_ENDS }.toString())
+    }
+
     /** Réglages de l'édition (§14 : typographie française, double espace), appliqués aussitôt. */
     fun setEditConfig(config: EditConfig) {
         editor = TextEditor(config)
@@ -219,6 +244,7 @@ class InputSession(
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
         this.field = field
+        neural?.clear()
         composing = ""
         editState = EditState.INITIAL
         undo = null
@@ -234,6 +260,7 @@ class InputSession(
 
     /** Fin de la saisie dans le champ : le mot en cours est validé tel quel. */
     fun onFinishInput() {
+        neural?.clear()
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
         if (composing.isNotEmpty()) target.finishComposingText()
@@ -956,7 +983,7 @@ class InputSession(
         val language = language ?: return null
         if (predictors == null || !field.composes || selectionLength > 0) return null
         val before = target.textBeforeCursor(LOOKBACK)
-        return predictorFor(before)?.predict(before, language, field.prediction, currentTaps())
+        return predictorFor(before)?.predict(before, language, field.prediction, currentTaps(), rankerFor(before))
     }
 
     /** Ajoute la frappe de [letter] (`null` : caractère sans position) ; au plus [MAX_TAPS], les plus anciennes sont retirées. */
@@ -1019,7 +1046,7 @@ class InputSession(
             val before = target.textBeforeCursor(LOOKBACK)
             val lang = language
             val predictor = if (lang != null && field.composes && selectionLength == 0) predictorFor(before) else null
-            val p = if (predictor != null && lang != null) predictor.predict(before, lang, field.prediction, currentTaps()) else null
+            val p = if (predictor != null && lang != null) predictor.predict(before, lang, field.prediction, currentTaps(), rankerFor(before)) else null
             prediction = p
             if (p == null || p.word.isEmpty()) wordTaps.clear()
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
@@ -1093,6 +1120,8 @@ class InputSession(
 
         /** Caractères demandés avant le curseur. */
         const val LOOKBACK: Int = WordPrefix.LOOKBACK
+
+        private const val SENTENCE_ENDS = ".!?…\n"
 
         /** Signes de la barre de ponctuation (§5.6). */
         val PUNCTUATION_BAR: List<String> = listOf(",", ".", "?", "!", ":", "…", "'")
