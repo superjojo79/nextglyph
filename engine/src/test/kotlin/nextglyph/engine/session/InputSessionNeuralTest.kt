@@ -5,6 +5,7 @@ import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.lm.BackgroundRanker
+import nextglyph.engine.ngram.NgramFixtures
 import nextglyph.engine.predict.Candidate
 import nextglyph.engine.predict.Predictor
 import nextglyph.engine.profile.AndroidInputConstants as C
@@ -62,6 +63,16 @@ class InputSessionNeuralTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `avant la première lettre le modèle choisit le mot suivant`() {
+            session.setNextWordModels(mapOf("fr" to NgramFixtures.model(listOf("bonjour je" to 5), "fr")))
+            type("bonjour ")
+            compute()
+            deliver()
+
+            assertThat(session.state.bar.items.mapNotNull { it?.text?.lowercase() }).contains("bonsoir")
+        }
+
         @Test
         fun `la barre est d'abord celle du moteur puis celle de l'avis`() {
             type("bon")

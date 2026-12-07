@@ -1092,7 +1092,10 @@ class InputSession(
         if (lang == null || !field.composes || selectionLength > 0 || !field.prediction.nextWordEnabled) return emptyList()
         val after = target.textAfterCursor(1)
         if (!after.isNullOrEmpty() && after[0].isLetterOrDigit()) return emptyList()
-        return predictor.suggest(target.textBeforeCursor(NextWordContext.LOOKBACK), lang, capitalize)
+        val before = target.textBeforeCursor(NextWordContext.LOOKBACK)
+        val ranker = neural?.takeUnless { finished }?.takeIf { lang.sentenceLanguage == LexiconLanguage.FRENCH }
+        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(LexiconLanguage.FRENCH, NEURAL_FREQUENT).orEmpty()
+        return predictor.suggest(before, lang, capitalize, ranker?.forContext(sentenceBefore("")), frequent)
     }
 
     private fun bar(p: Prediction?, following: List<Suggestion>): Bar = when {
@@ -1136,6 +1139,7 @@ class InputSession(
         const val LOOKBACK: Int = WordPrefix.LOOKBACK
 
         private const val NEURAL_LOOKBACK = 1000
+        private const val NEURAL_FREQUENT = 150
         private const val SENTENCE_ENDS = ".!?…\n"
 
         /** Signes de la barre de ponctuation (§5.6). */

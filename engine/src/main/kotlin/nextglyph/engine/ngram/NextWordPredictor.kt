@@ -1,5 +1,7 @@
 package nextglyph.engine.ngram
 
+import nextglyph.engine.predict.Candidate
+import nextglyph.engine.predict.CandidateRanker
 import nextglyph.engine.predict.LanguageState
 import nextglyph.engine.predict.Suggestion
 import java.util.Locale
@@ -54,8 +56,16 @@ class NextWordPredictor(
      *   sinon le troisième meilleur mot. Un mot qui finit par une apostrophe (`j'`) est collé au suivant.
      * - [capitalize] met la première lettre en majuscule (début de phrase) ; `I` reste `I`.
      * - Le texte lu est borné à [NextWordContext.LOOKBACK] caractères.
+     * - [neural] : second avis (français), qui choisit les mots parmi les suivants du modèle et les mots [frequent] ; tant
+     *   qu'il n'est pas disponible, le classement du n-gramme reste. Le groupe de deux mots reste celui du n-gramme.
      */
-    fun suggest(textBefore: CharSequence?, language: LanguageState, capitalize: Boolean): List<Suggestion> {
+    fun suggest(
+        textBefore: CharSequence?,
+        language: LanguageState,
+        capitalize: Boolean,
+        neural: CandidateRanker? = null,
+        frequent: List<String> = emptyList(),
+    ): List<Suggestion> {
         val scores = HashMap<String, Double>()
         val groups = HashMap<String, Double>()
         for ((tag, model) in models) {
@@ -70,10 +80,23 @@ class NextWordPredictor(
                 }
             }
         }
-        val singles = scores.entries.sortedWith(RANKING).take(NextWordConfig.SLOTS).map { it.key }
+        val engine = scores.entries.sortedWith(RANKING).take(NextWordConfig.SLOTS).map { it.key }
+        // Sans proposition du n-gramme, rien n'est montré : l'avis ne fait que choisir autrement.
+        val singles = neural?.takeIf { engine.isNotEmpty() }?.let { opinion(it, textBefore, frequent) } ?: engine
         val group = groups.entries.filter { it.value >= config.groupMinProbability && it.key !in singles }.minWithOrNull(RANKING)
         val ranked = if (group != null && singles.size >= 2) singles.take(2) + group.key else singles
         return ranked.map { Suggestion(if (capitalize) capitalized(it) else it) }
+    }
+
+    /** Les mots choisis par [neural] parmi les suivants du n-gramme français et [frequent], ou `null` en attendant. */
+    private fun opinion(neural: CandidateRanker, textBefore: CharSequence?, frequent: List<String>): List<String>? {
+        val model = models[FRENCH] ?: return null
+        val context = NextWordContext.read(textBefore, true) ?: return null
+        val pool = (model.next(context, NEURAL_FOLLOWERS).map { it.text } + frequent).distinctBy { it.lowercase(Locale.ROOT) }
+        if (pool.size < 2) return null
+        val offered = pool.toHashSet()
+        val ranked = neural.rank(pool.map { Candidate(it, it, 1.0 / pool.size) }) ?: return null
+        return ranked.map { it.text }.filter { it in offered }.take(NextWordConfig.SLOTS).ifEmpty { null }
     }
 
     private fun join(first: String, second: String): String = if (first.endsWith('\'')) first + second else "$first $second"
@@ -82,6 +105,9 @@ class NextWordPredictor(
 
     private companion object {
         const val FRENCH = "fr"
+
+        /** Suivants du n-gramme soumis à l'avis neuronal (rapport LM1). */
+        const val NEURAL_FOLLOWERS = 30
 
         val RANKING: Comparator<Map.Entry<String, Double>> =
             compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key }
