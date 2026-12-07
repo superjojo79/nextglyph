@@ -105,7 +105,7 @@ class Predictor(
      *
      * @throws IllegalArgumentException si [language] ne porte pas sur les langues de ce prédicteur.
      */
-    fun predict(textBeforeCursor: CharSequence?, language: LanguageState, settings: PredictionSettings, taps: WordTaps? = null): Prediction {
+    fun predict(textBeforeCursor: CharSequence?, language: LanguageState, settings: PredictionSettings, taps: WordTaps? = null, ranker: CandidateRanker? = null): Prediction {
         requireLanguages(language)
         val sentence = language.sentenceLanguage
         if (!settings.suggestionsEnabled) return Prediction("", "", SpaceCase.DISABLED, "", emptyList(), SuggestionBar.EMPTY, sentence)
@@ -113,7 +113,7 @@ class Predictor(
         if (raw.isEmpty()) return Prediction("", "", SpaceCase.NO_WORD, "", emptyList(), SuggestionBar.EMPTY, sentence)
         val key = keyOf(raw) ?: return Prediction(raw, "", SpaceCase.LITERAL, raw, emptyList(), SuggestionBar.EMPTY, sentence)
         val technical = Confusions.isTechnical(textBeforeCursor, raw)
-        return decide(raw, key, language, settings, taps, previousWord(textBeforeCursor, raw), contextWord(textBeforeCursor, raw), technical)
+        return decide(raw, key, language, settings, taps, previousWord(textBeforeCursor, raw), contextWord(textBeforeCursor, raw), technical, ranker)
     }
 
     /**
@@ -135,6 +135,7 @@ class Predictor(
         previous: String? = null,
         context: String? = null,
         technical: Boolean = false,
+        ranker: CandidateRanker? = null,
     ): Prediction {
         requireLanguages(language)
         val literal = config.confusion.protectTechnical && (technical || Confusions.isAcronym(raw))
@@ -171,7 +172,8 @@ class Predictor(
             total += edit.score
         }
         // Les candidats des langues sont fusionnés puis ramenés aux formsPerPrefix meilleurs.
-        val ranked = if (total <= 0.0) emptyList() else scores.values.sortedWith(CandidateSource.SCORE_ORDER).take(config.formsPerPrefix).map {
+        val pool = if (ranker == null) config.formsPerPrefix else maxOf(config.formsPerPrefix, RANKER_POOL)
+        val engineRanked = if (total <= 0.0) emptyList() else scores.values.sortedWith(CandidateSource.SCORE_ORDER).take(pool).map {
             val edit = editsByKey[it.key]
             if (edit == null) {
                 Candidate(it.key, display(raw, it, active, activeWeights, sentenceSet), it.score / total)
@@ -179,11 +181,18 @@ class Predictor(
                 Candidate(it.key, editText(edit, active, activeWeights, sentenceSet), it.score / total, edit.replaces)
             }
         }
+        // Second avis facultatif : il réordonne les candidats, puis seuls les meilleurs sont gardés.
+        // Pas d'avis sur les corrections d'espace : le modèle n'a pas été mesuré sur elles.
+        val eligible = engineRanked.size > 1 && engineRanked.none { it.key in editsByKey }
+        val opinion = if (eligible) ranker?.rank(engineRanked)?.let { applyOpinion(engineRanked, it) } else null
+        val ranked = (opinion ?: engineRanked).take(config.formsPerPrefix)
+        // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins RANKED_MIN_PROB (rapport LM1).
+        val minProb = if (opinion == null) settings.prudence.minProb else maxOf(settings.prudence.minProb, RANKED_MIN_PROB)
         val p1 = ranked.getOrNull(0)?.probability ?: 0.0
         val p2 = ranked.getOrNull(1)?.probability ?: 0.0
         val top = ranked.firstOrNull()
         val topEdit = top?.let { editsByKey[it.key] }
-        val dominant = settings.autocommitEnabled && !literal && top != null && p1 >= settings.prudence.minProb &&
+        val dominant = settings.autocommitEnabled && !literal && top != null && p1 >= minProb &&
             p1 >= settings.prudence.minRatio * p2 && !isRejected(top.replaces ?: raw, top.text) &&
             !(topEdit?.parts ?: listOf(top.key)).any(blockedAutocommit)
         // Un mot très rare, absorbé par l'espace en trop qui le sépare de son début, n'est pas un mot (§5.5, cas 3).
@@ -227,6 +236,17 @@ class Predictor(
         }
         val bar = bar(raw, span, key, case, result, ranked, active, activeWeights, offered, elided)
         return Prediction(raw, key, case, result, ranked, bar, language.sentenceLanguage, span)
+    }
+
+    /**
+     * De l'avis ne sont retenus que l'ordre et les probabilités : le texte inséré reste celui du moteur. Un avis qui ne
+     * porte pas exactement sur les mêmes candidats (périmé) ou dont une probabilité n'est pas dans [0 ; 1] est ignoré.
+     */
+    private fun applyOpinion(engine: List<Candidate>, opinion: List<Candidate>): List<Candidate>? {
+        val byKey = engine.associateBy { it.key }
+        if (opinion.size != engine.size || opinion.mapTo(HashSet()) { it.key } != byKey.keys) return null
+        if (opinion.any { !(it.probability >= 0.0 && it.probability <= 1.0) }) return null
+        return opinion.map { byKey.getValue(it.key).copy(probability = it.probability) }
     }
 
     /**
@@ -680,6 +700,10 @@ class Predictor(
     }
 
     private companion object {
+        /** Candidats soumis au second avis, et probabilité minimale pour insérer seul un mot reclassé. */
+        const val RANKER_POOL = 20
+        const val RANKED_MIN_PROB = 0.95
+
         const val BAR_SIZE = 3
         const val COMMA = ","
 

@@ -44,7 +44,6 @@ class QuantizedMatrix(val rows: Int, val cols: Int, private val scales: FloatArr
 
 /** Découpage d'un mot en sous-mots (BPE), identique à `tools/lm/bpe.py`. */
 class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, Int>>) {
-    private val encoded = java.util.concurrent.ConcurrentHashMap<String, IntArray>()
     private val ids: Map<String, Int> = vocabulary.withIndex().associate { it.value to it.index }
     private val ranks: Map<Pair<String, String>, Int> =
         merges.withIndex().associate { (rank, pair) -> (vocabulary[pair.first] to vocabulary[pair.second]) to rank }
@@ -52,7 +51,8 @@ class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, In
     fun encode(word: String): IntArray {
         require(word.isNotEmpty()) { "Le mot à découper est vide." }
         if (word == NUMBER_TOKEN) return intArrayOf(NUMBER)
-        return encoded.getOrPut(word) { split(word) }
+        // Aucun cache : les mots tapés ne doivent pas rester en mémoire (§9). Un mot démesuré n'est pas découpé.
+        return if (word.length > MAX_WORD) intArrayOf(UNKNOWN) else split(word)
     }
 
     private fun split(word: String): IntArray {
@@ -80,6 +80,7 @@ class BpeEncoder(private val vocabulary: List<String>, merges: List<Pair<Int, In
         const val UNKNOWN = 1
         const val NUMBER = 2
         const val NUMBER_TOKEN = "<num>"
+        const val MAX_WORD = 48
         private const val END = "_"
     }
 }
