@@ -1093,9 +1093,12 @@ class InputSession(
         val after = target.textAfterCursor(1)
         if (!after.isNullOrEmpty() && after[0].isLetterOrDigit()) return emptyList()
         val before = target.textBeforeCursor(NextWordContext.LOOKBACK)
-        val ranker = neural?.takeUnless { finished }?.takeIf { lang.sentenceLanguage == LexiconLanguage.FRENCH }
-        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(LexiconLanguage.FRENCH, NEURAL_FREQUENT).orEmpty()
-        return predictor.suggest(before, lang, capitalize, ranker?.forContext(sentenceBefore("")), frequent)
+        // La barre des raccourcis de champ remplace les mots : rien à confier au modèle.
+        val ranker = neural?.takeUnless { finished || field.shortcuts.isNotEmpty() }?.takeIf { lang.sentenceLanguage == LexiconLanguage.FRENCH }
+        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(LexiconLanguage.FRENCH, NextWordPredictor.NEURAL_FREQUENT).orEmpty()
+        // La phrase n'est lue que si le n-gramme a quelque chose à reclasser.
+        val opinion = ranker?.let { background -> CandidateRanker { background.forContext(sentenceBefore("")).rank(it) } }
+        return predictor.suggest(before, lang, capitalize, opinion, frequent)
     }
 
     private fun bar(p: Prediction?, following: List<Suggestion>): Bar = when {
@@ -1139,7 +1142,6 @@ class InputSession(
         const val LOOKBACK: Int = WordPrefix.LOOKBACK
 
         private const val NEURAL_LOOKBACK = 1000
-        private const val NEURAL_FREQUENT = 150
         private const val SENTENCE_ENDS = ".!?…\n"
 
         /** Signes de la barre de ponctuation (§5.6). */

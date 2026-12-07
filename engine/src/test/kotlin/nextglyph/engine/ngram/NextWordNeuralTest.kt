@@ -5,6 +5,7 @@ import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.predict.Candidate
 import nextglyph.engine.predict.CandidateRanker
+import nextglyph.engine.predict.LanguageState
 import nextglyph.engine.predict.Predictor
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -65,10 +66,37 @@ class NextWordNeuralTest {
     inner class BoundaryValues {
         @Test
         fun `sans modèle français l'avis n'est pas consulté`() {
-            val none = NextWordPredictor(emptyMap())
+            val english = NextWordPredictor(mapOf("en" to NgramFixtures.model(listOf("i am" to 5), "en")))
+            val both = LanguageState.initial(listOf("fr", "en"), "en", 4, 1.0, 0.5)
 
-            assertThat(none.suggest("je ", state, false, favourite, listOf("de"))).isEmpty()
+            assertThat(english.suggest("i ", both, false, favourite, listOf("de")).map { it.text }).contains("am")
             assertThat(seen).isEmpty()
+        }
+
+        @Test
+        fun `quand une autre langue pèse encore l'avis n'est pas consulté`() {
+            val mixed = LanguageState.initial(listOf("fr", "en"), "fr", 4, 1.0, 0.75)
+
+            next.suggest("je ", mixed, false, favourite, listOf("de"))
+
+            assertThat(seen).isEmpty()
+        }
+
+        @Test
+        fun `un seul mot à classer ne demande pas d'avis`() {
+            val one = NextWordPredictor(mapOf("fr" to NgramFixtures.model(listOf("je suis" to 5), "fr")))
+
+            one.suggest("je ", state, false, favourite, emptyList())
+
+            assertThat(seen).isEmpty()
+        }
+
+        @Test
+        fun `un avis partiel ou répété est ignoré`() {
+            val partial = suggest(CandidateRanker { it.take(1) })
+            val repeated = suggest(CandidateRanker { list -> list.map { list[0] } })
+
+            assertThat(listOf(partial, repeated)).containsOnly(suggest(null))
         }
 
         @Test

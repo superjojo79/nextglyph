@@ -82,34 +82,43 @@ class NextWordPredictor(
         }
         val engine = scores.entries.sortedWith(RANKING).take(NextWordConfig.SLOTS).map { it.key }
         // Sans proposition du n-gramme, rien n'est montré : l'avis ne fait que choisir autrement.
-        val singles = neural?.takeIf { engine.isNotEmpty() }?.let { opinion(it, textBefore, frequent) } ?: engine
+        val singles = neural?.takeIf { engine.isNotEmpty() }?.let { opinion(it, language.weight(FRENCH), textBefore, frequent) } ?: engine
         val group = groups.entries.filter { it.value >= config.groupMinProbability && it.key !in singles }.minWithOrNull(RANKING)
         val ranked = if (group != null && singles.size >= 2) singles.take(2) + group.key else singles
         return ranked.map { Suggestion(if (capitalize) capitalized(it) else it) }
     }
 
     /** Les mots choisis par [neural] parmi les suivants du n-gramme français et [frequent], ou `null` en attendant. */
-    private fun opinion(neural: CandidateRanker, textBefore: CharSequence?, frequent: List<String>): List<String>? {
+    private fun opinion(neural: CandidateRanker, french: Double, textBefore: CharSequence?, frequent: List<String>): List<String>? {
         val model = models[FRENCH] ?: return null
+        // Le modèle est français : mêlé à une autre langue, il en effacerait les propositions.
+        if (french < NEURAL_MIN_FRENCH) return null
         val context = NextWordContext.read(textBefore, true) ?: return null
         val pool = (model.next(context, NEURAL_FOLLOWERS).map { it.text } + frequent).distinctBy { it.lowercase(Locale.ROOT) }
         if (pool.size < 2) return null
         val offered = pool.toHashSet()
         val ranked = neural.rank(pool.map { Candidate(it, it, 1.0 / pool.size) }) ?: return null
-        return ranked.map { it.text }.filter { it in offered }.take(NextWordConfig.SLOTS).ifEmpty { null }
+        // L'avis n'est retenu que s'il réordonne exactement les mots soumis.
+        val texts = ranked.map { it.text }
+        if (texts.size != pool.size || texts.toHashSet() != offered) return null
+        return texts.take(NextWordConfig.SLOTS)
     }
 
     private fun join(first: String, second: String): String = if (first.endsWith('\'')) first + second else "$first $second"
 
     private fun capitalized(text: String): String = text.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
-    private companion object {
-        const val FRENCH = "fr"
+    companion object {
+        /** Mots fréquents du lexique soumis à l'avis neuronal, en plus des suivants du n-gramme (rapport LM1). */
+        const val NEURAL_FREQUENT: Int = 150
+
+        private const val NEURAL_MIN_FRENCH = 0.9
+        private const val FRENCH = "fr"
 
         /** Suivants du n-gramme soumis à l'avis neuronal (rapport LM1). */
-        const val NEURAL_FOLLOWERS = 30
+        private const val NEURAL_FOLLOWERS = 30
 
-        val RANKING: Comparator<Map.Entry<String, Double>> =
+        private val RANKING: Comparator<Map.Entry<String, Double>> =
             compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key }
     }
 }
