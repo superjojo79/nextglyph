@@ -131,6 +131,31 @@ class InputSessionNeuralTest {
         }
 
         @Test
+        fun `la phrase entière est lue au-delà de la fenêtre de la prédiction`() {
+            editor.text.append("debut " + "mot ".repeat(30))
+            editor.selStart = editor.text.length
+            editor.selEnd = editor.selStart
+            session.onStartInput(session.field, editor.selStart, editor.selEnd)
+            type("bon")
+            compute()
+
+            assertThat(contexts.last()).startsWith("debut mot")
+        }
+
+        @Test
+        fun `après la fin de la saisie plus rien n'est confié au modèle`() {
+            type("bon")
+            compute()
+            contexts.clear()
+            session.onFinishInput()
+
+            session.setNeuralRanker(ranker)
+            compute()
+
+            assertThat(contexts).isEmpty()
+        }
+
+        @Test
         fun `sans avis neuronal rien n'est calculé`() {
             session.setNeuralRanker(null)
             type("bon")

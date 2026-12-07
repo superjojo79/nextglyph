@@ -194,8 +194,10 @@ class Predictor(
         }
         // Second avis facultatif : il réordonne les candidats, puis seuls les meilleurs sont gardés.
         // Pas d'avis sur les corrections d'espace : le modèle n'a pas été mesuré sur elles.
-        val eligible = engineRanked.size > 1 && engineRanked.none { it.key in editsByKey }
-        val opinion = if (eligible) ranker?.rank(engineRanked)?.let { applyOpinion(engineRanked, it) } else null
+        // Une correction d'espace trop faible pour être affichée est écartée au lieu de priver le mot d'avis.
+        val submitted = engineRanked.filterNot { it.key in editsByKey }
+        val eligible = submitted.size > 1 && engineRanked.take(config.formsPerPrefix).none { it.key in editsByKey }
+        val opinion = if (eligible) ranker?.rank(submitted)?.let { applyOpinion(submitted, it) } else null
         val ranked = (opinion ?: engineRanked).take(config.formsPerPrefix)
         // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins RANKED_MIN_PROB (rapport LM1).
         val minProb = if (opinion == null) settings.prudence.minProb else maxOf(settings.prudence.minProb, RANKED_MIN_PROB)

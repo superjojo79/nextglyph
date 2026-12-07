@@ -32,13 +32,21 @@ class BackgroundRanker(
     /** Avis pour le mot qui suit [context]. */
     fun forContext(context: String): CandidateRanker = CandidateRanker { candidates ->
         val request = Request(context, candidates)
-        answered?.takeIf { it.first == request }?.second ?: run {
-            if (wanted != request) {
-                wanted = request
-                worker.execute { work(request) }
-            }
+        val known = answered?.takeIf { it.first == request }
+        if (known != null) {
+            // Le calcul d'une demande plus récente, devenue inutile, ne doit pas remplacer cet avis.
+            wanted = known.first
+            known.second
+        } else {
+            if (wanted != request) submit(request)
             null
         }
+    }
+
+    private fun submit(request: Request) {
+        wanted = request
+        // Exécuteur arrêté : le moteur décide seul, et la demande sera refaite.
+        if (runCatching { worker.execute { work(request) } }.isFailure) wanted = null
     }
 
     /** Oublie tout (changement de champ). */
@@ -62,7 +70,14 @@ class BackgroundRanker(
 
     companion object {
         /** Reclasseur neuronal en arrière-plan avec le modèle [model]. */
-        fun neural(model: NeuralLm, worker: Executor, deliver: (() -> Unit) -> Unit): BackgroundRanker =
-            BackgroundRanker(worker, deliver) { context, candidates -> NeuralReranker(model, context).rerank(candidates) }
+        fun neural(model: NeuralLm, worker: Executor, deliver: (() -> Unit) -> Unit): BackgroundRanker {
+            // Propre au fil de calcul : le contexte n'est lu qu'une fois pour toutes les lettres d'un mot.
+            var last: Pair<String, NeuralReranker>? = null
+            return BackgroundRanker(worker, deliver) { context, candidates ->
+                val known = last?.takeIf { it.first == context } ?: (context to NeuralReranker(model, context))
+                last = known
+                known.second.rerank(candidates)
+            }
+        }
     }
 }

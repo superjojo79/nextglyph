@@ -92,6 +92,9 @@ class InputSession(
     // Second avis neuronal (français seulement), calculé en arrière-plan ; `null` : désactivé.
     private var neural: BackgroundRanker? = null
 
+    // Saisie terminée : plus aucun texte n'est confié au modèle avant le champ suivant.
+    private var finished = false
+
     // La barre affichée propose les mots suivants (et non les suggestions du mot en cours) : un tap les insère.
     private var nextWordBar = false
 
@@ -226,11 +229,20 @@ class InputSession(
 
     /** Avis pour le mot en cours de [before] : le contexte est la phrase qui le précède. */
     private fun rankerFor(before: CharSequence?): CandidateRanker? {
-        val ranker = neural ?: return null
+        val ranker = neural?.takeUnless { finished } ?: return null
         if (before == null || language?.sentenceLanguage != LexiconLanguage.FRENCH) return null
         val word = WordPrefix.currentWord(before, 0, elisionLanguage()).orEmpty()
         if (word.isEmpty()) return null
-        return ranker.forContext(before.dropLast(word.length).takeLastWhile { it !in SENTENCE_ENDS }.toString())
+        return ranker.forContext(sentenceBefore(word))
+    }
+
+    /** La phrase qui précède le mot [word] en cours, lue plus loin que la fenêtre de la prédiction. */
+    private fun sentenceBefore(word: String): String {
+        val window = target.textBeforeCursor(NEURAL_LOOKBACK) ?: return ""
+        var text = window.dropLast(word.length).toString()
+        // Fenêtre pleine : son premier mot est peut-être coupé.
+        if (window.length >= NEURAL_LOOKBACK) text = text.dropWhile { !it.isWhitespace() }
+        return text.takeLastWhile { it !in SENTENCE_ENDS }
     }
 
     /** Réglages de l'édition (§14 : typographie française, double espace), appliqués aussitôt. */
@@ -245,6 +257,7 @@ class InputSession(
         heatmap?.forgetRecent()
         this.field = field
         neural?.clear()
+        finished = false
         composing = ""
         editState = EditState.INITIAL
         undo = null
@@ -261,6 +274,7 @@ class InputSession(
     /** Fin de la saisie dans le champ : le mot en cours est validé tel quel. */
     fun onFinishInput() {
         neural?.clear()
+        finished = true
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
         if (composing.isNotEmpty()) target.finishComposingText()
@@ -1121,6 +1135,7 @@ class InputSession(
         /** Caractères demandés avant le curseur. */
         const val LOOKBACK: Int = WordPrefix.LOOKBACK
 
+        private const val NEURAL_LOOKBACK = 1000
         private const val SENTENCE_ENDS = ".!?…\n"
 
         /** Signes de la barre de ponctuation (§5.6). */
