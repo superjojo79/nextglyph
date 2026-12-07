@@ -117,3 +117,49 @@ class PredictorRankerTest {
         }
     }
 }
+
+/** Candidats soumis à l'avis : ceux que le moteur calcule avec vingt formes par préfixe, comme au rapport LM1. */
+class PredictorRankerPoolTest {
+
+    private val words = (0 until 30).map { "bon" + ('a' + it % 26) + ('a' + it / 26) to (1000L - it) }
+    private val lexicons = mapOf("fr" to LexiconSet(LexiconFixtures.lexicon(words)))
+
+    private fun seen(config: PredictionConfig): List<String> {
+        val predictor = Predictor(lexicons, KeyboardLayouts.AZERTY, config, cacheSize = 4)
+        val state = predictor.initialLanguageState("fr")
+        var offered = emptyList<String>()
+        repeat(2) { predictor.predict("bon", state, PredictionSettings(), ranker = { offered = it.map(Candidate::key); null }) }
+        return offered
+    }
+
+    @org.junit.jupiter.api.Nested
+    inner class HappyPath {
+        @org.junit.jupiter.api.Test
+        fun `l'avis voit vingt candidats`() {
+            val wide = Predictor(lexicons, KeyboardLayouts.AZERTY, PredictionConfig(formsPerPrefix = 20))
+            val engine = wide.predict("bon", wide.initialLanguageState("fr"), PredictionSettings()).candidates.map { it.key }
+
+            org.assertj.core.api.Assertions.assertThat(seen(PredictionConfig())).hasSize(20).isEqualTo(engine)
+        }
+    }
+
+    @org.junit.jupiter.api.Nested
+    inner class ErrorCases {
+        @org.junit.jupiter.api.Test
+        fun `sans avis le moteur garde ses six candidats`() {
+            val predictor = Predictor(lexicons, KeyboardLayouts.AZERTY)
+
+            org.assertj.core.api.Assertions.assertThat(
+                predictor.predict("bon", predictor.initialLanguageState("fr"), PredictionSettings()).candidates,
+            ).hasSize(6)
+        }
+    }
+
+    @org.junit.jupiter.api.Nested
+    inner class BoundaryValues {
+        @org.junit.jupiter.api.Test
+        fun `une configuration plus large que vingt est respectée`() {
+            org.assertj.core.api.Assertions.assertThat(seen(PredictionConfig(formsPerPrefix = 25))).hasSize(25)
+        }
+    }
+}

@@ -1,5 +1,7 @@
 package nextglyph.engine.session
 
+import nextglyph.engine.predict.CandidateRanker
+import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.contacts.ContactContext
 import nextglyph.engine.edit.AutoCapitalization
 import nextglyph.engine.edit.EditConfig
@@ -86,6 +88,12 @@ class InputSession(
         private set
 
     private var ngramModels: Map<String, NgramModel> = emptyMap()
+
+    // Second avis neuronal (français seulement), calculé en arrière-plan ; `null` : désactivé.
+    private var neural: BackgroundRanker? = null
+
+    // Saisie terminée : plus aucun texte n'est confié au modèle avant le champ suivant.
+    private var finished = false
 
     // La barre affichée propose les mots suivants (et non les suggestions du mot en cours) : un tap les insère.
     private var nextWordBar = false
@@ -208,6 +216,35 @@ class InputSession(
         refresh()
     }
 
+    /**
+     * Installe (ou retire, avec `null`) le second avis neuronal. Il ne sert que dans une phrase en français ; son
+     * arrivée rafraîchit la barre, et l'espace insère ce qu'elle montre.
+     */
+    fun setNeuralRanker(ranker: BackgroundRanker?) {
+        neural?.clear()
+        neural = ranker
+        ranker?.onReady = { refresh() }
+        refresh()
+    }
+
+    /** Avis pour le mot en cours de [before] : le contexte est la phrase qui le précède. */
+    private fun rankerFor(before: CharSequence?): CandidateRanker? {
+        val ranker = neural?.takeUnless { finished } ?: return null
+        if (before == null || language?.sentenceLanguage != LexiconLanguage.FRENCH) return null
+        val word = WordPrefix.currentWord(before, 0, elisionLanguage()).orEmpty()
+        if (word.isEmpty()) return null
+        return ranker.forContext(sentenceBefore(word))
+    }
+
+    /** La phrase qui précède le mot [word] en cours, lue plus loin que la fenêtre de la prédiction. */
+    private fun sentenceBefore(word: String): String {
+        val window = target.textBeforeCursor(NEURAL_LOOKBACK) ?: return ""
+        var text = window.dropLast(word.length).toString()
+        // Fenêtre pleine : son premier mot est peut-être coupé.
+        if (window.length >= NEURAL_LOOKBACK) text = text.dropWhile { !it.isWhitespace() }
+        return text.takeLastWhile { it !in SENTENCE_ENDS }
+    }
+
     /** Réglages de l'édition (§14 : typographie française, double espace), appliqués aussitôt. */
     fun setEditConfig(config: EditConfig) {
         editor = TextEditor(config)
@@ -219,6 +256,8 @@ class InputSession(
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
         this.field = field
+        neural?.clear()
+        finished = false
         composing = ""
         editState = EditState.INITIAL
         undo = null
@@ -234,6 +273,8 @@ class InputSession(
 
     /** Fin de la saisie dans le champ : le mot en cours est validé tel quel. */
     fun onFinishInput() {
+        neural?.clear()
+        finished = true
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
         if (composing.isNotEmpty()) target.finishComposingText()
@@ -956,7 +997,7 @@ class InputSession(
         val language = language ?: return null
         if (predictors == null || !field.composes || selectionLength > 0) return null
         val before = target.textBeforeCursor(LOOKBACK)
-        return predictorFor(before)?.predict(before, language, field.prediction, currentTaps())
+        return predictorFor(before)?.predict(before, language, field.prediction, currentTaps(), rankerFor(before))
     }
 
     /** Ajoute la frappe de [letter] (`null` : caractère sans position) ; au plus [MAX_TAPS], les plus anciennes sont retirées. */
@@ -1019,7 +1060,7 @@ class InputSession(
             val before = target.textBeforeCursor(LOOKBACK)
             val lang = language
             val predictor = if (lang != null && field.composes && selectionLength == 0) predictorFor(before) else null
-            val p = if (predictor != null && lang != null) predictor.predict(before, lang, field.prediction, currentTaps()) else null
+            val p = if (predictor != null && lang != null) predictor.predict(before, lang, field.prediction, currentTaps(), rankerFor(before)) else null
             prediction = p
             if (p == null || p.word.isEmpty()) wordTaps.clear()
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
@@ -1093,6 +1134,9 @@ class InputSession(
 
         /** Caractères demandés avant le curseur. */
         const val LOOKBACK: Int = WordPrefix.LOOKBACK
+
+        private const val NEURAL_LOOKBACK = 1000
+        private const val SENTENCE_ENDS = ".!?…\n"
 
         /** Signes de la barre de ponctuation (§5.6). */
         val PUNCTUATION_BAR: List<String> = listOf(",", ".", "?", "!", ":", "…", "'")
