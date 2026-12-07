@@ -191,7 +191,7 @@ abstract class CopyLexiconsTask : DefaultTask() {
             into(outputDir)
         }
         val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm").filterNot { outputDir.file(it).get().asFile.isFile }
-        check(missing.isEmpty()) { "Lexiques absents de la sortie de :tools:buildLexicons : $missing" }
+        check(missing.isEmpty()) { "Données absentes des sorties de :tools:buildLexicons et :tools:copyNeuralModel : $missing" }
     }
 }
 

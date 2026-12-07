@@ -285,6 +285,9 @@ class KeyboardView(context: Context) : View(context) {
     private var barPressed = NONE
     private var barLongPressed = false
 
+    /** Un doigt est posé sur la barre de suggestions. */
+    val isBarTouched: Boolean get() = barPointer != NONE
+
     // Tiroir `>` de la barre (issue #70) : état logique, avancement de l'animation, défilement et appui en cours.
     private var drawerOpen = false
     private var drawerItems: List<PopupItem> = emptyList()

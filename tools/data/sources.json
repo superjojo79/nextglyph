@@ -137,6 +137,9 @@
       "language": "fr",
       "need": "b",
       "url": "https://github.com/superjojo79/nextglyph/releases/download/modele-fr-2026-12-07/fr.nglm",
+      "mirrors": [
+        "https://github.com/superjojo79/nextglyph/releases/download/donnees-2026-12-05/fr.nglm"
+      ],
       "sha256": "79c337690e8bb714af064c6a2cb0a7aef6ea4fa9f4092555136d8bacc91e1ccf",
       "size": 2624179,
       "license": "CC BY-SA 4.0"
