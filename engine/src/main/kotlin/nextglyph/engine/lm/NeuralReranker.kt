@@ -1,0 +1,49 @@
+package nextglyph.engine.lm
+
+import nextglyph.engine.predict.Candidate
+import kotlin.math.exp
+import kotlin.math.ln
+
+/**
+ * Reclasse les candidats du moteur avec le modèle neuronal (rapport LM1) : `ln p + λ · ln P(mot | contexte)`,
+ * renormalisé à la masse que le moteur attribuait aux mêmes candidats. Le modèle ne propose jamais de mot.
+ *
+ * Une instance par phrase et par fil d'exécution (voir [SentenceScorer]).
+ *
+ * @param context texte de la phrase avant le mot en cours.
+ * @param weight λ, réglé à 1,3 sur le corpus d'évaluation.
+ */
+class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) {
+    private val scorer = SentenceScorer(model, LmWords.split(context))
+    private val scores = HashMap<String, Double>()
+
+    init {
+        require(weight >= 0.0 && weight.isFinite()) { "Le poids du modèle doit être positif ou nul ($weight)." }
+    }
+
+    /**
+     * Les [top] premiers de [candidates] (ordre du moteur) reclassés, suivis des autres inchangés.
+     * Seuls l'ordre et les probabilités changent ; la somme des probabilités est conservée.
+     */
+    fun rerank(candidates: List<Candidate>, top: Int = Int.MAX_VALUE): List<Candidate> {
+        require(top >= 1) { "Il faut reclasser au moins un candidat ($top)." }
+        if (candidates.size < 2 || top < 2) return candidates
+        val head = candidates.take(top)
+        val combined = head.map { ln(maxOf(it.probability, FLOOR)) + weight * score(it.text) }
+        val max = combined.max()
+        val exps = combined.map { exp(it - max) }
+        val scale = head.sumOf { it.probability } / exps.sum()
+        return head.indices.map { head[it].copy(probability = exps[it] * scale) }
+            .sortedByDescending { it.probability } + candidates.drop(top)
+    }
+
+    private fun score(text: String): Double = scores.getOrPut(text) {
+        val words = LmWords.split(text)
+        if (words.isEmpty()) ln(FLOOR) else scorer.logProb(*words.toTypedArray())
+    }
+
+    companion object {
+        const val DEFAULT_WEIGHT = 1.3
+        private const val FLOOR = 1e-7
+    }
+}
