@@ -42,7 +42,7 @@ class BackgroundRankerTest {
         @Test
         fun `un oubli efface aussi ce que le calcul garde, sur son fil`() {
             var forgotten = 0
-            val ranker = BackgroundRanker({ work += it }, { it() }, { _, c -> c }) { forgotten++ }
+            val ranker = BackgroundRanker({ work += it }, { it() }, { forgotten++ }) { _, c -> c }
 
             ranker.clear()
             assertThat(forgotten).isZero()

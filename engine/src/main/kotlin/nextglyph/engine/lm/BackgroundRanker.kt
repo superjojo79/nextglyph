@@ -18,9 +18,9 @@ import java.util.concurrent.Executor
 class BackgroundRanker(
     private val worker: Executor,
     private val deliver: (() -> Unit) -> Unit,
-    private val compute: (context: String, candidates: List<Candidate>) -> List<Candidate>,
     /** Efface, sur [worker], ce que [compute] garde du texte. */
     private val forget: () -> Unit = {},
+    private val compute: (context: String, candidates: List<Candidate>) -> List<Candidate>,
 ) {
     private data class Request(val context: String, val candidates: List<Candidate>)
 
@@ -81,7 +81,7 @@ class BackgroundRanker(
                 last = known
                 known.second.rerank(candidates)
             }
-            return BackgroundRanker(worker, deliver, compute) { last = null }
+            return BackgroundRanker(worker, deliver, { last = null }, compute)
         }
     }
 }
