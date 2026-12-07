@@ -58,6 +58,22 @@ class PredictorRankerTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `un avis périmé ou une probabilité impossible sont ignorés`() {
+            val stale = predict { listOf(Candidate("autre", "autre", 0.99), it[0]) }
+            val shorter = predict { it.take(1) }
+            val impossible = predict { list -> list.reversed().map { it.copy(probability = Double.NaN) } }
+
+            for (result in listOf(stale, shorter, impossible)) assertThat(result.candidates).isEqualTo(predict(null).candidates)
+        }
+
+        @Test
+        fun `le texte proposé par l'avis n'est jamais inséré`() {
+            val forged = predict { list -> list.reversed().map { it.copy(text = "mot de passe", probability = if (it.key == "bonsoir") 0.99 else 0.01) } }
+
+            assertThat(forged.inserted).isEqualTo("bonsoir")
+        }
+
+        @Test
         fun `une erreur de l'avis n'est pas masquée`() {
             assertThatThrownBy { predict { error("avis en échec") } }.hasMessageContaining("avis en échec")
         }

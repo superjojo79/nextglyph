@@ -1,5 +1,6 @@
 package nextglyph.engine.lm
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -8,11 +9,14 @@ import java.util.Locale
  */
 object LmWords {
     private val elisions = setOf("c", "d", "j", "l", "m", "n", "s", "t", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu")
-    private val word = Regex("""\p{L}+(?:['-]\p{L}+)*|\p{Nd}+""")
+    private val word = Regex("""\p{L}+(?:['-]\p{L}+)*'?|\p{Nd}+""")
 
     fun split(text: CharSequence): List<String> {
         val result = ArrayList<String>()
-        for (match in word.findAll(text.toString().lowercase(Locale.ROOT).replace('’', '\''))) {
+        // Mêmes variantes que le clavier accepte : accents décomposés, apostrophes et trait d'union insécable.
+        val normal = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+            .replace('’', '\'').replace('ʼ', '\'').replace('‑', '-')
+        for (match in word.findAll(normal)) {
             var rest = match.value
             if (rest.first().isDigit()) {
                 result += BpeEncoder.NUMBER_TOKEN
@@ -22,7 +26,9 @@ object LmWords {
                 result += rest.substringBefore('\'') + "'"
                 rest = rest.substringAfter('\'')
             }
-            result += rest
+            // L'apostrophe finale ne reste qu'après une élision (`l'`), le mot suivant étant en cours de saisie.
+            if (rest.endsWith('\'') && rest.dropLast(1) !in elisions) rest = rest.dropLast(1)
+            if (rest.isNotEmpty()) result += rest
         }
         return result
     }

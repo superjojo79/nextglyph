@@ -182,7 +182,9 @@ class Predictor(
             }
         }
         // Second avis facultatif : il réordonne les candidats, puis seuls les meilleurs sont gardés.
-        val opinion = if (engineRanked.size > 1) ranker?.rank(engineRanked) else null
+        // Pas d'avis sur les corrections d'espace : le modèle n'a pas été mesuré sur elles.
+        val eligible = engineRanked.size > 1 && engineRanked.none { it.key in editsByKey }
+        val opinion = if (eligible) ranker?.rank(engineRanked)?.let { applyOpinion(engineRanked, it) } else null
         val ranked = (opinion ?: engineRanked).take(config.formsPerPrefix)
         // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins RANKED_MIN_PROB (rapport LM1).
         val minProb = if (opinion == null) settings.prudence.minProb else maxOf(settings.prudence.minProb, RANKED_MIN_PROB)
@@ -234,6 +236,17 @@ class Predictor(
         }
         val bar = bar(raw, span, key, case, result, ranked, active, activeWeights, offered, elided)
         return Prediction(raw, key, case, result, ranked, bar, language.sentenceLanguage, span)
+    }
+
+    /**
+     * De l'avis ne sont retenus que l'ordre et les probabilités : le texte inséré reste celui du moteur. Un avis qui ne
+     * porte pas exactement sur les mêmes candidats (périmé) ou dont une probabilité n'est pas dans [0 ; 1] est ignoré.
+     */
+    private fun applyOpinion(engine: List<Candidate>, opinion: List<Candidate>): List<Candidate>? {
+        val byKey = engine.associateBy { it.key }
+        if (opinion.size != engine.size || opinion.mapTo(HashSet()) { it.key } != byKey.keys) return null
+        if (opinion.any { !(it.probability >= 0.0 && it.probability <= 1.0) }) return null
+        return opinion.map { byKey.getValue(it.key).copy(probability = it.probability) }
     }
 
     /**

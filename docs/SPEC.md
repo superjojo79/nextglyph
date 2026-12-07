@@ -298,6 +298,8 @@ Annulation et refus comme pour une correction : ⌫ restitue **exactement** le t
 
 **Noms de contacts :** un nom ne peut être candidat dominant que si le contexte le justifie (§6.3). Il ne remplace jamais un mot courant valide.
 
+**Second avis neuronal** (facultatif, pas encore proposé dans le clavier ; mesures : `docs/analysis/LM1-modele-neuronal.md`). Un modèle peut réordonner et repondérer les candidats du moteur ; il ne propose aucun mot, et son avis est ignoré s'il ne porte pas sur les mêmes candidats. Les corrections d'espace ne lui sont pas soumises. Un mot reclassé n'est inséré seul par l'espace qu'avec une probabilité d'au moins 0,95 (et le seuil de la prudence s'il est plus haut). Aucun mot tapé n'est gardé en mémoire par le modèle.
+
 ### 5.6 Ponctuation
 
 **Barre de ponctuation.** Juste après une validation, la barre affiche : `,` `.` `?` `!` `:` `…` `'`.

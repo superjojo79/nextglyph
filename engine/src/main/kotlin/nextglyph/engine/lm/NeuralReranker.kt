@@ -9,13 +9,14 @@ import kotlin.math.ln
  * Reclasse les candidats du moteur avec le modèle neuronal (rapport LM1) : `ln p + λ · ln P(mot | contexte)`,
  * renormalisé à la masse que le moteur attribuait aux mêmes candidats. Le modèle ne propose jamais de mot.
  *
- * Une instance par phrase et par fil d'exécution (voir [SentenceScorer]).
+ * Une instance par position de mot (le contexte est fixé à la construction) et par fil d'exécution. [rank] calcule
+ * sur le fil appelant : le clavier devra l'appeler en arrière-plan. Seuls les derniers mots du contexte sont lus.
  *
  * @param context texte de la phrase avant le mot en cours.
  * @param weight λ, réglé à 1,3 sur le corpus d'évaluation.
  */
 class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) : CandidateRanker {
-    private val scorer = SentenceScorer(model, LmWords.split(context))
+    private val scorer = SentenceScorer(model, LmWords.split(context.takeLast(MAX_CONTEXT_CHARS)).takeLast(MAX_CONTEXT_WORDS))
     private val scores = HashMap<String, Double>()
 
     init {
@@ -48,5 +49,7 @@ class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val we
     companion object {
         const val DEFAULT_WEIGHT = 1.3
         private const val FLOOR = 1e-7
+        private const val MAX_CONTEXT_CHARS = 1000
+        private const val MAX_CONTEXT_WORDS = 60
     }
 }

@@ -43,6 +43,25 @@ class NeuralRerankerTest {
     }
 
     @Nested
+    inner class Spellings {
+        @Test
+        fun `une élision en cours et les variantes typographiques sont lues comme à l'entraînement`() {
+            assertThat(LmWords.split("je vois l'")).containsExactly("je", "vois", "l'")
+            assertThat(LmWords.split("qu’")).containsExactly("qu'")
+            assertThat(LmWords.split("lʼarbre peut‑être")).containsExactly("l'", "arbre", "peut-être")
+            assertThat(LmWords.split("e" + 769.toChar() + "te" + 769.toChar())).hasSize(1)
+            assertThat(LmWords.split("les amis' ")).containsExactly("les", "amis")
+        }
+
+        @Test
+        fun `un mot démesuré est inconnu et un long contexte reste borné`() {
+            assertThat(model.encoder.encode("a".repeat(49))).containsExactly(BpeEncoder.UNKNOWN)
+            assertThat(model.encoder.encode("a".repeat(48))).hasSize(48)
+            assertThat(NeuralReranker(model, "ab ".repeat(100_000)).rerank(listOf(a, ab))).hasSize(2)
+        }
+    }
+
+    @Nested
     inner class ErrorCases {
         @Test
         fun `un poids ou un nombre de candidats invalides sont refusés`() {
