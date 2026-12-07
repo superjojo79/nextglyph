@@ -67,7 +67,7 @@ Espagnol et néerlandais (paquets de dictionnaire à télécharger, pas dans l'A
 |---|---|---|---|---|
 | Wikipédia en français, dump `frwiki` du 2026-12-01, `pages-meta-current` (articles et discussions) | https://dumps.wikimedia.org/frwiki/ | CC BY-SA 4.0 (contributeurs de Wikipédia) | Entraînement et test du modèle de [`analysis/LM1-modele-neuronal.md`](analysis/LM1-modele-neuronal.md), par `tools/lm/` | environ 10 Go compressés |
 
-Ni le dump, ni les phrases extraites, ni les poids ne sont versionnés ou distribués. Avant toute distribution d'un modèle, la licence applicable aux poids entraînés sur un texte CC BY-SA reste à vérifier.
+Ni le dump, ni les phrases extraites, ni les poids ne sont versionnés. Le modèle `fr.nglm` (poids seuls) est distribué dans la release `modele-fr-2026-12-07`, listé avec son SHA-256 dans `tools/data/sources.json` et embarqué dans l'APK comme fichier de données séparé. **Classé OK** : le statut juridique de poids entraînés sur un texte CC BY-SA n'étant pas tranché, il est distribué sous **CC BY-SA 4.0** avec attribution à Wikipédia et à Tatoeba (`NOTICE`), ce qui satisfait les deux lectures.
 
 ## Construction des listes de mots
 

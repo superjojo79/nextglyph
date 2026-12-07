@@ -140,12 +140,24 @@ tasks.register<JavaExec>("buildLanguageLexicons") {
 
 // Lexiques binaires exposés aux autres modules (ime : assets de l'APK) sans copie manuelle :
 // configuration sortante portant un attribut d'usage propre, construite par buildLexicons.
+// Modèle neuronal publié en release (data/sources.json, SHA-256 vérifié par fetchData) : embarqué dans l'APK avec les lexiques.
+tasks.register<Sync>("copyNeuralModel") {
+    group = "data"
+    description = "Copie le modèle neuronal téléchargé vers build/neural."
+    dependsOn("fetchData")
+    from(layout.buildDirectory.file("data/fr.nglm"))
+    into(layout.buildDirectory.dir("neural"))
+}
+
 configurations.consumable("lexiconElements") {
     attributes {
         attribute(Usage.USAGE_ATTRIBUTE, objects.named<Usage>("nextglyph-lexicons"))
     }
     outgoing.artifact(layout.buildDirectory.dir("lexicons")) {
         builtBy("buildLexicons")
+    }
+    outgoing.artifact(layout.buildDirectory.dir("neural")) {
+        builtBy("copyNeuralModel")
     }
 }
 

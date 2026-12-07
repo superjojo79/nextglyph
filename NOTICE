@@ -93,4 +93,15 @@ unicode-emoji-json 0.9.0 (emoji list, ime/src/main/assets/emoji.txt)
   under the Unicode License v3, https://www.unicode.org/license.txt
   Changes: reduced to group, emoji and version; "component" group removed.
 
+French neural language model fr.nglm (separate data file in the app)
+  License: Creative Commons Attribution-ShareAlike 4.0 International
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Trained by NextGlyph on:
+  - French Wikipedia, dump frwiki 20261201 (articles and talk pages), by the
+    contributors of Wikipedia, CC BY-SA 4.0, https://dumps.wikimedia.org/frwiki/
+  - French sentences of Tatoeba, by its contributors, CC BY 2.0 France,
+    https://tatoeba.org/
+  Changes: text cleaned and split into words, turned into the weights of a
+  statistical model. The file does not contain the texts.
+
 Details, URLs and checksums: docs/DATA.md and tools/data/sources.json.
