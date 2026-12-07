@@ -18,6 +18,8 @@ import java.util.concurrent.Executor
 class BackgroundRanker(
     private val worker: Executor,
     private val deliver: (() -> Unit) -> Unit,
+    /** Efface, sur [worker], ce que [compute] garde du texte. */
+    private val forget: () -> Unit = {},
     private val compute: (context: String, candidates: List<Candidate>) -> List<Candidate>,
 ) {
     private data class Request(val context: String, val candidates: List<Candidate>)
@@ -53,6 +55,7 @@ class BackgroundRanker(
     fun clear() {
         wanted = null
         answered = null
+        runCatching { worker.execute(forget) }
     }
 
     private fun work(request: Request) {
@@ -73,11 +76,12 @@ class BackgroundRanker(
         fun neural(model: NeuralLm, worker: Executor, deliver: (() -> Unit) -> Unit): BackgroundRanker {
             // Propre au fil de calcul : le contexte n'est lu qu'une fois pour toutes les lettres d'un mot.
             var last: Pair<String, NeuralReranker>? = null
-            return BackgroundRanker(worker, deliver) { context, candidates ->
+            val compute = { context: String, candidates: List<Candidate> ->
                 val known = last?.takeIf { it.first == context } ?: (context to NeuralReranker(model, context))
                 last = known
                 known.second.rerank(candidates)
             }
+            return BackgroundRanker(worker, deliver, { last = null }, compute)
         }
     }
 }

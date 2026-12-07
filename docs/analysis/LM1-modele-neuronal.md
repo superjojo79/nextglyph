@@ -1,6 +1,6 @@
 # LM1 — Un petit modèle de langage neuronal améliore-t-il la prédiction ? (français)
 
-Évaluation hors ligne : **rien n'est intégré au clavier ni à l'APK**. Code : `tools/lm/` (Python, entraînement) et `nextglyph.tools.lm` (Kotlin, inférence et mesures). Reproduire : [`tools/lm/README.md`](../../tools/lm/README.md).
+Évaluation hors ligne (l'intégration, faite ensuite, est décrite au §5.5 de la spécification). Code : `tools/lm/` (Python, entraînement) et `nextglyph.tools.lm` (Kotlin, inférence et mesures). Reproduire : [`tools/lm/README.md`](../../tools/lm/README.md).
 
 ## Conclusion
 

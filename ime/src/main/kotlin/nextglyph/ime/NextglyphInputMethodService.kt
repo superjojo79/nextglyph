@@ -16,6 +16,9 @@ import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import nextglyph.engine.lm.NeuralLmFormatException
+import nextglyph.engine.lm.NeuralLm
+import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.adapt.DistributionSource
 import nextglyph.engine.clipboard.ClipboardHistory
 import nextglyph.engine.clipboard.RecentClip
@@ -61,6 +64,7 @@ import nextglyph.ime.settings.KeyboardSettings
 import nextglyph.ime.settings.SettingsActivity
 import nextglyph.ime.view.KeyboardView
 import java.util.Locale
+import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -96,6 +100,10 @@ class NextglyphInputMethodService : InputMethodService() {
     private var loader: LexiconLoader<Map<String, LexiconSet>>? = null
     private var nextWordModels: Map<String, NgramModel> = emptyMap()
     private var nextWordLoader: LexiconLoader<Map<String, NgramModel>>? = null
+
+    // Second avis neuronal (§5.5) : son fil n'existe que tant que le réglage est actif.
+    private var neuralWorker: ExecutorService? = null
+    private var neuralInstalled = false
 
     /** Génération de la dernière reconstruction demandée : un résultat plus ancien est ignoré. */
     private var stackGeneration = 0
@@ -180,6 +188,7 @@ class NextglyphInputMethodService : InputMethodService() {
             executor,
         ) { handler.post(it) }
         loadDictionaries()
+        updateNeural()
         services.preferences.registerOnSharedPreferenceChangeListener(preferencesListener)
         services.learned.addListener(learnedListener)
         services.contacts.addListener(contactsListener)
@@ -233,6 +242,9 @@ class NextglyphInputMethodService : InputMethodService() {
         loader?.cancel()
         nextWordLoader?.cancel()
         worker?.shutdownNow()
+        // Pas de rafraîchissement de la session pendant la destruction.
+        neuralWorker?.shutdownNow()
+        neuralWorker = null
         decimalPolicy.clear()
         super.onDestroy()
     }
@@ -589,6 +601,59 @@ class NextglyphInputMethodService : InputMethodService() {
         if (languagesChanged) resetLanguage = true
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
+        if (settings.neural != previous.neural || settings.languages != previous.languages) updateNeural()
+    }
+
+    /** Charge le modèle neuronal en arrière-plan si le réglage est actif, sinon le libère. */
+    private fun updateNeural() {
+        stopNeural()
+        // Le modèle est français : sans cette langue, rien n'est chargé.
+        if (!settings.neural || LexiconLanguage.FRENCH !in settings.languages) return
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-neural").apply { isDaemon = true } }
+        neuralWorker = executor
+        executor.execute {
+            // Modèle illisible ou mémoire insuffisante : le clavier continue sans second avis.
+            val model = try {
+                assets.open(NEURAL_MODEL).use { NeuralLm.load(it.readBytes()) }
+            } catch (e: IOException) {
+                Log.w(LOG_TAG, "Modèle neuronal illisible", e)
+                null
+            } catch (e: NeuralLmFormatException) {
+                Log.w(LOG_TAG, "Modèle neuronal invalide", e)
+                null
+            } catch (e: OutOfMemoryError) {
+                Log.w(LOG_TAG, "Mémoire insuffisante pour le modèle neuronal", e)
+                null
+            } ?: return@execute
+            handler.post {
+                // Réglage coupé ou rechargé entre-temps : ce modèle est abandonné.
+                if (neuralWorker !== executor) return@post
+                session.setNeuralRanker(BackgroundRanker.neural(model, executor) { deliverOpinion(executor, it) })
+                neuralInstalled = true
+            }
+        }
+    }
+
+    private fun stopNeural() {
+        if (neuralInstalled) session.setNeuralRanker(null)
+        neuralInstalled = false
+        neuralWorker?.shutdownNow()
+        neuralWorker = null
+    }
+
+    /**
+     * Remet l'avis sur le fil principal. Tant qu'un doigt est posé, rien ne change sous lui ; au-delà de
+     * [OPINION_RETRIES] essais, ou si le modèle a été rechargé, l'avis est abandonné.
+     */
+    private fun deliverOpinion(executor: ExecutorService, action: () -> Unit) {
+        handler.post(object : Runnable {
+            private var retries = OPINION_RETRIES
+
+            override fun run() {
+                if (neuralWorker !== executor) return
+                if (keyboardView?.isTouched != true) action() else if (retries-- > 0) handler.postDelayed(this, OPINION_RETRY_MS)
+            }
+        })
     }
 
     /** Disposition du mode extrême (§5.15) si le réglage « Extrême (expérimental) » est actif, sinon `null`. */
@@ -606,6 +671,10 @@ class NextglyphInputMethodService : InputMethodService() {
     private companion object {
         const val LANGUAGE_SEPARATOR = "+"
         const val LOG_TAG = "Nextglyph"
+        const val NEURAL_MODEL = "fr.nglm"
+        const val OPINION_RETRY_MS = 50L
+        const val OPINION_RETRIES = 40
+
         const val SAVE_DELAY_MS = 3000L
         const val KEY_EMOJI_RECENTS = "emoji_recents"
 

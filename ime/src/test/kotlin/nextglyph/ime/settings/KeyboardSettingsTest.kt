@@ -103,7 +103,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(15).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(16).doesNotHaveDuplicates()
         }
 
         @Test

@@ -294,6 +294,10 @@ class SettingsActivity : Activity() {
             root, R.string.pref_next_word, R.string.pref_next_word_summary, R.string.pref_next_word_info,
             KeyboardSettings.KEY_NEXT_WORD, current.nextWord,
         )
+        toggle(
+            root, R.string.pref_neural, R.string.pref_neural_summary, R.string.pref_neural_info,
+            KeyboardSettings.KEY_NEURAL, current.neural,
+        )
         choice(
             root, R.string.pref_prudence, R.string.pref_prudence_summary, R.string.pref_prudence_info,
             KeyboardSettings.KEY_PRUDENCE, storedName(current.prudence),

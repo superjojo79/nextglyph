@@ -87,6 +87,7 @@ android {
     androidResources {
         noCompress += "nglx"
         noCompress += "ngrm"
+        noCompress += "nglm"
     }
 }
 
@@ -171,7 +172,7 @@ androidComponents {
 }
 
 // Copie fr-lexique.nglx, fr-dicollecte.nglx et en.nglx (LexiconLanguage.ALL_FILES), ainsi que fr.ngrm et en.ngrm (mot suivant, #51),
-// dans les assets de chaque variante. Les entrées viennent de la configuration « lexicons » : Gradle construit donc :tools:buildLexicons au besoin, sans copie manuelle.
+// et le modèle neuronal fr.nglm, dans les assets de chaque variante. Les entrées viennent de la configuration « lexicons » : Gradle construit donc :tools:buildLexicons au besoin, sans copie manuelle.
 abstract class CopyLexiconsTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -186,11 +187,11 @@ abstract class CopyLexiconsTask : DefaultTask() {
     @TaskAction
     fun copy() {
         fileSystem.sync {
-            from(lexicons.asFileTree.matching { include("*.nglx", "*.ngrm") })
+            from(lexicons.asFileTree.matching { include("*.nglx", "*.ngrm", "*.nglm") })
             into(outputDir)
         }
-        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm").filterNot { outputDir.file(it).get().asFile.isFile }
-        check(missing.isEmpty()) { "Lexiques absents de la sortie de :tools:buildLexicons : $missing" }
+        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm").filterNot { outputDir.file(it).get().asFile.isFile }
+        check(missing.isEmpty()) { "Données absentes des sorties de :tools:buildLexicons et :tools:copyNeuralModel : $missing" }
     }
 }
 

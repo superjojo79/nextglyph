@@ -38,6 +38,21 @@ class BackgroundRankerTest {
     }
 
     @Nested
+    inner class Forgetting {
+        @Test
+        fun `un oubli efface aussi ce que le calcul garde, sur son fil`() {
+            var forgotten = 0
+            val ranker = BackgroundRanker({ work += it }, { it() }, { forgotten++ }) { _, c -> c }
+
+            ranker.clear()
+            assertThat(forgotten).isZero()
+            compute()
+
+            assertThat(forgotten).isEqualTo(1)
+        }
+    }
+
+    @Nested
     inner class ErrorCases {
         @Test
         fun `un exécuteur arrêté ne fait pas échouer la saisie et la demande est refaite`() {
