@@ -1,6 +1,7 @@
 package nextglyph.engine.lm
 
 import nextglyph.engine.predict.Candidate
+import nextglyph.engine.predict.CandidateRanker
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -13,7 +14,7 @@ import kotlin.math.ln
  * @param context texte de la phrase avant le mot en cours.
  * @param weight λ, réglé à 1,3 sur le corpus d'évaluation.
  */
-class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) {
+class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) : CandidateRanker {
     private val scorer = SentenceScorer(model, LmWords.split(context))
     private val scores = HashMap<String, Double>()
 
@@ -36,6 +37,8 @@ class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val we
         return head.indices.map { head[it].copy(probability = exps[it] * scale) }
             .sortedByDescending { it.probability } + candidates.drop(top)
     }
+
+    override fun rank(candidates: List<Candidate>): List<Candidate> = rerank(candidates)
 
     private fun score(text: String): Double = scores.getOrPut(text) {
         val words = LmWords.split(text)
