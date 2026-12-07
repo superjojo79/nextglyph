@@ -298,7 +298,7 @@ Annulation et refus comme pour une correction : ⌫ restitue **exactement** le t
 
 **Noms de contacts :** un nom ne peut être candidat dominant que si le contexte le justifie (§6.3). Il ne remplace jamais un mot courant valide.
 
-**Second avis neuronal** (réglage « Prédiction neuronale (bêta) », désactivé par défaut ; modèle `fr.nglm` embarqué dans les deux variantes, CC BY-SA 4.0, `docs/DATA.md` ; mesures : `docs/analysis/LM1-modele-neuronal.md`). Un modèle peut réordonner et repondérer les candidats du moteur ; il ne propose aucun mot, et son avis est ignoré s'il ne porte pas sur les mêmes candidats. Les corrections d'espace ne lui sont pas soumises. Un mot reclassé n'est inséré seul par l'espace qu'avec une probabilité d'au moins 0,95 (et le seuil de la prudence s'il est plus haut). Aucun mot tapé n'est gardé en mémoire par le modèle. Le modèle voit vingt candidats et la phrase en cours, en français seulement. Il est calculé hors du fil de saisie : la barre montre d'abord la proposition du moteur, puis celle de l'avis ; l'espace insère toujours ce que la barre montre, sans jamais attendre le modèle. Un changement de champ oublie l'avis en cours. La barre ne change pas tant qu'un doigt est posé dessus. Quand le second avis est activé, le moteur lit vingt formes par préfixe au lieu de six, même tant que l'avis n'est pas arrivé : le score d'un mot à plusieurs formes peut alors différer légèrement de celui du moteur seul.
+**Second avis neuronal** (réglage « Prédiction neuronale (bêta) », désactivé par défaut ; modèle `fr.nglm` embarqué dans les deux variantes, CC BY-SA 4.0, `docs/DATA.md` ; mesures : `docs/analysis/LM1-modele-neuronal.md`). Un modèle peut réordonner et repondérer les candidats du moteur ; il ne propose aucun mot, et son avis est ignoré s'il ne porte pas sur les mêmes candidats. Les corrections d'espace ne lui sont pas soumises. Un mot reclassé n'est inséré seul par l'espace qu'avec une probabilité d'au moins 0,95 (et le seuil de la prudence s'il est plus haut). Aucun mot tapé n'est gardé en mémoire par le modèle. Le modèle voit vingt candidats et la phrase en cours, en français seulement. Il est calculé hors du fil de saisie : la barre montre d'abord la proposition du moteur, puis celle de l'avis ; l'espace insère toujours ce que la barre montre, sans jamais attendre le modèle. Un changement de champ oublie l'avis en cours. La barre ne change pas tant qu'un doigt est posé sur le clavier. Quand le second avis est activé, le moteur lit vingt formes par préfixe au lieu de six, même tant que l'avis n'est pas arrivé : le score d'un mot à plusieurs formes peut alors différer légèrement de celui du moteur seul.
 
 ### 5.6 Ponctuation
 
@@ -765,6 +765,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Espace large | `?123`, `↵`, `⌫` à 0,8 u, espace élargie, écrans ≥ 400 dp (§5.1) | Désactivé |
 | Validation par espace | Oui / Non | Oui |
 | Prédiction du mot suivant | Oui / Non (§5.4, §10.3) | Oui |
+| Prédiction neuronale (bêta) | Oui / Non (§5.5, français seulement) | Non |
 | Prudence de la validation | Prudente / Normale / Audacieuse (modifie les seuils `minProb` et `minRatio` du §5.5) | Normale |
 | Typographie française | Oui / Non | Oui |
 | Double espace → point | Oui / Non | Oui |

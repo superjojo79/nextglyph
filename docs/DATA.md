@@ -61,7 +61,7 @@ Espagnol et néerlandais (paquets de dictionnaire à télécharger, pas dans l'A
 - **Tatoeba.** Le fichier est une exportation hebdomadaire écrasée à chaque semaine : son SHA-256 devient obsolète au prochain export. Voir « Points d'attention » plus bas.
 - **Dicollecte.** La page de téléchargement de grammalecte.net ne mentionne pas de licence pour les dictionnaires : elle est indiquée dans `README_dict_fr.txt` de l'archive. Le programme Grammalecte lui-même est sous GPL 3 et n'est **pas** utilisé.
 
-### Évaluation d'un modèle neuronal (modèle neuronal)
+### Modèle neuronal (évaluation et distribution)
 
 | Source | URL | Licence | Usage | Taille |
 |---|---|---|---|---|

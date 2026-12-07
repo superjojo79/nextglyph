@@ -103,6 +103,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
     // Second avis neuronal (§5.5) : son fil n'existe que tant que le réglage est actif.
     private var neuralWorker: ExecutorService? = null
+    private var neuralInstalled = false
 
     /** Génération de la dernière reconstruction demandée : un résultat plus ancien est ignoré. */
     private var stackGeneration = 0
@@ -241,7 +242,9 @@ class NextglyphInputMethodService : InputMethodService() {
         loader?.cancel()
         nextWordLoader?.cancel()
         worker?.shutdownNow()
-        stopNeural()
+        // Pas de rafraîchissement de la session pendant la destruction.
+        neuralWorker?.shutdownNow()
+        neuralWorker = null
         decimalPolicy.clear()
         super.onDestroy()
     }
@@ -598,13 +601,14 @@ class NextglyphInputMethodService : InputMethodService() {
         if (languagesChanged) resetLanguage = true
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
-        if (settings.neural != previous.neural) updateNeural()
+        if (settings.neural != previous.neural || settings.languages != previous.languages) updateNeural()
     }
 
     /** Charge le modèle neuronal en arrière-plan si le réglage est actif, sinon le libère. */
     private fun updateNeural() {
         stopNeural()
-        if (!settings.neural) return
+        // Le modèle est français : sans cette langue, rien n'est chargé.
+        if (!settings.neural || LexiconLanguage.FRENCH !in settings.languages) return
         val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-neural").apply { isDaemon = true } }
         neuralWorker = executor
         executor.execute {
@@ -623,22 +627,31 @@ class NextglyphInputMethodService : InputMethodService() {
             } ?: return@execute
             handler.post {
                 // Réglage coupé ou rechargé entre-temps : ce modèle est abandonné.
-                if (neuralWorker === executor) session.setNeuralRanker(BackgroundRanker.neural(model, executor, ::deliverOpinion))
+                if (neuralWorker !== executor) return@post
+                session.setNeuralRanker(BackgroundRanker.neural(model, executor) { deliverOpinion(executor, it) })
+                neuralInstalled = true
             }
         }
     }
 
     private fun stopNeural() {
-        session.setNeuralRanker(null)
+        if (neuralInstalled) session.setNeuralRanker(null)
+        neuralInstalled = false
         neuralWorker?.shutdownNow()
         neuralWorker = null
     }
 
-    /** Remet l'avis sur le fil principal ; tant qu'un doigt est sur la barre, elle ne change pas sous lui. */
-    private fun deliverOpinion(action: () -> Unit) {
+    /**
+     * Remet l'avis sur le fil principal. Tant qu'un doigt est posé, rien ne change sous lui ; au-delà de
+     * [OPINION_RETRIES] essais, ou si le modèle a été rechargé, l'avis est abandonné.
+     */
+    private fun deliverOpinion(executor: ExecutorService, action: () -> Unit) {
         handler.post(object : Runnable {
+            private var retries = OPINION_RETRIES
+
             override fun run() {
-                if (keyboardView?.isBarTouched == true) handler.postDelayed(this, OPINION_RETRY_MS) else action()
+                if (neuralWorker !== executor) return
+                if (keyboardView?.isTouched != true) action() else if (retries-- > 0) handler.postDelayed(this, OPINION_RETRY_MS)
             }
         })
     }
@@ -660,6 +673,7 @@ class NextglyphInputMethodService : InputMethodService() {
         const val LOG_TAG = "Nextglyph"
         const val NEURAL_MODEL = "fr.nglm"
         const val OPINION_RETRY_MS = 50L
+        const val OPINION_RETRIES = 40
 
         const val SAVE_DELAY_MS = 3000L
         const val KEY_EMOJI_RECENTS = "emoji_recents"

@@ -285,8 +285,15 @@ class KeyboardView(context: Context) : View(context) {
     private var barPressed = NONE
     private var barLongPressed = false
 
-    /** Un doigt est posé sur la barre de suggestions. */
-    val isBarTouched: Boolean get() = barPointer != NONE
+    /** Un doigt est posé sur le clavier : ce qu'il vise ne doit pas changer sous lui. */
+    var isTouched = false
+        private set
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        isTouched = action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL
+        return super.dispatchTouchEvent(event)
+    }
 
     // Tiroir `>` de la barre (issue #70) : état logique, avancement de l'animation, défilement et appui en cours.
     private var drawerOpen = false
@@ -1049,6 +1056,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        isTouched = false
         context.getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(explorationListener)
         cancelPointers(now())
         removeCallbacks(longPress)
