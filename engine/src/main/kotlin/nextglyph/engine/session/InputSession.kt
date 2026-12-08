@@ -1092,7 +1092,13 @@ class InputSession(
         if (lang == null || !field.composes || selectionLength > 0 || !field.prediction.nextWordEnabled) return emptyList()
         val after = target.textAfterCursor(1)
         if (!after.isNullOrEmpty() && after[0].isLetterOrDigit()) return emptyList()
-        return predictor.suggest(target.textBeforeCursor(NextWordContext.LOOKBACK), lang, capitalize)
+        val before = target.textBeforeCursor(NextWordContext.LOOKBACK)
+        // La barre des raccourcis de champ remplace les mots : rien à confier au modèle.
+        val ranker = neural?.takeUnless { finished || field.shortcuts.isNotEmpty() }?.takeIf { lang.sentenceLanguage == LexiconLanguage.FRENCH }
+        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(LexiconLanguage.FRENCH, NextWordPredictor.NEURAL_FREQUENT).orEmpty()
+        // La phrase n'est lue que si le n-gramme a quelque chose à reclasser.
+        val opinion = ranker?.let { background -> CandidateRanker { background.forContext(sentenceBefore("")).rank(it) } }
+        return predictor.suggest(before, lang, capitalize, opinion, frequent)
     }
 
     private fun bar(p: Prediction?, following: List<Suggestion>): Bar = when {

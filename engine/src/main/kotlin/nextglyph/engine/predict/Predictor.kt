@@ -101,6 +101,15 @@ class Predictor(
         confusions.models = LinkedHashMap(models)
     }
 
+    private val frequent = HashMap<String, List<String>>()
+
+    /** Les [limit] mots les plus fréquents de la langue [code] (vide si elle n'est pas active). */
+    fun frequentWords(code: String, limit: Int): List<String> {
+        val i = languages.indexOf(code)
+        if (i < 0) return emptyList()
+        return frequent.getOrPut("$code:$limit") { sets[i].completions("", limit).map { it.form }.distinct() }
+    }
+
     /** État de langue de départ, [preferred] étant la langue préférée (§10.6, §14). */
     fun initialLanguageState(preferred: String): LanguageState =
         LanguageState.initial(languages, preferred, config.languageWindow, config.languagePrior, config.preferredLanguageShare)
