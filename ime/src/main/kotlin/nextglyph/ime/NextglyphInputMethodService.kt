@@ -42,6 +42,7 @@ import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.LearnedData
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.ngram.NextWordPredictor
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.InMemoryRejectionStore
 import nextglyph.engine.profile.DecimalSeparatorPolicy
@@ -555,8 +556,11 @@ class NextglyphInputMethodService : InputMethodService() {
         val layout = KeyboardLayouts.of(layoutKind).let { if (wideSpace()) KeyboardLayouts.widenSpace(it) else it }
         val rejections = data?.rejections ?: InMemoryRejectionStore()
         val generation = ++stackGeneration
+        val neural = settings.neural
         executor.execute {
             val stack = PredictionStack.build(base, layout, personal, contacts, rejections = rejections)
+            // Calculés ici plutôt qu'à la première espace, sur le fil principal.
+            if (neural) stack.base.frequentWords(LexiconLanguage.FRENCH, NextWordPredictor.NEURAL_FREQUENT)
             handler.post { if (generation == stackGeneration) installPredictors(stack) }
         }
     }
