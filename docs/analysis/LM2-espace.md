@@ -8,6 +8,7 @@ Question : après les premiers essais sur téléphone, l'espace corrige-t-il mie
 - Corpus : 3 000 phrases Tatoeba de la partition de test et 3 000 phrases de discussions Wikipédia jamais vues par le modèle (les mêmes que LM1).
 - Chaque mot est tapé en entier avec le modèle gaussien `GaussianTapModel` sur l'AZERTY au repos, d'écart type σ (en largeur de touche), puis le moteur décide comme à l'appui sur l'espace, avec les positions des frappes. Les mots précédents de la phrase sont supposés justes. Les tirages sont identiques entre les décisions comparées.
 - « Rétablis » : part des mots mal tapés que l'espace remet en place. « Remplacés par un autre » : part des mots mal tapés remplacés par un mot faux. « Bien tapés abîmés » : part des mots sans faute que l'espace change à tort.
+- L'avis du modèle est supposé arrivé avant l'espace. Sur le téléphone il est calculé à part : une espace tapée avant lui suit la décision du moteur seul. Le gain réel est donc au plus celui mesuré ici.
 - Limites : les dispositions du mode extrême (touches de tailles inégales) ne sont pas simulées ; le texte est en minuscules et sans ponctuation ; les mots validés par un tap dans la barre ne sont pas comptés ; le modèle de frappe gaussien n'est pas calé sur des frappes réelles.
 
 ## Défaut trouvé par la mesure
