@@ -10,16 +10,18 @@ package nextglyph.engine.predict
  * @property confusionShare part minimale de la forme proposée parmi les formes confondues après le mot précédent
  *   pour qu'une confusion (`a`/`à`, `ces`/`ses`, issue #55) soit corrigée sans demander à l'utilisateur.
  * @property confusionCount nombre minimal d'occurrences du mot précédent suivi d'une des formes confondues.
+ * @property rankedMinProb probabilité minimale du premier candidat quand le second avis neuronal les a reclassés
+ *   (rapport LM2 : à ce seuil, l'avis ne remplace à tort guère plus souvent que le moteur seul, et corrige davantage).
  */
-enum class Prudence(val minProb: Double, val minRatio: Double, val confusionShare: Double, val confusionCount: Int) {
+enum class Prudence(val minProb: Double, val minRatio: Double, val confusionShare: Double, val confusionCount: Int, val rankedMinProb: Double) {
     /** Prudente : 0,80 et 3,0 ; confusions : part 0,99 sur au moins 50 occurrences. */
-    CAUTIOUS(0.80, 3.0, 0.99, 50),
+    CAUTIOUS(0.80, 3.0, 0.99, 50, 0.98),
 
     /** Normale (défaut) : 0,70 et 2,0 ; confusions : part 0,98 sur au moins 30 occurrences. */
-    NORMAL(0.70, 2.0, 0.98, 30),
+    NORMAL(0.70, 2.0, 0.98, 30, 0.95),
 
     /** Audacieuse : 0,60 et 1,5 ; confusions : part 0,97 sur au moins 20 occurrences. */
-    BOLD(0.60, 1.5, 0.97, 20),
+    BOLD(0.60, 1.5, 0.97, 20, 0.95),
 }
 
 /**

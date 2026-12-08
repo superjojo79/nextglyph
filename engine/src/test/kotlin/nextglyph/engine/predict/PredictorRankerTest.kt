@@ -95,6 +95,15 @@ class PredictorRankerTest {
         }
 
         @Test
+        fun `en prudence prudente le seuil d'un mot reclassé monte à 0,98`() {
+            val cautious = PredictionSettings(prudence = Prudence.CAUTIOUS)
+            fun case(top: Double) = predictor.predict("bon", state, cautious, ranker = reversed(top)).case
+
+            assertThat(case(0.979)).isEqualTo(SpaceCase.LITERAL)
+            assertThat(case(0.98)).isEqualTo(SpaceCase.DOMINANT)
+        }
+
+        @Test
         fun `l'avis n'est pas demandé pour un seul candidat`() {
             val single = Predictor(mapOf("fr" to LexiconSet(LexiconFixtures.lexicon(listOf("bonjour" to 10L)))), KeyboardLayouts.AZERTY)
 

@@ -132,7 +132,7 @@ private fun wikiNgram(data: Path): NgramModel {
 private fun words(wordLists: Path, count: Int): List<String> =
     Files.readAllLines(wordLists.resolve("fr.tsv")).take(count).map { it.substringBefore('\t').lowercase(Locale.ROOT) }
 
-private fun lines(data: Path, kind: String): List<String> =
+internal fun lines(data: Path, kind: String): List<String> =
     Files.list(data).use { files -> files.filter { it.fileName.toString().matches(Regex("test-\\d+-$kind\\.txt")) }.sorted().toList() }
         .flatMap(Files::readAllLines)
 
@@ -140,7 +140,7 @@ private fun lines(data: Path, kind: String): List<String> =
  * Écarte les phrases de test qui partagent [SHINGLE] mots d'affilée avec l'entraînement (messages types recopiés
  * d'une page à l'autre, citations) ou se répètent entre elles : elles mesureraient la mémoire, pas la prédiction.
  */
-private fun unseen(data: Path, lines: List<String>): List<String> {
+internal fun unseen(data: Path, lines: List<String>): List<String> {
     val candidates = lines.indices.sortedBy { SentencePartition.mix(it.toLong()) }.asSequence()
         .map { lines[it] }.distinct().filter { it.split(' ').size in 3..40 }.take(CANDIDATE_SENTENCES).toList()
     val wanted = candidates.flatMapTo(HashSet()) { shingles(it) }
@@ -165,7 +165,7 @@ private fun shingles(line: String): List<String> {
 }
 
 /** Échantillon déterministe de phrases de 3 à 40 mots. */
-private fun sample(lines: List<String>, split: (String) -> List<String>): List<List<TestWord>> =
+internal fun sample(lines: List<String>, split: (String) -> List<String>): List<List<TestWord>> =
     lines.indices.sortedBy { SentencePartition.mix(it.toLong()) }.asSequence()
         .map { split(lines[it]).filter(String::isNotEmpty) }
         .filter { it.size in 3..40 }

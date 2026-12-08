@@ -432,7 +432,25 @@ pitest {
         "nextglyph.tools.lm.Ranker*",
         "nextglyph.tools.lm.LmBenchmark*",
         "nextglyph.tools.lm.AnalyzeLmMainKt*",
+        "nextglyph.tools.lm.SpaceNoise*",
     )
+}
+
+tasks.register<JavaExec>("analyzeLmSpaces") {
+    group = "data"
+    description = "Mesure la validation par espace avec des frappes imprécises, avec et sans modèle neuronal."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.lm.SpaceNoiseKt")
+    maxHeapSize = "14g"
+    args(
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.buildDirectory.dir("corpus").get().asFile.path,
+        layout.buildDirectory.dir("lexicons").get().asFile.path,
+        layout.projectDirectory.dir("lm/data").asFile.path,
+        layout.buildDirectory.file("analysis/LM2-results.md").get().asFile.path,
+    )
+    outputs.upToDateWhen { false }
 }
 
 // Trace de saisie (candidats du moteur) pour le micro-benchmark : tools/lm/data/bench/trace.txt.

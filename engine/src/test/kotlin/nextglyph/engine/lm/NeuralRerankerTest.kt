@@ -105,6 +105,14 @@ class NeuralRerankerTest {
         }
 
         @Test
+        fun `une masse du moteur supérieure à 1 ne donne jamais une probabilité supérieure à 1`() {
+            val result = NeuralReranker(model, "a", 50.0).rerank(listOf(Candidate("a", "a", 0.9), Candidate("ab", "ab", 0.2)))
+
+            assertThat(result.first().probability).isLessThanOrEqualTo(1.0)
+            assertThat(result.sumOf { it.probability }).isCloseTo(1.0, offset(1e-9))
+        }
+
+        @Test
         fun `une probabilité nulle ne produit pas de valeur indéfinie`() {
             val result = reranker().rerank(listOf(Candidate("a", "a", 0.0), Candidate("ab", "ab", 0.0)))
 
