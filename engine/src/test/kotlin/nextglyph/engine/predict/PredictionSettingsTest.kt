@@ -33,6 +33,7 @@ class PredictionSettingsTest {
         fun `prudence - seuils 0,8 0,7 0,6`() {
             assertThat(Prudence.entries.map { it.minProb }).containsExactly(0.80, 0.70, 0.60)
             assertThat(Prudence.entries.map { it.minRatio }).containsExactly(3.0, 2.0, 1.5)
+            assertThat(Prudence.entries.map { it.rankedMinProb }).containsExactly(0.98, 0.95, 0.95)
         }
 
         @Test

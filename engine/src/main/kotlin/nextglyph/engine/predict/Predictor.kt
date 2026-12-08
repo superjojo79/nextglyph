@@ -208,8 +208,8 @@ class Predictor(
         val eligible = submitted.size > 1 && engineRanked.take(config.formsPerPrefix).none { it.key in editsByKey }
         val opinion = if (eligible) ranker?.rank(submitted)?.let { applyOpinion(submitted, it) } else null
         val ranked = (opinion ?: engineRanked).take(config.formsPerPrefix)
-        // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins RANKED_MIN_PROB (rapport LM1).
-        val minProb = if (opinion == null) settings.prudence.minProb else maxOf(settings.prudence.minProb, RANKED_MIN_PROB)
+        // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins rankedMinProb (rapport LM2).
+        val minProb = if (opinion == null) settings.prudence.minProb else settings.prudence.rankedMinProb
         val p1 = ranked.getOrNull(0)?.probability ?: 0.0
         val p2 = ranked.getOrNull(1)?.probability ?: 0.0
         val top = ranked.firstOrNull()
@@ -722,9 +722,8 @@ class Predictor(
     }
 
     private companion object {
-        /** Candidats soumis au second avis, et probabilité minimale pour insérer seul un mot reclassé. */
+        /** Candidats soumis au second avis. */
         const val RANKER_POOL = 20
-        const val RANKED_MIN_PROB = 0.95
 
         const val BAR_SIZE = 3
         const val COMMA = ","

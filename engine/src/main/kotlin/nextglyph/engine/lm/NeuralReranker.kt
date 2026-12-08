@@ -25,7 +25,7 @@ class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val we
 
     /**
      * Les [top] premiers de [candidates] (ordre du moteur) reclassés, suivis des autres inchangés.
-     * Seuls l'ordre et les probabilités changent ; la somme des probabilités est conservée.
+     * Seuls l'ordre et les probabilités changent ; la somme des probabilités est conservée, bornée à 1.
      */
     fun rerank(candidates: List<Candidate>, top: Int = Int.MAX_VALUE): List<Candidate> {
         require(top >= 1) { "Il faut reclasser au moins un candidat ($top)." }
@@ -34,7 +34,9 @@ class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val we
         val combined = head.map { ln(maxOf(it.probability, FLOOR)) + weight * score(it.text) }
         val max = combined.max()
         val exps = combined.map { exp(it - max) }
-        val scale = head.sumOf { it.probability } / exps.sum()
+        // Le moteur peut compter deux lectures d'un même mot : sa masse dépasse alors 1 et le mot favori du modèle
+        // recevrait une probabilité supérieure à 1, que le prédicteur refuse.
+        val scale = minOf(head.sumOf { it.probability }, 1.0) / exps.sum()
         return head.indices.map { head[it].copy(probability = exps[it] * scale) }
             .sortedByDescending { it.probability } + candidates.drop(top)
     }
