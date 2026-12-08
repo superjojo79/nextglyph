@@ -433,6 +433,9 @@ pitest {
         "nextglyph.tools.lm.LmBenchmark*",
         "nextglyph.tools.lm.AnalyzeLmMainKt*",
         "nextglyph.tools.lm.SpaceNoise*",
+        "nextglyph.tools.lm.SpaceMeasure*",
+        "nextglyph.tools.lm.Tally*",
+        "nextglyph.tools.lm.Spy*",
     )
 }
 
