@@ -6,6 +6,8 @@
 
 # NextGlyph
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17128/badge)](https://www.bestpractices.dev/projects/17128)
+
 NextGlyph is an adaptive, open source Android keyboard. It keeps a compact AZERTY or QWERTY layout that is easy to recognize and, with each letter typed, highlights the letters that can still form a valid word.
 
 - Goal: gain speed and screen space without sacrificing comfort.
