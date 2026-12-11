@@ -4,6 +4,8 @@
 
 # NextGlyph
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17128/badge)](https://www.bestpractices.dev/projects/17128)
+
 **Français** | [English](README.en.md)
 
 Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWERTY compacte et facile à reconnaître, et met en avant, à chaque lettre tapée, les lettres qui peuvent encore former un mot valide.
