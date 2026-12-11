@@ -10,6 +10,7 @@ Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWE
 
 - Objectif : gagner en vitesse et en place à l'écran, sans perte de confort.
 - Langues : français et anglais, actives ensemble ; espagnol et néerlandais en paquets de dictionnaires téléchargeables ou importables (jusqu'à 3 langues actives).
+- Prédiction neuronale (bêta, facultative, français) : un petit modèle de 2,6 Mo, sur l'appareil, réordonne les mots proposés (+3 à +7 points de frappes économisées en simulation).
 - Mode extrême (expérimental, facultatif) : les lettres qui ne peuvent pas prolonger le mot sont désactivées et la zone de frappe des autres s'agrandit.
 - Respect de la vie privée : tout reste sur l'appareil ; aucune permission réseau dans la variante F-Droid (la variante Google Play n'utilise INTERNET que pour la mise à jour facultative des dictionnaires, à la demande).
 
@@ -31,7 +32,7 @@ Aperçu animé ci-dessus ; version complète en [MP4 (français)](docs/media/nex
 
 | Canal | État |
 | --- | --- |
-| [GitHub Releases](https://github.com/superjojo79/nextglyph/releases) | Disponible : version 0.2.0, APK signé |
+| [GitHub Releases](https://github.com/superjojo79/nextglyph/releases) | Disponible : version 0.3.0, APK signé |
 | F-Droid | Inclusion en cours de revue |
 | Google Play | Test fermé en préparation |
 
