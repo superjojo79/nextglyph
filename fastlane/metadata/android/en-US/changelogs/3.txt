@@ -1,0 +1,4 @@
+• Neural prediction (beta, off by default): a small 2.6 MB French model, bundled and run on the device, reorders suggested words, next-word predictions and corrections.
+• Spanish and Dutch: dictionary packs, up to 3 active languages.
+• More reliable space correction with imprecise taps (stricter threshold for the "Cautious" level).
+• English frequencies fixed (fewer first names from example sentences).
