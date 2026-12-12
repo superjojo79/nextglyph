@@ -598,6 +598,7 @@ class InputSession(
     fun onEnter() {
         undo = null
         editState = EditState.INITIAL
+        learnFreeWordBeforeEnter()
         free.endWord()
         learning?.onWordEnded()
         if (field.enter == EnterBehavior.NewLine) {
@@ -896,6 +897,20 @@ class InputSession(
         }
         free.endWord()
         finishComposing()
+    }
+
+    /**
+     * `↵` juste après un mot libre (`✦`, §5.15) : le texte reste tel quel (aucune correction n'est appliquée), mais le mot
+     * inconnu est adopté au dictionnaire personnel comme à l'espace ; sinon la touche d'envoi d'une messagerie le
+     * perdrait toujours.
+     */
+    private fun learnFreeWordBeforeEnter() {
+        if (free.mode != FreeMode.WORD || !field.readsText) return
+        val typed = currentPrediction() ?: return
+        val language = language ?: return
+        val literal = literalIfFree(typed) ?: return
+        if (literal === typed) return
+        learnValidated(typed, literal, language)
     }
 
     /**

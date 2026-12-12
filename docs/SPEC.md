@@ -466,7 +466,7 @@ Le décodage utilise toujours l'état logique du préfixe courant, même si l'im
 - **double appui** (dans le délai de double appui du système) **ou appui long** (menu à une case `🔒`) : **verrouillé** (cadenas affiché), avec le comportement normal de NextGlyph : validation et correction habituelles. Un appui le lève ; le verrou est **levé à chaque nouveau champ** ;
 - état exposé à TalkBack comme « lettres libres, pour un mot / verrouillées ».
 
-**Adoption.** Un mot libre validé sans annulation est **adopté** dans le dictionnaire personnel (§10.5), s'il n'est pas déjà connu, avec les mêmes exclusions que partout (incognito, mot de passe, `NO_SUGGESTIONS`) et selon les mêmes règles de forme ; ⌫ juste après la validation l'annule et l'écarte. Il n'attend donc pas `learn.minOccurrences` validations.
+**Adoption.** Un mot libre validé sans annulation est **adopté** dans le dictionnaire personnel (§10.5), s'il n'est pas déjà connu, avec les mêmes exclusions que partout (incognito, mot de passe, `NO_SUGGESTIONS`) et selon les mêmes règles de forme ; ⌫ juste après la validation l'annule et l'écarte. Il n'attend donc pas `learn.minOccurrences` validations. `↵` tapée juste après le mot (envoi d'un message) l'adopte aussi, sans rien changer au texte ; verrouillé (`✦` double appui), le mode garde la validation normale, donc l'adoption normale (§10.5).
 
 **Accessibilité.** Le mode est inactif sous TalkBack ; pour les autres technologies d'assistance, une lettre inactive est décrite « inactive » et n'est pas activable.
 
