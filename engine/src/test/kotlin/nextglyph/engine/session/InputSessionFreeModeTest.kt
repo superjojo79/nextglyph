@@ -135,6 +135,15 @@ class InputSessionFreeModeTest {
         }
 
         @Test
+        fun `un mot libre dont ✦ est pressée en milieu de mot est adopté`() {
+            val s = setup()
+            s.type("myrm", offset = null)
+            s.free()
+            s.type("acta le ", offset = null)
+            assertThat(data.personal.contains("myrmacta", "fr")).isTrue()
+        }
+
+        @Test
         fun `un mot libre validé par ponctuation est adopté`() {
             val s = setup()
             s.free()
