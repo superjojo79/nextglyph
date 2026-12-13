@@ -54,6 +54,8 @@ class AnalyzeNoisyCliTest {
 
             assertThat(code).isEqualTo(AnalyzeNoisyCli.EXIT_OK)
             assertThat(out).contains("Résultats écrits dans")
+            assertThat(out).containsPattern("\\[[0-9]{1,3} s\\] NC1 en").containsPattern("\\[[0-9]{1,3} s\\] NC1 fr")
+            assertThat(out).containsPattern("\\([0-9]{1,3} s\\)")
             assertThat(Files.readString(root.resolve("out/NC1.md"))).contains("(NC1)", "Durée de l'analyse")
         }
 

@@ -111,7 +111,7 @@ class ExtremeBlockSimulation(
     }
 
     /** Masse de chaque lettre `a`–`z` après [typed] (lexique seul, plus [kappa] fois celle des préfixes voisins pondérés). */
-    private fun probabilities(typed: String, taps: List<TypedTap>, kappa: Double): DoubleArray {
+    internal fun probabilities(typed: String, taps: List<TypedTap>, kappa: Double): DoubleArray {
         val result = DoubleArray(LETTERS)
         val base = lexicons.distribution(typed)
         if (!base.isUnknownPrefix) for (c in 'a'..'z') result[c - 'a'] = base.probability(c) * base.totalMass
@@ -133,7 +133,7 @@ class ExtremeBlockSimulation(
     }
 
     /** Plus petit ensemble de lettres de masse cumulée au moins `1 − ε` ; toutes les lettres au premier rang ou sans masse. */
-    private fun activeSet(probabilities: DoubleArray, first: Boolean): BooleanArray {
+    internal fun activeSet(probabilities: DoubleArray, first: Boolean): BooleanArray {
         val total = probabilities.sum()
         if (first || total <= 0.0) return BooleanArray(LETTERS) { true }
         val order = probabilities.indices.filter { probabilities[it] > 0.0 }.sortedByDescending { probabilities[it] }
@@ -148,7 +148,7 @@ class ExtremeBlockSimulation(
     }
 
     /** Noyau de la case touchée si elle est active, sinon la lettre active qui maximise `ln N + λ ln max(r, minPrior)`. */
-    private fun decode(tap: TypedTap, active: BooleanArray, probabilities: DoubleArray): Char {
+    internal fun decode(tap: TypedTap, active: BooleanArray, probabilities: DoubleArray): Char {
         if (tap.letter in 'a'..'z' && active[tap.letter - 'a'] && abs(tap.dx) <= CORE && abs(tap.dy) <= CORE) return tap.letter
         val peak = probabilities.max()
         var best = '?'

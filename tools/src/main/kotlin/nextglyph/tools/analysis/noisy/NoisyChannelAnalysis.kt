@@ -128,7 +128,7 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
         return NoisyChannelReport(config).render(results)
     }
 
-    private fun experiment(input: SpaceInput, sigma: Double): NoisyExperiment {
+    internal fun experiment(input: SpaceInput, sigma: Double): NoisyExperiment {
         val started = System.nanoTime()
         val language = input.input.language
         val layout = KeyboardLayouts.of(EngineAnalysis.layoutKind(input.input.layout))
@@ -184,9 +184,6 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
 
     private fun keep(index: Int, total: Int): Boolean = keepFor(index, total, config.sentences)
 
-    private fun keepFor(index: Int, total: Int, wanted: Int): Boolean =
-        total <= wanted || Math.floorMod(SentencePartition.mix(index.toLong()), total.toLong()) < wanted
-
     private inner class Trial(
         val code: String,
         val set: LexiconSet,
@@ -238,8 +235,6 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
             return nextglyph.tools.analysis.SimulatedWord(word, taps)
         }
 
-        private fun isPlain(key: String) = key.isNotEmpty() && key.all { it in 'a'..'z' }
-
         /** Un mot tapé avec les fautes du modèle gaussien, décodé par le moteur et par chaque variante du canal bruité. */
         private fun word(previous: String?, intended: String, clean: Boolean = false) {
             val typedWord = if (clean) cleanWord(intended) else model.type(intended, random)
@@ -281,13 +276,13 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
                 for ((label, context) in listOf("unigramme" to null, "bigramme" to previous)) {
                     val scored = hypotheses.map { it to prior.logPrior(context, it.word, it.logPrior) + it.logLikelihood - it.logPrior }
                         .sortedByDescending { it.second }
-                    record("canal bruité d≤$k, $label", groups, scored.indexOfFirst { it.first.word == intended }, posteriors(scored.map { it.second }, oov, scored.map { it.first.word }, intended))
+                    record("canal bruité d≤$k, $label", groups, scored.indexOfFirst { it.first.word == intended }, posteriors(taus, scored.map { it.second }, oov, scored.map { it.first.word }, intended))
                 }
             }
             // Mêmes hypothèses que d≤2 avec bigramme, plus les coupures : mesure les fausses coupures de mots isolés.
             val withSplits = (all.filter { it.errors <= SPLIT_ERRORS }.map { it.word to prior.logPrior(previous, it.word, it.logPrior) + it.logLikelihood - it.logPrior } +
                 splitHypotheses(typed, taps, previous, SPLIT_ERRORS)).sortedByDescending { it.second }
-            record("canal bruité d≤$SPLIT_ERRORS, bigramme + coupures", groups, withSplits.indexOfFirst { it.first == intended }, posteriors(withSplits.map { it.second }, oov, withSplits.map { it.first }, intended))
+            record("canal bruité d≤$SPLIT_ERRORS, bigramme + coupures", groups, withSplits.indexOfFirst { it.first == intended }, posteriors(taus, withSplits.map { it.second }, oov, withSplits.map { it.first }, intended))
         }
 
         private fun literalLogLikelihood(typed: String, taps: List<TypedTap?>): Double =
@@ -320,38 +315,9 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
             return out
         }
 
-        /** Issue de chaque seuil : le meilleur mot est-il le voulu, et sa probabilité a posteriori atteint-elle le seuil. */
-        private fun posteriors(scores: List<Double>, oov: Double, words: List<String>, intended: String): IntArray {
-            val out = IntArray(taus.size)
-            if (scores.isEmpty()) return out
-            val top = scores[0]
-            val total = scores.sumOf { exp(it - max(top, oov)) } + exp(oov - max(top, oov))
-            val posterior = exp(top - max(top, oov)) / total
-            for ((i, tau) in taus.withIndex()) {
-                if (posterior >= tau) out[i] = if (words[0] == intended) MethodTally.FIXED else MethodTally.WRONG
-            }
-            return out
-        }
-
         private fun record(method: String, groups: List<String>, rank: Int, outcomes: IntArray) {
             val byGroup = result.tallies.getOrPut(method) { LinkedHashMap() }
             for (group in groups) byGroup.getOrPut(group) { MethodTally(taus.size) }.add(rank, outcomes)
-        }
-
-        /**
-         * Groupes d'un mot tapé hors lexique : faute à corriger (mot voulu au lexique, 1, 2 ou 3 lettres fausses,
-         * puis par longueur) ou mot hors lexique tapé juste, qu'il ne faut pas toucher.
-         */
-        private fun groupsOf(intended: String, errors: Int, intendedKnown: Boolean): List<String>? {
-            if (!intendedKnown) return if (errors == 0) listOf("hors lexique, tapé juste (ne pas toucher)") else null
-            if (errors == 0) return null
-            val bucket = "faute : ${minOf(errors, 3)}${if (errors >= 3) "+" else ""} lettre(s) fausse(s)"
-            val length = when {
-                intended.length <= 3 -> "1-3 lettres"
-                intended.length <= 5 -> "4-5 lettres"
-                else -> "6 lettres et plus"
-            }
-            return listOf(bucket, "$bucket, mot de $length")
         }
 
         /** Deux mots voisins tapés collés (espace oubliée) ou avec une lettre voisine de la barre d'espace à la place de l'espace. */
@@ -382,7 +348,7 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
                 val oov = ln(config.oovPrior) + literalLogLikelihood(typed, taps)
                 val hypotheses = (decoder.decode(typed, taps, SPLIT_ERRORS).map { it.word to prior.logPrior(before, it.word, it.logPrior) + it.logLikelihood - it.logPrior } +
                     splitHypotheses(typed, taps, before, SPLIT_ERRORS)).sortedByDescending { it.second }
-                record("espaces, canal bruité d≤$SPLIT_ERRORS, bigramme", groups, hypotheses.indexOfFirst { it.first == intended }, posteriors(hypotheses.map { it.second }, oov, hypotheses.map { it.first }, intended))
+                record("espaces, canal bruité d≤$SPLIT_ERRORS, bigramme", groups, hypotheses.indexOfFirst { it.first == intended }, posteriors(taus, hypotheses.map { it.second }, oov, hypotheses.map { it.first }, intended))
             }
         }
     }
@@ -391,6 +357,43 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
 
     companion object {
         private const val NANOS_PER_SECOND = 1_000_000_000L
+
+        /** Phrase (rang [index] sur [total]) retenue pour atteindre à peu près [wanted] phrases, de façon reproductible. */
+        internal fun keepFor(index: Int, total: Int, wanted: Int): Boolean =
+            total <= wanted || Math.floorMod(SentencePartition.mix(index.toLong()), total.toLong()) < wanted
+
+        /** Clé faite uniquement de lettres `a` à `z`, la seule que le simulateur sait taper. */
+        internal fun isPlain(key: String) = key.isNotEmpty() && key.all { it in 'a'..'z' }
+
+        /** Issue de chaque seuil : le meilleur mot est-il le voulu, et sa probabilité a posteriori atteint-elle le seuil. */
+        internal fun posteriors(taus: List<Double>, scores: List<Double>, oov: Double, words: List<String>, intended: String): IntArray {
+            val out = IntArray(taus.size)
+            if (scores.isEmpty()) return out
+            val top = scores[0]
+            val total = scores.sumOf { exp(it - max(top, oov)) } + exp(oov - max(top, oov))
+            val posterior = exp(top - max(top, oov)) / total
+            for ((i, tau) in taus.withIndex()) {
+                if (posterior >= tau) out[i] = if (words[0] == intended) MethodTally.FIXED else MethodTally.WRONG
+            }
+            return out
+        }
+
+        /**
+         * Groupes d'un mot tapé hors lexique : faute à corriger (mot voulu au lexique, 1, 2 ou 3 lettres fausses,
+         * puis par longueur) ou mot hors lexique tapé juste, qu'il ne faut pas toucher.
+         */
+        internal fun groupsOf(intended: String, errors: Int, intendedKnown: Boolean): List<String>? {
+            if (!intendedKnown) return if (errors == 0) listOf("hors lexique, tapé juste (ne pas toucher)") else null
+            if (errors == 0) return null
+            val bucket = "faute : ${minOf(errors, 3)}${if (errors >= 3) "+" else ""} lettre(s) fausse(s)"
+            val length = when {
+                intended.length <= 3 -> "1-3 lettres"
+                intended.length <= 5 -> "4-5 lettres"
+                else -> "6 lettres et plus"
+            }
+            return listOf(bucket, "$bucket, mot de $length")
+        }
+
         private const val SPLIT_ERRORS = 2
         private const val MAX_TRIES = 20
         private const val PAIR_STRIDE = 4

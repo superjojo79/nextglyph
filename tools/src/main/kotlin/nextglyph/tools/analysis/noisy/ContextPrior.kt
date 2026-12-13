@@ -12,15 +12,17 @@ import kotlin.math.ln
  *
  * Pas thread-safe : une instance par fil.
  */
-class ContextPrior(private val model: NgramModel?, private val lambda: Double = DEFAULT_LAMBDA, private val followers: Int = FOLLOWERS) {
+class ContextPrior(private val model: NgramModel?, private val lambda: Double = DEFAULT_LAMBDA, private val followers: Int = FOLLOWERS, private val cacheLimit: Int = CACHE_SIZE) {
 
     init {
+        require(cacheLimit >= 1) { "Le cache doit garder au moins un mot ($cacheLimit)." }
         require(lambda in 0.0..1.0) { "λ doit être dans [0, 1] ($lambda)." }
     }
 
-    private val cache = object : LinkedHashMap<String, Map<String, Double>>(CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Double>>): Boolean = size > CACHE_SIZE
-    }
+    private val cache = HashMap<String, Map<String, Double>>()
+
+    /** Nombre de mots précédents en cache (pour les tests). */
+    internal val cacheSize: Int get() = cache.size
 
     /** `ln P(word | previous)`, [logUnigram] étant `ln P(word)` d'après le lexique. */
     fun logPrior(previous: String?, word: String, logUnigram: Double): Double {
@@ -30,6 +32,7 @@ class ContextPrior(private val model: NgramModel?, private val lambda: Double = 
     }
 
     private fun followersOf(previous: String): Map<String, Double> = cache.getOrPut(previous) {
+        if (cache.size >= cacheLimit) cache.clear()
         val map = HashMap<String, Double>()
         for (next in model!!.next(listOf(previous), followers)) {
             val key = CorpusWords.keyOf(next.text) ?: continue

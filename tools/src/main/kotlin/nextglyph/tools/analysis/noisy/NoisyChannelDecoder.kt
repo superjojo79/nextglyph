@@ -26,19 +26,23 @@ class Hypothesis(val word: String, val logLikelihood: Double, val logPrior: Doub
  *
  * @param beam nombre maximal de préfixes gardés à chaque profondeur.
  */
-class NoisyChannelDecoder(private val lexicons: LexiconSet, private val likelihood: TapLikelihood, private val beam: Int = DEFAULT_BEAM) {
+class NoisyChannelDecoder(private val lexicons: LexiconSet, private val likelihood: TapLikelihood, private val beam: Int = DEFAULT_BEAM, private val cacheLimit: Int = CACHE_LIMIT) {
 
     init {
+        require(cacheLimit >= 1) { "Le cache doit garder au moins un préfixe ($cacheLimit)." }
         require(beam >= 1) { "Le faisceau doit garder au moins un préfixe ($beam)." }
     }
 
     /** Distributions déjà lues (les mêmes préfixes reviennent d'un mot à l'autre) ; un cache par décodeur, donc par fil. */
     private val distributions = HashMap<String, nextglyph.engine.lexicon.Distribution>()
 
+    /** Nombre de préfixes en cache (pour les tests). */
+    internal val cacheSize: Int get() = distributions.size
+
     private fun distribution(prefix: String): nextglyph.engine.lexicon.Distribution {
         distributions[prefix]?.let { return it }
         val d = lexicons.distribution(prefix)
-        if (distributions.size >= CACHE_LIMIT) distributions.clear()
+        if (distributions.size >= cacheLimit) distributions.clear()
         distributions[prefix] = d
         return d
     }

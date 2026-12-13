@@ -52,8 +52,60 @@ class NoisyChannelAnalysisTest {
             ),
         )
 
+    /** Corpus synthétique déterministe, assez riche pour exercer chaque branche de la mesure (fautes, espaces, mots inconnus). */
+    private fun synthetic(language: Language, words: List<String>, unknown: List<String>, sentences: Int): List<String> {
+        val random = kotlin.random.Random(7)
+        return List(sentences) {
+            val count = 4 + random.nextInt(4)
+            val picked = List(count) { if (random.nextInt(12) == 0) unknown.random(random) else words.random(random) }
+            picked.joinToString(" ").replaceFirstChar { c -> c.uppercase() } + "."
+        }
+    }
+
+    private val frWords = listOf(
+        "le", "la", "de", "un", "une", "est", "et", "les", "des", "en", "que", "pour", "dans", "ce", "il", "qui", "ne", "sur", "se", "pas",
+        "plus", "par", "je", "avec", "tout", "faire", "son", "mettre", "autre", "on", "mais", "nous", "comme", "ou", "si", "leur", "y",
+        "dire", "elle", "devoir", "avant", "deux", "même", "prendre", "aussi", "celui", "donner", "bien", "où", "fois", "vous", "encore",
+        "nouveau", "aller", "cela", "entre", "premier", "vouloir", "déjà", "grand", "mon", "me", "moins", "quelque", "temps", "très",
+        "savoir", "falloir", "voir", "demain", "bonjour", "monsieur", "ordinateur", "toujours", "pourquoi", "maison", "voiture", "jardin",
+    )
+    private val enWords = listOf(
+        "the", "of", "and", "to", "in", "is", "you", "that", "it", "he", "was", "for", "on", "are", "as", "with", "his", "they", "at",
+        "be", "this", "have", "from", "or", "one", "had", "by", "word", "but", "not", "what", "all", "were", "we", "when", "your", "can",
+        "said", "there", "use", "an", "each", "which", "she", "do", "how", "their", "if", "will", "up", "other", "about", "out", "many",
+        "then", "them", "these", "so", "some", "her", "would", "make", "like", "him", "into", "time", "has", "look", "two", "more",
+        "write", "go", "see", "number", "no", "way", "could", "people", "my", "than", "first", "water", "been", "call", "who", "tomorrow",
+    )
+
+    private fun richInputs(): List<SpaceInput> {
+        val fr = frWords.mapIndexed { i, w -> "$w\t${1_000_000L / (i + 1)}" }
+        val en = enWords.mapIndexed { i, w -> "$w\t${1_000_000L / (i + 1)}" }
+        val frCorpus = synthetic(Language.FR, frWords, listOf("zorglub", "xyzzy", "kikoo"), 150)
+        val enCorpus = synthetic(Language.EN, enWords, listOf("zorglub", "xyzzy", "lolz"), 150)
+        return listOf(
+            input(Language.FR, fr, frCorpus, KeyboardLayout.AZERTY, model(*frCorpus.map { it.trimEnd('.').lowercase() }.toTypedArray())),
+            input(Language.EN, en, enCorpus, KeyboardLayout.QWERTY),
+        )
+    }
+
+    private val rich = NoisyChannelConfig(
+        sentences = 150, unknownSentences = 150, sigmas = listOf(0.3, 0.45), maxErrors = listOf(1, 2, 3), thresholds = listOf(0.5, 0.9),
+        extremeWords = 120, extremeVariants = listOf(ExtremeVariant("spec", 0.0), ExtremeVariant("élargi", 0.3)), threads = 2,
+    )
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le rapport d'un corpus synthétique est reproductible à l'octet près`() {
+            // La ligne de configuration recopie les réglages du moteur : elle changerait sans que la mesure change.
+            val report = NoisyChannelAnalysis(rich).run(richInputs()).lines().filterNot { it.startsWith("Configuration :") }.joinToString("\n")
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(report.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+
+            println("DIGEST $digest")
+            assertThat(digest).isEqualTo(GOLDEN_DIGEST)
+        }
+
         @Test
         fun `le rapport contient une section par langue et par sigma`() {
             val report = run()
@@ -173,5 +225,10 @@ class NoisyChannelAnalysisTest {
             assertThat(tally.wrong[0]).isEqualTo(1)
             assertThat(tally.completed[0]).isEqualTo(1)
         }
+    }
+
+    private companion object {
+        /** Empreinte SHA-256 du rapport de [rich] ; à régénérer (voir le message d'échec) quand la mesure change volontairement. */
+        const val GOLDEN_DIGEST = "c600a78c8e107af4a95cdaa55523a6fe22eb10b8655992bafdffbbfc2eaa3cb1"
     }
 }
