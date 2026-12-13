@@ -354,7 +354,7 @@ class NextglyphInputMethodService : InputMethodService() {
         val keepClassic = restarting && fieldKeyboard.classic && key == fieldKey && info.inputType == fieldInputType
         fieldKey = key
         fieldInputType = info.inputType
-        val profile = InputProfileResolver.resolve(info.inputType, info.imeOptions, info.privateImeOptions)
+        val profile = InputProfileResolver.resolve(info.inputType, info.imeOptions, info.privateImeOptions, settings.ignoreNoSuggestions)
         val enter = EnterBehaviorResolver.resolve(info.imeOptions, info.inputType)
         fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
             .withClassic(keepClassic)

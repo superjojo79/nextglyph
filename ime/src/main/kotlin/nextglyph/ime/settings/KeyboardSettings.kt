@@ -54,6 +54,7 @@ data class KeyboardSettings(
     val wideSpace: Boolean = false,
     val nextWord: Boolean = true,
     val neural: Boolean = false,
+    val ignoreNoSuggestions: Boolean = false,
     val extreme: Boolean = false,
     val extremeLayout: ExtremeLayoutKind = ExtremeLayoutKind.CLASSIC,
 ) {
@@ -102,6 +103,7 @@ data class KeyboardSettings(
         const val KEY_HAPTICS = "haptics"
         const val KEY_NEXT_WORD = "next_word"
         const val KEY_NEURAL = "neural_prediction"
+        const val KEY_IGNORE_NO_SUGGESTIONS = "ignore_no_suggestions"
         const val KEY_EXTREME_LAYOUT = "extreme_layout"
 
         /** Valeur de [KEY_ADAPTATION] qui active le mode extrême (§5.15), en plus des valeurs de [AdaptationMode]. */
@@ -126,7 +128,7 @@ data class KeyboardSettings(
         val KEYS: List<String> = listOf(
             KEY_LAYOUT, KEY_LANGUAGES, KEY_PREFERRED_LANGUAGE, KEY_ADAPTATION, KEY_ROW_HEIGHT, KEY_BOTTOM_MARGIN, KEY_WIDE_SPACE, KEY_AUTOCOMMIT,
             KEY_PRUDENCE, KEY_FRENCH_TYPOGRAPHY, KEY_DOUBLE_SPACE, KEY_CONTACTS, KEY_HAPTICS,
-            KEY_NEXT_WORD, KEY_EXTREME_LAYOUT, KEY_NEURAL,
+            KEY_NEXT_WORD, KEY_EXTREME_LAYOUT, KEY_NEURAL, KEY_IGNORE_NO_SUGGESTIONS,
         )
 
         /** Valeur enregistrée de la liste de langues actives : codes séparés par une virgule (`fr,en,es`). */
@@ -171,6 +173,7 @@ data class KeyboardSettings(
                 wideSpace = boolean(KEY_WIDE_SPACE, defaults.wideSpace),
                 nextWord = boolean(KEY_NEXT_WORD, defaults.nextWord),
                 neural = boolean(KEY_NEURAL, defaults.neural),
+                ignoreNoSuggestions = boolean(KEY_IGNORE_NO_SUGGESTIONS, defaults.ignoreNoSuggestions),
                 extreme = string(KEY_ADAPTATION) == EXTREME,
                 extremeLayout = enumOrNull<ExtremeLayoutKind>(string(KEY_EXTREME_LAYOUT)) ?: defaults.extremeLayout,
             )

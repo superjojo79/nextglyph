@@ -295,6 +295,10 @@ class SettingsActivity : Activity() {
             KeyboardSettings.KEY_NEXT_WORD, current.nextWord,
         )
         toggle(
+            root, R.string.pref_ignore_no_suggestions, R.string.pref_ignore_no_suggestions_summary, R.string.pref_ignore_no_suggestions_info,
+            KeyboardSettings.KEY_IGNORE_NO_SUGGESTIONS, current.ignoreNoSuggestions,
+        )
+        toggle(
             root, R.string.pref_neural, R.string.pref_neural_summary, R.string.pref_neural_info,
             KeyboardSettings.KEY_NEURAL, current.neural,
         )
