@@ -112,6 +112,38 @@ class InputSessionFreeModeTest {
         }
 
         @Test
+        fun `un mot libre envoyé par entrée est adopté au dictionnaire personnel`() {
+            val s = setup()
+            s.free()
+
+            s.type("myrmacta", offset = null)
+            s.session.onEnter()
+            s.editor.deliver(s.session)
+
+            assertThat(data.personal.contains("myrmacta", "fr")).isTrue()
+            assertThat(s.editor.toString()).isEqualTo("myrmacta")
+        }
+
+        @Test
+        fun `un mot libre tapé sans position de frappe est adopté`() {
+            val s = setup()
+            s.free()
+
+            s.type("myrmacta le ", offset = null)
+
+            assertThat(data.personal.contains("myrmacta", "fr")).isTrue()
+        }
+
+        @Test
+        fun `un mot libre dont ✦ est pressée en milieu de mot est adopté`() {
+            val s = setup()
+            s.type("myrm", offset = null)
+            s.free()
+            s.type("acta le ", offset = null)
+            assertThat(data.personal.contains("myrmacta", "fr")).isTrue()
+        }
+
+        @Test
         fun `un mot libre validé par ponctuation est adopté`() {
             val s = setup()
             s.free()
