@@ -74,13 +74,14 @@ class KeyboardSettingsTest {
                 KeyboardSettings.KEY_BOTTOM_MARGIN to 24,
                 KeyboardSettings.KEY_WIDE_SPACE to true,
                 KeyboardSettings.KEY_NEXT_WORD to false,
+                KeyboardSettings.KEY_IGNORE_NO_SUGGESTIONS to true,
             )
 
             assertThat(settings).isEqualTo(
                 KeyboardSettings(
                     LayoutKind.QWERTY, listOf("en"), "en", AdaptationMode.ELASTIC, 44, false, Prudence.BOLD,
                     frenchTypography = false, doubleSpacePeriod = false, contacts = true, haptics = HapticLevel.OFF,
-                    bottomMarginDp = 24, wideSpace = true, nextWord = false,
+                    bottomMarginDp = 24, wideSpace = true, nextWord = false, ignoreNoSuggestions = true,
                 ),
             )
             assertThat(settings.editConfig.frenchTypography).isFalse()
@@ -104,7 +105,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(16).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(17).doesNotHaveDuplicates()
         }
 
         @Test
