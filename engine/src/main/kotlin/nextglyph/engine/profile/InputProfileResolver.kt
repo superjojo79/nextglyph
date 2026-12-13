@@ -18,9 +18,12 @@ object InputProfileResolver {
      * @param imeOptions `EditorInfo.imeOptions`.
      * @param privateImeOptions `EditorInfo.privateImeOptions`, réservé : aucune option privée n'est définie
      *   en V1 (la valeur est acceptée et ignorée).
+     * @param ignoreNoSuggestions réglage « Ignorer “sans suggestions” » (§4) : le drapeau `NO_SUGGESTIONS` d'un champ de
+     *   texte ou de nom de personne n'enlève plus les suggestions (ni donc le mode extrême ni l'apprentissage). Sans effet
+     *   sur le mot de passe, l'e-mail, l'URL, les pavés ni l'incognito, qui gardent leurs règles.
      */
     @Suppress("UNUSED_PARAMETER")
-    fun resolve(inputType: Int, imeOptions: Int, privateImeOptions: String?): InputProfile {
+    fun resolve(inputType: Int, imeOptions: Int, privateImeOptions: String?, ignoreNoSuggestions: Boolean = false): InputProfile {
         val variation = inputType and C.TYPE_MASK_VARIATION
         val incognito = imeOptions and C.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         return when (inputType and C.TYPE_MASK_CLASS) {
@@ -43,9 +46,9 @@ object InputProfileResolver {
                     else -> DateTimeVariant.DATE_TIME
                 },
             )
-            C.TYPE_CLASS_TEXT -> text(inputType, variation, incognito)
+            C.TYPE_CLASS_TEXT -> text(inputType, variation, incognito, ignoreNoSuggestions)
             // TYPE_NULL ou classe inconnue : « tout le reste », texte ordinaire (variation et drapeaux sans sens).
-            else -> text(0, 0, incognito)
+            else -> text(0, 0, incognito, ignoreNoSuggestions)
         }
     }
 
@@ -78,7 +81,7 @@ object InputProfileResolver {
         autocommit = false,
     )
 
-    private fun text(inputType: Int, variation: Int, incognito: Boolean): InputProfile {
+    private fun text(inputType: Int, variation: Int, incognito: Boolean, ignoreNoSuggestions: Boolean): InputProfile {
         val type = when (variation) {
             C.TYPE_TEXT_VARIATION_PASSWORD, C.TYPE_TEXT_VARIATION_WEB_PASSWORD, C.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ->
                 return locked(ProfileType.PASSWORD, ProfileLayout.PASSWORD, incognito)
@@ -99,7 +102,7 @@ object InputProfileResolver {
         return InputProfile(
             type = type, layout = ProfileLayout.COMPACT,
             adaptation = true,
-            suggestions = prose && inputType and C.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0,
+            suggestions = prose && (ignoreNoSuggestions || inputType and C.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0),
             readsText = true,
             learning = !incognito,
             autoCapitalize = capitalization != CapitalizationMode.NONE,

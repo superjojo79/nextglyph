@@ -12,7 +12,8 @@ import java.util.stream.Stream
 
 class InputProfileResolverTest {
 
-    private fun resolve(inputType: Int, imeOptions: Int = 0) = InputProfileResolver.resolve(inputType, imeOptions, null)
+    private fun resolve(inputType: Int, imeOptions: Int = 0, ignoreNoSuggestions: Boolean = false) =
+        InputProfileResolver.resolve(inputType, imeOptions, null, ignoreNoSuggestions)
 
     companion object {
         private const val TEXT = C.TYPE_CLASS_TEXT
@@ -210,6 +211,11 @@ class InputProfileResolverTest {
         }
 
         @Test
+        fun `sans le réglage, un champ sans suggestions n'en a toujours pas`() {
+            assertThat(resolve(TEXT or C.TYPE_TEXT_FLAG_NO_SUGGESTIONS, ignoreNoSuggestions = false).suggestions).isFalse()
+        }
+
+        @Test
         fun `NO_SUGGESTIONS retire les suggestions mais garde l'adaptation`() {
             val profile = resolve(TEXT or C.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
 
@@ -217,6 +223,21 @@ class InputProfileResolverTest {
             assertThat(profile.adaptation).isTrue()
             assertThat(profile.readsText).isTrue()
             assertThat(profile.zeroLambda).isFalse()
+        }
+
+        @Test
+        fun `le réglage ignorer sans suggestions rend les suggestions et l'apprentissage à un champ texte`() {
+            val keep = resolve(TEXT or C.TYPE_TEXT_FLAG_NO_SUGGESTIONS or C.TYPE_TEXT_FLAG_MULTI_LINE, ignoreNoSuggestions = true)
+
+            assertThat(keep.suggestions).isTrue()
+            assertThat(keep.learning).isTrue()
+            assertThat(keep.multiLine).isTrue()
+        }
+
+        @Test
+        fun `le réglage ignorer sans suggestions s'applique aussi au nom de personne`() {
+            assertThat(resolve(TEXT or C.TYPE_TEXT_VARIATION_PERSON_NAME or C.TYPE_TEXT_FLAG_NO_SUGGESTIONS, ignoreNoSuggestions = true).suggestions)
+                .isTrue()
         }
 
         @Test
@@ -291,6 +312,15 @@ class InputProfileResolverTest {
             assertThat(profile.dateTimeVariant).isNull()
             // 0x1000 et 0x2000 sont ici CAP_CHARACTERS et CAP_WORDS : la règle la plus large l'emporte.
             assertThat(profile.capitalization).isEqualTo(CapitalizationMode.CHARACTERS)
+        }
+
+        @Test
+        fun `ignorer sans suggestions ne touche ni l'e-mail, ni l'URL, ni le mot de passe, ni l'incognito`() {
+            val flag = C.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            assertThat(resolve(TEXT or C.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or flag, ignoreNoSuggestions = true).suggestions).isFalse()
+            assertThat(resolve(TEXT or C.TYPE_TEXT_VARIATION_URI or flag, ignoreNoSuggestions = true).suggestions).isFalse()
+            assertThat(resolve(TEXT or C.TYPE_TEXT_VARIATION_PASSWORD or flag, ignoreNoSuggestions = true).suggestions).isFalse()
+            assertThat(resolve(TEXT or flag, C.IME_FLAG_NO_PERSONALIZED_LEARNING, ignoreNoSuggestions = true).learning).isFalse()
         }
 
         @Test

@@ -40,6 +40,8 @@
     <string name="pref_section_typing">Saisie</string>
     <string name="pref_autocommit">Validation par espace</string>
     <string name="pref_autocommit_summary">L\'espace complète ou corrige le mot quand un candidat domine. ⌫ juste après annule.</string>
+    <string name="pref_ignore_no_suggestions">Ignorer «&#160;sans suggestions&#160;»</string>
+    <string name="pref_ignore_no_suggestions_summary">Garde suggestions, apprentissage et mode extrême dans les champs qui n\'en veulent pas (Google Keep, par exemple).</string>
     <string name="pref_next_word">Prédiction du mot suivant</string>
     <string name="pref_next_word_summary">Après une espace, la barre propose trois mots probables.</string>
     <string name="pref_neural">Prédiction neuronale (bêta)</string>

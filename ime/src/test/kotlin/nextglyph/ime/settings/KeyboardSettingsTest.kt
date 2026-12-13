@@ -54,6 +54,7 @@ class KeyboardSettingsTest {
             assertThat(settings.bottomMarginDp).isZero()
             assertThat(settings.wideSpace).isFalse()
             assertThat(settings.nextWord).isTrue()
+            assertThat(settings.ignoreNoSuggestions).isFalse()
         }
 
         @Test
