@@ -96,6 +96,12 @@ class SessionLearning(val data: LearnedData) {
     }
 
     /**
+     * Le mot en cours repart de zéro au milieu d'une saisie (apostrophe ou trait d'union du mode extrême : `j'` puis `ai`) :
+     * les frappes en attente d'avant ne s'alignent plus sur le mot qui sera validé et sont écartées.
+     */
+    fun onExtremeWordSplit() = extremeTaps.discardStaged()
+
+    /**
      * Frappe sur la touche [kind] qui n'est pas une lettre (espace, entrée, ⌫, `?123`, `ABC`, caractère…) ;
      * [offset] : sa position, `null` hors tap ou touche non apprise. D'abord, la frappe de touche en attente
      * est résolue d'après [kind] (règles dans la description de la classe) ; puis celle-ci est mise en
