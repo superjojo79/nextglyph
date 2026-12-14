@@ -263,6 +263,31 @@ tasks.register<JavaExec>("analyzeSpaces") {
     outputs.upToDateWhen { false }
 }
 
+// Analyse NC1 : canal bruité (a priori du contexte × proximité des frappes) à distance 1, 2 et 3, avec les coupures ;
+// écrit build/analysis/NC1-noisy-results.md. Phrases par langue et par σ (défaut 3 000) : -PnoisySentences=<N>.
+tasks.register<JavaExec>("analyzeNoisy") {
+    group = "data"
+    description = "Analyse NC1 : correction des fautes de proximité par le contexte et la position des frappes."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.noisy.AnalyzeNoisyMainKt")
+    maxHeapSize = "4g"
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("wordlists").get().asFile.path,
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/NC1-noisy-results.md").get().asFile.path,
+            providers.gradleProperty("noisySentences").orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.noisy.AnalyzeNoisyMainKt")
+}
+
 // Analyse M55 : contexte de la correction (issue #55), formes confondues décidées par le mot précédent ; écrit
 // build/analysis/M55-context-results.md. Phrases par langue (défaut 20 000) : -PcontextSentences=<N>.
 tasks.register<JavaExec>("analyzeContext") {
