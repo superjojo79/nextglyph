@@ -115,6 +115,34 @@ class InputSessionExtremeLearningTest {
         }
 
         @Test
+        fun `une description restée en attente n'est jamais attribuée à une autre lettre`() {
+            val session = session()
+            // Touche consommée par l'IME sans passer par onKey (raccourci Ctrl) : sa description reste en attente.
+            session.onExtremeTap(tapOf('z'))
+            session.onLetter("b")
+            editor.deliver(session)
+            "on".forEach { session.letter(it) }
+            session.space()
+            session.letter('a')
+
+            assertThat(data.extremeAlphabetic.isEmpty).isTrue()
+        }
+
+        @Test
+        fun `un changement de champ oublie la description en attente`() {
+            val session = session()
+            session.onExtremeTap(tapOf('b'))
+            session.onStartInput(SessionField(InputProfileResolver.resolve(C.TYPE_CLASS_TEXT, 0, null), EnterBehavior.EnterKey), 0, 0)
+            session.onLetter("b")
+            editor.deliver(session)
+            "on".forEach { session.letter(it) }
+            session.space()
+            session.letter('a')
+
+            assertThat(data.extremeAlphabetic.isEmpty).isTrue()
+        }
+
+        @Test
         fun `un signe qui termine le mot ne laisse pas de frappe en attente`() {
             val session = session()
             "bon".forEach { session.letter(it) }

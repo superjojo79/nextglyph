@@ -256,6 +256,7 @@ class InputSession(
     fun onStartInput(field: SessionField, selStart: Int, selEnd: Int) {
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
+        extremeTap = null
         this.field = field
         neural?.clear()
         finished = false
@@ -392,11 +393,12 @@ class InputSession(
         val capital = upper || state.shift != ShiftState.OFF
         val text = if (capital) letter.uppercase(Locale.ROOT) else letter
         measuring?.onKey()
+        // Une description restée en attente (touche consommée sans passer par onKey, lettre d'un menu) n'est jamais
+        // attribuée à une autre lettre que celle qu'elle décrit.
+        val extreme = extremeTap?.takeIf { it.decoded.toString() == letter }
+        extremeTap = null
         learning?.onLetter(letter, offset, field.prediction)
-        extremeTap?.let {
-            learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative)
-            extremeTap = null
-        }
+        extreme?.let { learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative) }
         if (composing.isEmpty()) wordTaps.clear()
         addTap(letter, offset)
         trackLetter(letter, offset)
