@@ -37,6 +37,7 @@ enum class HapticLevel {
  * @property extreme réglage « Extrême (expérimental) » (§5.15) : valeur [EXTREME] de [KEY_ADAPTATION] ; [adaptationMode] reste
  *   alors celui de Calme renforcé (retour au clavier normal en paysage, sous TalkBack et dans les champs hors prose).
  * @property extremeLayout réglage « Disposition du mode extrême » (§5.15), sans effet hors du mode extrême.
+ * @property extremeLearning réglage « Apprendre mes frappes en mode extrême » (§5.15, issue #106), sans effet hors du mode extrême.
  */
 data class KeyboardSettings(
     val layout: LayoutKind? = null,
@@ -57,6 +58,7 @@ data class KeyboardSettings(
     val ignoreNoSuggestions: Boolean = false,
     val extreme: Boolean = false,
     val extremeLayout: ExtremeLayoutKind = ExtremeLayoutKind.CLASSIC,
+    val extremeLearning: Boolean = true,
 ) {
     init {
         require(rowHeightDp in MIN_ROW_HEIGHT_DP..MAX_ROW_HEIGHT_DP) { "Hauteur de rangée hors de $MIN_ROW_HEIGHT_DP..$MAX_ROW_HEIGHT_DP : $rowHeightDp." }
@@ -105,6 +107,7 @@ data class KeyboardSettings(
         const val KEY_NEURAL = "neural_prediction"
         const val KEY_IGNORE_NO_SUGGESTIONS = "ignore_no_suggestions"
         const val KEY_EXTREME_LAYOUT = "extreme_layout"
+        const val KEY_EXTREME_LEARNING = "extreme_learning"
 
         /** Valeur de [KEY_ADAPTATION] qui active le mode extrême (§5.15), en plus des valeurs de [AdaptationMode]. */
         const val EXTREME = "extreme"
@@ -128,7 +131,7 @@ data class KeyboardSettings(
         val KEYS: List<String> = listOf(
             KEY_LAYOUT, KEY_LANGUAGES, KEY_PREFERRED_LANGUAGE, KEY_ADAPTATION, KEY_ROW_HEIGHT, KEY_BOTTOM_MARGIN, KEY_WIDE_SPACE, KEY_AUTOCOMMIT,
             KEY_PRUDENCE, KEY_FRENCH_TYPOGRAPHY, KEY_DOUBLE_SPACE, KEY_CONTACTS, KEY_HAPTICS,
-            KEY_NEXT_WORD, KEY_EXTREME_LAYOUT, KEY_NEURAL, KEY_IGNORE_NO_SUGGESTIONS,
+            KEY_NEXT_WORD, KEY_EXTREME_LAYOUT, KEY_NEURAL, KEY_IGNORE_NO_SUGGESTIONS, KEY_EXTREME_LEARNING,
         )
 
         /** Valeur enregistrée de la liste de langues actives : codes séparés par une virgule (`fr,en,es`). */
@@ -176,6 +179,7 @@ data class KeyboardSettings(
                 ignoreNoSuggestions = boolean(KEY_IGNORE_NO_SUGGESTIONS, defaults.ignoreNoSuggestions),
                 extreme = string(KEY_ADAPTATION) == EXTREME,
                 extremeLayout = enumOrNull<ExtremeLayoutKind>(string(KEY_EXTREME_LAYOUT)) ?: defaults.extremeLayout,
+                extremeLearning = boolean(KEY_EXTREME_LEARNING, defaults.extremeLearning),
             )
         }
 

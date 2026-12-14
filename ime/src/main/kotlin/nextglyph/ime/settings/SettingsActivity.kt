@@ -223,6 +223,10 @@ class SettingsActivity : Activity() {
                 storedName(ExtremeLayoutKind.ALPHABETIC) to R.string.pref_extreme_layout_alphabetic,
             ),
         )
+        toggle(
+            root, R.string.pref_extreme_learning, R.string.pref_extreme_learning_summary, R.string.pref_extreme_learning_info,
+            KeyboardSettings.KEY_EXTREME_LEARNING, current.extremeLearning,
+        )
         slider(
             root, R.string.pref_row_height, R.string.pref_row_height_summary, R.string.pref_row_height_info, KeyboardSettings.KEY_ROW_HEIGHT,
             KeyboardSettings.MIN_ROW_HEIGHT_DP..KeyboardSettings.MAX_ROW_HEIGHT_DP, current.rowHeightDp,

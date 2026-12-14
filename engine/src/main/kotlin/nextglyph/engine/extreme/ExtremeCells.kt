@@ -12,7 +12,7 @@ import kotlin.math.hypot
  *
  * Construit une fois par géométrie (à la création de la vue ou au changement de taille), jamais à la frappe.
  */
-class ExtremeCells(geometry: KeyboardGeometry) {
+class ExtremeCells(val geometry: KeyboardGeometry) {
 
     private val centerX = DoubleArray(AlphabeticGrid.SIZE)
     private val centerY = DoubleArray(AlphabeticGrid.SIZE)

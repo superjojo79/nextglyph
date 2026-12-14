@@ -29,10 +29,12 @@ import nextglyph.engine.clipboard.ClipChip
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.emoji.EmojiCatalog
 import nextglyph.engine.extreme.ExtremeActivation
+import nextglyph.engine.extreme.ExtremeCells
 import nextglyph.engine.extreme.ExtremeConfig
 import nextglyph.engine.extreme.ExtremeDecoding
 import nextglyph.engine.extreme.ExtremeKeyboard
 import nextglyph.engine.extreme.ExtremeLayouts
+import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.extreme.ProtectedLetters
 import nextglyph.engine.input.DragSteps
@@ -96,6 +98,13 @@ class KeyboardView(context: Context) : View(context) {
          */
         fun onLayerKey(key: Key, offset: TapOffset?)
 
+        /**
+         * Frappe d'une lettre du mode extrême (§5.15, issue #106), annoncée **juste avant** [onKey] : où le doigt est
+         * tombé et si elle peut servir à l'apprentissage spatial de la disposition. Appelée seulement si
+         * [extremeLearning] est vrai.
+         */
+        fun onExtremeTap(tap: ExtremeTapInfo) {}
+
         /** Case choisie dans un menu d'appui long. */
         fun onPopup(action: PopupAction)
 
@@ -146,6 +155,23 @@ class KeyboardView(context: Context) : View(context) {
             refreshDrawer()
             invalidate()
         }
+
+    /**
+     * Modèle spatial de la disposition du mode extrême affichée (§5.15, issue #106) lu par son décodeur ;
+     * [TapSpatialModel.NONE] sans apprentissage.
+     */
+    var extremeSpatialModel: TapSpatialModel = TapSpatialModel.NONE
+        set(value) {
+            if (field === value) return
+            field = value
+            extreme?.spatialModel = value
+        }
+
+    /** Vrai si les frappes du mode extrême sont décrites à l'écouteur ([Listener.onExtremeTap]) pour l'apprentissage. */
+    var extremeLearning: Boolean = false
+
+    /** Cases de la géométrie au repos des frappes du mode extrême, recalculées quand la géométrie change. */
+    private var extremeCells: ExtremeCells? = null
 
     /** Modèle spatial personnalisé (§5.3) lu par le décodeur des lettres. */
     var spatialModel: TapSpatialModel = TapSpatialModel.NONE
@@ -364,6 +390,7 @@ class KeyboardView(context: Context) : View(context) {
             created.setPrudence(prudence, now())
             created.setFree(free, now())
             created.onPrefix(prefix, now())
+            created.spatialModel = extremeSpatialModel
         }
     }
 
@@ -1628,6 +1655,7 @@ class KeyboardView(context: Context) : View(context) {
                 }
                 pointerUp(now)
                 invalidate()
+                if (target != null && !swipeUp) describeExtremeTap(x, y - layerTopPx, decoded, rest)
                 if (target != null) dispatch(target, swipeUp, if (swipeUp) null else offset)
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -1687,6 +1715,23 @@ class KeyboardView(context: Context) : View(context) {
             if (haptics != HapticLevel.OFF) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
         return true
+    }
+
+    /**
+     * Annonce à l'écouteur la frappe de lettre ([x], [y]) du mode extrême (§5.15, issue #106) : décodée comme [decoded], dans la
+     * géométrie au repos [rest]. Elle est informative si le mode n'est pas libre, si le tap n'a pas été redistribué (zone
+     * élargie) et s'il s'agit de la première lettre du mot ou d'une lettre qui avait une voisine active.
+     */
+    private fun describeExtremeTap(x: Float, y: Float, decoded: DecodedTap?, rest: KeyboardGeometry) {
+        if (!extremeLearning) return
+        val keyboard = activeExtreme() ?: return
+        val key = decoded?.key ?: return
+        if (key.kind != KeyKind.LETTER && key.kind != KeyKind.CONTEXT_SIGN) return
+        val letter = key.label.singleOrNull() ?: return
+        val cells = extremeCells?.takeIf { it.geometry === rest } ?: ExtremeCells(rest).also { extremeCells = it }
+        val informative = key.kind == KeyKind.LETTER && keyboard.free == FreeMode.MAGIC && !extremeDecoding.redistributed &&
+            (keyboard.isWordStart || cells.hasActiveNeighbour(letter, keyboard.activeMask))
+        listener?.onExtremeTap(ExtremeTapInfo(cells, x, y, letter, informative))
     }
 
     private fun dispatch(key: Key, upper: Boolean, offset: TapOffset?) {
