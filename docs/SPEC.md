@@ -454,10 +454,17 @@ Une lettre **inactive** n'a pas de fond (opacité 0), un libellé à 0,9, un con
 - **Lettres protégées** : celles qui prolongent un mot du dictionnaire personnel ou un nom de contact (§6, §10.5) sont toujours actives, quelle que soit leur masse (`PredictionStack.protectedMask`).
 - Les probabilités sont celles de la distribution mélangée bilingue (§10.6), **signes omis compris** (`Predictor.typingDistribution`) : aux mots qui commencent par le préfixe s'ajoutent, avec le poids que leur donne la correction (§5.5, §10.4), ceux qui s'écrivent avec une apostrophe ou un trait d'union non tapé (`aujourd'hui`, `peut-être`) et les élisions françaises (`ces` → `c'es`). Le `t` de `cest` reste ainsi tapable et la validation écrit `c'est`.
 
-**Zones de frappe.** Les centres restent ceux des cases (aucun modèle spatial appris dans ce mode) ; seules les zones invisibles changent de propriétaire, par un **diagramme de Voronoï pondéré** (`ExtremeDecoder`) :
+**Zones de frappe.** Les cases ne bougent pas ; les zones invisibles changent de propriétaire, par un **diagramme de Voronoï pondéré** (`ExtremeDecoder`). Le centre de la gaussienne d'une lettre est celui de sa case, **décalé du décalage appris** par l'utilisateur pour la disposition affichée (« Modèle spatial du mode extrême » ci-dessous) ; sans apprentissage, c'est le centre de la case :
 1. un tap sur la rangée de fonctions donne la touche touchée ;
 2. un tap dans le **noyau** (moitié centrale, `TapDecoderConfig.coreFraction`) de la case d'une lettre active donne cette lettre ;
 3. ailleurs dans la zone des lettres, y compris dans une case inactive ou un emplacement vide : la lettre **active** qui maximise `N(point ; centre de sa case, σ) · max(r, minPrior)^λ`, avec `σ`, `λ` et `minPrior` de `TapDecoder` (§5.3) ; à score égal, la case touchée l'emporte. Une seule lettre active : elle reçoit toute la zone.
+
+**Modèle spatial du mode extrême** (issue #106, `nextglyph.engine.extreme.ExtremeTapLearner`). Un `SpatialModel` (§5.3, lettres `a`–`z`, décalage seulement, borné à 0,25 case, ramené vers 0 tant que l'échantillon est petit) **par disposition** (classique, alphabétique), séparé du modèle normal : les dispositions et la forme des zones diffèrent, l'habitude du mode normal ne s'y transpose pas (mesure NC2, `docs/analysis/NC2-fautes-structure-modele-extreme.md`). Il ne sert qu'au centre des gaussiennes de l'étape 3 ; le noyau d'ancrage (étape 2) reste celui de la case visible. L'apprentissage se fait à la **validation du mot sans annulation** :
+- l'**étiquette** est la lettre du mot finalement validé, jamais la lettre décodée ; la frappe est exprimée par rapport à la case de cette lettre (`ExtremeCells`) ;
+- seules les frappes **informatives** sont retenues, selon la situation et jamais selon l'endroit où le doigt est tombé : première lettre du mot, ou lettre qui avait **une voisine active à moins de 1,5 case** au moment de la frappe ; jamais une frappe redistribuée (hors de sa case, zone élargie) ni en mode libre `✦` ;
+- le mot validé doit avoir autant de lettres que de frappes (une omission, une lettre en trop, une élision ou un trait d'union omis l'écartent) et au plus 2 lettres différentes de celles décodées ; seules les lettres `a`–`z` sont apprises ; une frappe à plus d'une demi-case de sa lettre est ignorée ;
+- ⌫ juste après la validation, une annulation, un mot libre, un curseur déplacé ou un champ changé n'apprennent rien ; mêmes exclusions que le modèle normal (incognito, mot de passe, code PIN, pavés).
+Les positions en attente (bornées à 64) ne vivent qu'en mémoire vive et ne sont jamais enregistrées ; seuls les agrégats par lettre le sont (§12).
 
 Le décodage utilise toujours l'état logique du préfixe courant, même si l'image affichée est gelée ou en retard. Le décodeur de la simulation hors ligne (`ZoneDecoder`) et celui du clavier sont comparés par un test croisé.
 
@@ -470,7 +477,7 @@ Le décodage utilise toujours l'état logique du préfixe courant, même si l'im
 
 **Accessibilité.** Le mode est inactif sous TalkBack ; pour les autres technologies d'assistance, une lettre inactive est décrite « inactive » et n'est pas activable.
 
-**Hors périmètre** (suivi) : touche d'accent cyclique, apprentissage spatial propre au mode, mesures de vitesse, affichage de l'accent en cours de composition.
+**Hors périmètre** (suivi) : touche d'accent cyclique, mesures de vitesse, affichage de l'accent en cours de composition.
 
 ---
 
@@ -733,7 +740,8 @@ docs/        Cette spécification, décisions d'architecture.
 - Erreurs d'espace (issue #52) : le mot précédent et les positions des frappes ne sont lus ou gardés en mémoire que le temps de la prédiction ; seule la paire (texte tapé, texte inséré) d'une correction annulée est comptée, avec les autres refus (§5.5, plafonnée et effaçable), et rien n'est appris d'une espace en trop supprimée.
 - Aucune journalisation du texte saisi, y compris en debug pour les profils mot de passe et code PIN.
 - Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
-- Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
+- Modèles spatiaux du mode extrême (issue #106, §5.15) : un modèle par disposition, seulement des agrégats par lettre (nombre de frappes, moyennes et variances), sans ordre, horodatage ni texte ; les positions du mot en cours ne vivent qu'en mémoire vive, sont bornées et jamais enregistrées.
+- Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation, modèles spatiaux du mode extrême) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
 ---

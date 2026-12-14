@@ -1,5 +1,7 @@
 package nextglyph.engine.session
 
+import nextglyph.engine.extreme.ExtremeCells
+import nextglyph.engine.extreme.ExtremeTapLearner
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyRect
 import nextglyph.engine.learn.LearnOutcome
@@ -49,7 +51,7 @@ data class TapOffset(val dx: Double, val dy: Double) {
  */
 class SessionLearning(val data: LearnedData) {
 
-    private class Validated(val word: String, val language: String, val atSentenceStart: Boolean)
+    private class Validated(val word: String, val language: String, val atSentenceStart: Boolean, val settings: PredictionSettings)
 
     /** Mot tapé en mode libre (`✦`, §5.15) et validé : adopté au dictionnaire personnel s'il n'est pas annulé. */
     private class FreeWord(val word: String, val language: String, val settings: PredictionSettings, val atSentenceStart: Boolean)
@@ -58,6 +60,15 @@ class SessionLearning(val data: LearnedData) {
     private val taps = ArrayDeque<Boolean>()
     private var validated: Validated? = null
     private var freeWord: FreeWord? = null
+
+    /** Frappes du mot en cours dans le mode extrême, apprises à la validation (issue #106, §5.15). */
+    private val extremeTaps = ExtremeTapLearner()
+
+    /**
+     * Modèle spatial du mode extrême de la disposition affichée (`LearnedData.extremeSpatial`), ou `null` hors du mode
+     * extrême : sans lui, les frappes mises en attente par [onExtremeTap] ne sont jamais apprises.
+     */
+    var extremeModel: SpatialModel? = null
 
     /** Signe de ponctuation tapé : compté (classement du menu de la touche dynamique), là où les frappes sont apprises. */
     fun onSign(sign: String, settings: PredictionSettings) {
@@ -71,6 +82,17 @@ class SessionLearning(val data: LearnedData) {
         val staged = offset != null && letter.length == 1 && data.spatial.stage(letter[0], offset.dx, offset.dy, settings)
         taps.addLast(staged)
         if (taps.size > MAX_TRACKED) taps.removeFirst()
+    }
+
+    /**
+     * Frappe de lettre du mode extrême (§5.15), à appeler avec [onLetter] : [decoded] est la lettre décodée au point
+     * ([x], [y]) (pixels, repère de [cells]) ; [informative] : première lettre du mot, ou lettre qui avait une voisine
+     * active, dans une case non redistribuée et hors mode libre. Elle n'est apprise qu'à la validation du mot
+     * ([ExtremeTapLearner]), d'après la lettre du mot validé.
+     */
+    fun onExtremeTap(cells: ExtremeCells, x: Float, y: Float, decoded: Char, informative: Boolean) {
+        settle()
+        extremeTaps.stage(cells, x, y, decoded, informative)
     }
 
     /**
@@ -106,6 +128,7 @@ class SessionLearning(val data: LearnedData) {
             return
         }
         if (taps.removeLastOrNull() == true) data.spatial.discardLast()
+        extremeTaps.discardLast()
     }
 
     /**
@@ -117,7 +140,7 @@ class SessionLearning(val data: LearnedData) {
         // Espace en trop supprimée (issue #52) : le premier fragment, mis en attente comme mot inconnu à sa validation, n'était pas un mot.
         if (prediction.span != prediction.word) data.personal.discard(prediction.span.substringBefore(' '), language.dominant)
         val outcome = data.personal.onValidated(prediction, language, settings, atSentenceStart)
-        validate(prediction.word, language.dominant, atSentenceStart)
+        validate(prediction.word, language.dominant, atSentenceStart, settings)
         return outcome
     }
 
@@ -134,7 +157,7 @@ class SessionLearning(val data: LearnedData) {
     ): LearnOutcome {
         settle()
         val outcome = data.personal.observe(text, language.dominant, unknown, settings, atSentenceStart)
-        validate(text, language.dominant, atSentenceStart)
+        validate(text, language.dominant, atSentenceStart, settings)
         return outcome
     }
 
@@ -166,6 +189,7 @@ class SessionLearning(val data: LearnedData) {
     fun onWordEnded() {
         settle()
         data.spatial.confirm()
+        extremeTaps.discardStaged()
         taps.clear()
     }
 
@@ -174,20 +198,25 @@ class SessionLearning(val data: LearnedData) {
         data.spatial.discardKey()
         settle()
         data.spatial.discardStaged()
+        extremeTaps.discardStaged()
         taps.clear()
     }
 
     /** Intègre les frappes du dernier mot validé, s'il y en a un : il ne peut plus être annulé. */
     fun settle() {
-        if (validated == null) return
+        val last = validated ?: return
         validated = null
-        freeWord?.let { data.personal.adopt(it.word, it.language, it.settings, it.atSentenceStart) }
+        val free = freeWord
         freeWord = null
+        free?.let { data.personal.adopt(it.word, it.language, it.settings, it.atSentenceStart) }
         data.spatial.confirm()
+        val model = extremeModel
+        // Un mot libre (`✦`) n'apprend rien : sa lettre « décodée » serait aussi son étiquette.
+        if (model != null && free == null) extremeTaps.confirm(last.word, model, last.settings) else extremeTaps.discardStaged()
     }
 
-    private fun validate(word: String, language: String, atSentenceStart: Boolean) {
-        validated = Validated(word, language, atSentenceStart)
+    private fun validate(word: String, language: String, atSentenceStart: Boolean, settings: PredictionSettings) {
+        validated = Validated(word, language, atSentenceStart, settings)
         taps.clear()
     }
 
@@ -196,6 +225,7 @@ class SessionLearning(val data: LearnedData) {
         validated = null
         freeWord = null
         data.spatial.discardStaged()
+        extremeTaps.discardStaged()
         data.personal.discard(last.word, last.language)
         taps.clear()
     }

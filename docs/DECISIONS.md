@@ -659,3 +659,22 @@ Essai sur téléphone : en français, le mode extrême désactivait des lettres 
 - **Correction d'après les bigrammes** : plus large, mais risque de faux positifs et dépendance au modèle de mot suivant.
 - **Générer toutes les inversions de tous les verbes** : demande des catégories grammaticales que les lexiques embarqués n'ont pas.
 - **« quand » dans les débuts de question** : le plus souvent une subordonnée.
+
+## 2026-12-14 — Modèle spatial propre au mode extrême (issue #106)
+
+### Contexte
+
+Dans le mode extrême, les gaussiennes du décodeur sont centrées sur les cases et les frappes n'alimentent aucun modèle. La simulation NC2 (`docs/analysis/NC2-fautes-structure-modele-extreme.md`) donne 8 à 23 % de lettres fausses en moins selon l'amplitude des décalages de visée, après environ 300 mots, et aucun gain à transférer l'habitude du mode normal (dispositions différentes). Benoit a demandé de coder la v1 sans attendre de mesure sur sa propre carte (« on ajustera à l'usage »).
+
+### Décision
+
+- Un `SpatialModel` par disposition (classique, alphabétique), lettres `a`–`z` seulement, dans `LearnedData` et le fichier appris (sections 5 et 6, écrites seulement s'il y a quelque chose ; une version plus ancienne les ignore).
+- Apprentissage à la validation du mot sans annulation (`ExtremeTapLearner`) : étiquette = lettre du mot validé, jamais la lettre décodée ; frappes informatives seulement (première lettre, ou voisine active à moins de 1,5 case), jamais redistribuées ni en mode libre ; mot aligné sur les frappes, au plus 2 lettres différentes ; positions en mémoire vive seulement.
+- Décodage : seul le centre des gaussiennes est décalé ; le noyau d'ancrage reste celui de la case visible, pour qu'un tap au milieu d'une lettre active la donne toujours ; `σ` inchangé, apostrophe jamais décalée.
+
+### Alternatives écartées
+
+- **Partir du modèle normal** : NC2 montre que le transfert n'apporte rien.
+- **Apprendre aussi depuis les zones élargies** : biais de paresse permise (le doigt n'est pas là où il vise).
+- **Décaler aussi le noyau** (comme NC2) : perd la garantie « le milieu d'une lettre active donne cette lettre ».
+- **Un écran d'entraînement d'abord** (#107) : NC2 ne lui donne qu'un gain de démarrage (~100 mots).

@@ -31,6 +31,10 @@ class LearnedDataFileTest {
             data.spatial.stageKey(KeyKind.SPACE, -0.15, 0.1, settings)
             data.spatial.confirmKey()
         }
+        repeat(25) { data.extremeClassic.stage('e', 0.2, 0.05, settings) }
+        data.extremeClassic.confirm()
+        repeat(15) { data.extremeAlphabetic.stage('t', -0.1, -0.15, settings) }
+        data.extremeAlphabetic.confirm()
         return data
     }
 
@@ -41,6 +45,8 @@ class LearnedDataFileTest {
         data.personal.pendingWords(),
         data.rejections.snapshot(),
         data.spatial.snapshot().map { listOf(it.samples, it.meanX, it.meanY, it.varX, it.varY) },
+        data.extremeClassic.snapshot().map { listOf(it.samples, it.meanX, it.meanY, it.varX, it.varY) },
+        data.extremeAlphabetic.snapshot().map { listOf(it.samples, it.meanX, it.meanY, it.varX, it.varY) },
     )
 
     /** Fichier assemblé à la main : en-tête, nombre de sections, puis chaque section (tag, version, charge). */
@@ -156,6 +162,45 @@ class LearnedDataFileTest {
         }
 
         @Test
+        fun `les modèles spatiaux du mode extrême survivent à l'écriture puis la lecture, chacun à sa place`() {
+            val original = populated()
+
+            val result = LearnedDataFile.decode(bytesOf(original))
+
+            assertThat(result.isClean).isTrue()
+            assertThat(result.data.extremeClassic.sampleCount('e')).isEqualTo(25)
+            assertThat(result.data.extremeClassic.sampleCount('t')).isZero()
+            assertThat(result.data.extremeAlphabetic.sampleCount('t')).isEqualTo(15)
+            assertThat(result.data.extremeAlphabetic.sampleCount('e')).isZero()
+            assertThat(result.data.extremeClassic.offsetX('e')).isEqualTo(original.extremeClassic.offsetX('e')).isPositive()
+            assertThat(result.data.extremeAlphabetic.offsetY('t')).isEqualTo(original.extremeAlphabetic.offsetY('t')).isNegative()
+            assertThat(result.data.spatial.sampleCount('e')).isEqualTo(30)
+        }
+
+        @Test
+        fun `un fichier sans modèle extrême reste identique à celui d'avant ces sections`() {
+            val bytes = bytesOf(LearnedData())
+
+            assertThat(bytes[6]).isEqualTo(3.toByte())
+            assertThat(LearnedDataFile.decode(bytes).data.extremeClassic.isEmpty).isTrue()
+        }
+
+        @Test
+        fun `une seule disposition apprise n'écrit qu'une section de plus`() {
+            val data = LearnedData()
+            repeat(5) { data.extremeAlphabetic.stage('a', 0.1, 0.1, settings) }
+            data.extremeAlphabetic.confirm()
+
+            val bytes = bytesOf(data)
+            val result = LearnedDataFile.decode(bytes)
+
+            assertThat(bytes[6]).isEqualTo(4.toByte())
+            assertThat(result.isClean).isTrue()
+            assertThat(result.data.extremeClassic.isEmpty).isTrue()
+            assertThat(result.data.extremeAlphabetic.sampleCount('a')).isEqualTo(5)
+        }
+
+        @Test
         fun `une section spatiale de version 1 (26 lettres) est encore lue, touches vides`() {
             val letters = LearnedData()
             repeat(20) { letters.spatial.stage('e', 0.1, 0.0, settings) }
@@ -184,7 +229,7 @@ class LearnedDataFileTest {
             val known = bytesOf(original)
             val extra = file(Triple(9, 7, byteArrayOf(1, 2, 3)), count = 1).copyOfRange(7, 7 + 6 + 3 + 4)
             // On insère la section inconnue entre l'en-tête et les sections connues, et on corrige le compte.
-            val withExtra = known.copyOfRange(0, 6) + byteArrayOf(4) + extra + known.copyOfRange(7, known.size)
+            val withExtra = known.copyOfRange(0, 6) + byteArrayOf((known[6] + 1).toByte()) + extra + known.copyOfRange(7, known.size)
 
             val result = LearnedDataFile.decode(withExtra)
 
@@ -206,6 +251,17 @@ class LearnedDataFileTest {
 
     @Nested
     inner class ErrorCases {
+
+        @Test
+        fun `une section du mode extrême avec des octets en trop ou une version inconnue est invalide, sans toucher au reste`() {
+            val extra = LearnedDataFile.decode(file(Triple(5, 1, emptySpatial() + byteArrayOf(0))))
+            val future = LearnedDataFile.decode(file(Triple(6, 2, emptySpatial())))
+
+            assertThat(extra.issues.map { it.kind }).containsExactly(LoadIssueKind.INVALID_SECTION)
+            assertThat(future.issues.map { it.kind }).containsExactly(LoadIssueKind.INVALID_SECTION)
+            assertThat(extra.data.extremeClassic.isEmpty).isTrue()
+            assertThat(future.data.extremeAlphabetic.isEmpty).isTrue()
+        }
 
         @Test
         fun `une charge utile avec des octets en trop est invalide pour chaque section`() {
@@ -288,9 +344,12 @@ class LearnedDataFileTest {
 
         @Test
         fun `une section dont la somme de contrôle est fausse arrête la lecture, les précédentes sont gardées`() {
-            val original = populated()
+            val original = populated().also {
+                it.extremeClassic.reset()
+                it.extremeAlphabetic.reset()
+            }
             val bytes = bytesOf(original)
-            // Octet au milieu de la troisième section (modèle spatial).
+            // Octet au milieu de la troisième section (modèle spatial), dernière section écrite ici.
             bytes[bytes.size - 50] = (bytes[bytes.size - 50].toInt() xor 1).toByte()
 
             val result = LearnedDataFile.decode(bytes)

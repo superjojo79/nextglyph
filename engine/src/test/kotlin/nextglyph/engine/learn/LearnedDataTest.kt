@@ -1,5 +1,6 @@
 package nextglyph.engine.learn
 
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.predict.PredictFixtures
 import nextglyph.engine.predict.PredictionSettings
@@ -24,6 +25,35 @@ class LearnedDataTest {
 
     @Nested
     inner class HappyPath {
+
+        @Test
+        fun `chaque disposition extrême a son propre modèle, distinct du modèle normal`() {
+            val data = LearnedData()
+
+            assertThat(data.extremeSpatial(ExtremeLayoutKind.CLASSIC)).isSameAs(data.extremeClassic)
+            assertThat(data.extremeSpatial(ExtremeLayoutKind.ALPHABETIC)).isSameAs(data.extremeAlphabetic)
+            assertThat(data.extremeClassic).isNotSameAs(data.extremeAlphabetic).isNotSameAs(data.spatial)
+        }
+
+        @Test
+        fun `un modèle extrême appris rend l'état non vide, change la révision et s'efface avec le reste`() {
+            val data = LearnedData()
+            val before = data.revision
+
+            data.extremeAlphabetic.stage('a', 0.1, 0.1, settings)
+            data.extremeAlphabetic.confirm()
+
+            assertThat(data.isEmpty).isFalse()
+            assertThat(data.revision).isGreaterThan(before)
+
+            data.extremeClassic.stage('b', 0.1, 0.1, settings)
+            data.extremeClassic.confirm()
+            data.clear()
+
+            assertThat(data.isEmpty).isTrue()
+            assertThat(data.extremeClassic.isEmpty).isTrue()
+            assertThat(data.extremeAlphabetic.isEmpty).isTrue()
+        }
 
         @Test
         fun `un état neuf est vide`() {
