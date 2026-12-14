@@ -839,7 +839,9 @@ Issue #46. Le clavier tient, pour chacune des 30 places du modèle spatial (lett
 
 **Borne.** Quand les frappes (ou les erreurs) d'une touche atteignent 2000, frappes, erreurs et cases de cette touche sont divisées par deux : le stockage est borné et les frappes récentes pèsent davantage. La relecture d'une forme absente, abîmée, d'une autre version ou incohérente donne une carte vide.
 
-**Affichage.** Les réglages ouvrent un écran « Carte de frappe » qui dessine le clavier au repos selon trois vues : densité des frappes, décalages appris (flèches agrandies) et part d'erreurs. Les boutons d'effacement (« Effacer les données apprises » efface la densité, « Réinitialiser les mesures » les erreurs) sont dans les réglages ; l'écran offre aussi la remise à zéro de l'apprentissage des zones de frappe et de la carte, sans toucher au dictionnaire personnel ni aux mesures de saisie.
+**Cartes du mode extrême** (issue #106). Chaque disposition du mode extrême (classique, alphabétique) a sa **propre carte**, même forme et mêmes règles, enregistrée à part (`key_heatmap_extreme_classic`, `key_heatmap_extreme_alphabetic`). Une lettre tapée en mode extrême y est comptée, avec son décalage mesuré par rapport à la case de la lettre décodée (une frappe qui sort de cette case, redistribuée, n'est pas comptée) ; les erreurs ⌫ s'y rattachent. Les touches de fonction n'y sont pas comptées. La carte normale ne reçoit plus que les frappes du clavier normal.
+
+**Affichage.** Les réglages ouvrent un écran « Carte de frappe » qui dessine le clavier au repos (normal, ou l'une des deux dispositions du mode extrême, au choix, avec son propre modèle de décalages) selon trois vues : densité des frappes, décalages appris (flèches agrandies) et part d'erreurs. Les boutons d'effacement (« Effacer les données apprises » efface la densité, « Réinitialiser les mesures » les erreurs) sont dans les réglages ; l'écran offre aussi la remise à zéro de l'apprentissage des zones de frappe et de la carte, sans toucher au dictionnaire personnel ni aux mesures de saisie.
 
 ---
 

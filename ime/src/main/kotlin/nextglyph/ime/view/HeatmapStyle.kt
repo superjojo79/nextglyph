@@ -26,6 +26,27 @@ enum class HeatmapMode {
     }
 }
 
+/** Clavier dont la carte est montrée (issue #106) : le clavier normal ou l'une des deux dispositions du mode extrême. */
+enum class HeatmapSurface {
+    /** Clavier normal (AZERTY ou QWERTY). */
+    NORMAL,
+
+    /** Mode extrême, disposition classique. */
+    EXTREME_CLASSIC,
+
+    /** Mode extrême, disposition alphabétique. */
+    EXTREME_ALPHABETIC,
+    ;
+
+    /** Valeur enregistrée dans les préférences. */
+    val stored: String get() = name.lowercase()
+
+    companion object {
+        /** Clavier enregistré ; [NORMAL] si la valeur est absente ou inconnue. */
+        fun fromStored(value: String?): HeatmapSurface = entries.firstOrNull { it.stored == value } ?: NORMAL
+    }
+}
+
 /** Côté d'un décalage appris. */
 enum class Side { LEFT, RIGHT, TOP, BOTTOM }
 

@@ -100,8 +100,8 @@ class KeyboardView(context: Context) : View(context) {
 
         /**
          * Frappe d'une lettre du mode extrême (§5.15, issue #106), annoncée **juste avant** [onKey] : où le doigt est
-         * tombé et si elle peut servir à l'apprentissage spatial de la disposition. Appelée seulement si
-         * [extremeLearning] est vrai.
+         * tombé (pour la carte de frappe de la disposition) et si elle peut servir à l'apprentissage spatial
+         * ([ExtremeTapInfo.informative], faux si [extremeLearning] l'est).
          */
         fun onExtremeTap(tap: ExtremeTapInfo) {}
 
@@ -167,7 +167,7 @@ class KeyboardView(context: Context) : View(context) {
             extreme?.spatialModel = value
         }
 
-    /** Vrai si les frappes du mode extrême sont décrites à l'écouteur ([Listener.onExtremeTap]) pour l'apprentissage. */
+    /** Vrai si les frappes du mode extrême peuvent être apprises ([ExtremeTapInfo.informative]) ; elles sont toujours décrites à l'écouteur. */
     var extremeLearning: Boolean = false
 
     /** Cases de la géométrie au repos des frappes du mode extrême, recalculées quand la géométrie change. */
@@ -1723,13 +1723,12 @@ class KeyboardView(context: Context) : View(context) {
      * élargie) et s'il s'agit de la première lettre du mot ou d'une lettre qui avait une voisine active.
      */
     private fun describeExtremeTap(x: Float, y: Float, decoded: DecodedTap?, rest: KeyboardGeometry) {
-        if (!extremeLearning) return
         val keyboard = activeExtreme() ?: return
         val key = decoded?.key ?: return
         if (key.kind != KeyKind.LETTER && key.kind != KeyKind.CONTEXT_SIGN) return
         val letter = key.label.singleOrNull() ?: return
         val cells = extremeCells?.takeIf { it.geometry === rest } ?: ExtremeCells(rest).also { extremeCells = it }
-        val informative = key.kind == KeyKind.LETTER && keyboard.free == FreeMode.MAGIC && !extremeDecoding.redistributed &&
+        val informative = extremeLearning && key.kind == KeyKind.LETTER && keyboard.free == FreeMode.MAGIC && !extremeDecoding.redistributed &&
             (keyboard.isWordStart || cells.hasActiveNeighbour(letter, keyboard.activeMask))
         listener?.onExtremeTap(ExtremeTapInfo(cells, x, y, letter, informative))
     }

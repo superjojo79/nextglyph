@@ -38,6 +38,13 @@ class HeatmapStyleTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `chaque clavier de la carte a sa valeur enregistrée et la retrouve`() {
+            for (surface in HeatmapSurface.entries) assertThat(HeatmapSurface.fromStored(surface.stored)).isEqualTo(surface)
+            assertThat(HeatmapSurface.EXTREME_ALPHABETIC.stored).isEqualTo("extreme_alphabetic")
+            assertThat(HeatmapSurface.entries).hasSize(3)
+        }
+
+        @Test
         fun `l'opacité d'une case croît avec ses frappes jusqu'au maximum`() {
             assertThat(HeatmapStyle.cellAlpha(10, 10)).isEqualTo(HeatmapStyle.MAX_ALPHA)
             assertThat(HeatmapStyle.cellAlpha(5, 10)).isEqualTo(110)
@@ -124,6 +131,13 @@ class HeatmapStyleTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `un clavier de carte absent ou inconnu reprend le clavier normal`() {
+            assertThat(HeatmapSurface.fromStored(null)).isEqualTo(HeatmapSurface.NORMAL)
+            assertThat(HeatmapSurface.fromStored("")).isEqualTo(HeatmapSurface.NORMAL)
+            assertThat(HeatmapSurface.fromStored("EXTREME_CLASSIC")).isEqualTo(HeatmapSurface.NORMAL)
+        }
+
         @Test
         fun `une case vide ou une échelle vide n'a aucune opacité`() {
             assertThat(HeatmapStyle.cellAlpha(0, 10)).isZero()
