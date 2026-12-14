@@ -284,8 +284,30 @@ tasks.register<JavaExec>("analyzeNoisy") {
     outputs.upToDateWhen { false }
 }
 
+// Analyse NC2 : fautes de structure, modèle spatial propre au mode extrême, entraînement guidé ;
+// écrit build/analysis/NC2-results.md. Phrases par langue et par σ (défaut 3 000) : -Pnc2Sentences=<N>.
+tasks.register<JavaExec>("analyzeNc2") {
+    group = "data"
+    description = "Analyse NC2 : fautes de structure, modèle spatial du mode extrême, entraînement guidé."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.nc2.AnalyzeNc2MainKt")
+    maxHeapSize = "4g"
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("wordlists").get().asFile.path,
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/NC2-results.md").get().asFile.path,
+            providers.gradleProperty("nc2Sentences").orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
 pitest {
     excludedClasses.add("nextglyph.tools.analysis.noisy.AnalyzeNoisyMainKt")
+    excludedClasses.add("nextglyph.tools.analysis.nc2.AnalyzeNc2MainKt")
 }
 
 // Analyse M55 : contexte de la correction (issue #55), formes confondues décidées par le mot précédent ; écrit

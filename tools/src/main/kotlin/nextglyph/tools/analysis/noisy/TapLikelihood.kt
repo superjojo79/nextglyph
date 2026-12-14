@@ -11,7 +11,7 @@ import kotlin.math.ln
  * `SpatialSubstitution` (`x` en largeurs de lettre, `y` en rangées). Sans modèle spatial appris : c'est le décodeur
  * du moteur à son réglage par défaut, tel que la simulation `GaussianTapModel` le suppose.
  */
-class TapLikelihood(layout: KeyboardLayout, private val sigma: Double) {
+class TapLikelihood(layout: KeyboardLayout, private val sigma: Double, private val offsets: KeyOffsets = KeyOffsets.NONE) {
 
     private val present = BooleanArray(LETTERS)
     private val centerX = DoubleArray(LETTERS)
@@ -50,9 +50,32 @@ class TapLikelihood(layout: KeyboardLayout, private val sigma: Double) {
         val py = centerY[t] + tap.dy
         val sx = sigma * width[c]
         val sy = sigma
-        val dx = (px - centerX[c]) / sx
-        val dy = (py - centerY[c]) / sy
+        val dx = (px - centerX[c] - offsets.dx(intended) * width[c]) / sx
+        val dy = (py - centerY[c] - offsets.dy(intended)) / sy
         return -(dx * dx + dy * dy) / 2 - ln(sx * sy)
+    }
+
+    /**
+     * Position de [tap] relative au centre de [intended] : `(dx en largeurs de [intended], dy en rangées)`, ou `null`
+     * si la frappe est sans position ou hors de la disposition. Sert à apprendre le décalage de l'utilisateur.
+     */
+    fun relativeTo(tap: TypedTap?, intended: Char): Pair<Double, Double>? {
+        if (tap == null || tap.letter !in 'a'..'z' || intended !in 'a'..'z') return null
+        val t = tap.letter - 'a'
+        val c = intended - 'a'
+        if (!present[t] || !present[c]) return null
+        return ((centerX[t] + tap.dx * width[t] - centerX[c]) / width[c]) to (centerY[t] + tap.dy - centerY[c])
+    }
+
+    /** Distance entre les centres des touches [a] et [b], en largeurs de touche et rangées (`null` si l'une est hors disposition). */
+    fun distance(a: Char, b: Char): Double? {
+        if (a !in 'a'..'z' || b !in 'a'..'z') return null
+        val i = a - 'a'
+        val j = b - 'a'
+        if (!present[i] || !present[j]) return null
+        val dx = (centerX[i] - centerX[j]) / width[i]
+        val dy = centerY[i] - centerY[j]
+        return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
     companion object {

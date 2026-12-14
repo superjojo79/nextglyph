@@ -71,11 +71,15 @@ class GaussianTapModel(layout: KeyboardLayout, val sigma: Double) {
     private fun nearest(x: Double, y: Double): LetterKey =
         byLetter.values.minBy { (it.centerX - x) * (it.centerX - x) + (it.row - y) * (it.row - y) }
 
-    /** Frappe de la lettre voulue [intended] ; `null` si elle n'est pas une lettre `a`–`z` de la disposition. */
-    fun tap(intended: Char, random: Random): TypedTap? {
+    /**
+     * Frappe de la lettre voulue [intended] ; `null` si elle n'est pas une lettre `a`–`z` de la disposition.
+     * [shiftX] (en largeurs de la touche voulue) et [shiftY] (en rangées) décalent le centre visé : habitude propre
+     * à l'utilisateur, ou voisine visée par erreur.
+     */
+    fun tap(intended: Char, random: Random, shiftX: Double = 0.0, shiftY: Double = 0.0): TypedTap? {
         val key = byLetter[intended] ?: return null
-        val x = key.centerX + gaussian(random) * sigma * key.width
-        val y = key.row + gaussian(random) * sigma
+        val x = key.centerX + (shiftX + gaussian(random) * sigma) * key.width
+        val y = key.row + shiftY + gaussian(random) * sigma
         val hit = keyAt(x, y)
         return TypedTap(hit.letter, (x - hit.centerX) / hit.width, y - hit.row)
     }
