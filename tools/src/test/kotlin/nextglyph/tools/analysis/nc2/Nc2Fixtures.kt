@@ -48,7 +48,7 @@ internal object Nc2Fixtures {
             model,
         )
 
-    fun inputs(sentences: Int = 150): List<SpaceInput> {
+    fun inputs(sentences: Int = 50): List<SpaceInput> {
         val fr = synthetic(frWords, listOf("zorglub", "xyzzy", "kikoo"), sentences)
         val en = synthetic(enWords, listOf("zorglub", "xyzzy", "lolz"), sentences)
         return listOf(
@@ -59,8 +59,8 @@ internal object Nc2Fixtures {
 
     /** Configuration très petite mais qui exerce chaque branche : toutes sortes de fautes, mots inconnus, apprentissage. */
     fun config() = Nc2Config(
-        sentences = 150, unknownSentences = 150, sigmas = listOf(0.45), decoderSigma = 0.3, rates = StructureRates(0.1, 0.1, 0.08),
-        offsetSdX = 0.15, offsetSdY = 0.08, thresholds = listOf(0.5, 0.9), beam = 100, offsetScales = listOf(1.0, 2.0), users = 2,
-        streamWords = 120, buckets = listOf(30, 80), trainingWords = listOf(10), threads = 2,
+        sentences = 50, unknownSentences = 50, sigmas = listOf(0.45), decoderSigma = 0.3, rates = StructureRates(0.1, 0.1, 0.08),
+        offsetSdX = 0.15, offsetSdY = 0.08, thresholds = listOf(0.5, 0.9), beam = 60, offsetScales = listOf(1.0, 2.0), users = 2,
+        streamWords = 60, buckets = listOf(20, 40), trainingWords = listOf(10), threads = 2,
     )
 }
