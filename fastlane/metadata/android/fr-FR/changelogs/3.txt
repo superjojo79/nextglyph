@@ -1,4 +1,5 @@
-• Prédiction neuronale (bêta, désactivée par défaut) : un petit modèle français de 2,6 Mo, embarqué et exécuté sur l'appareil, réordonne les mots proposés, le mot suivant et les corrections.
-• Espagnol et néerlandais : paquets de dictionnaires, jusqu'à 3 langues actives.
-• Espace plus fiable avec des frappes imprécises (seuil de la prudence « Prudente » relevé).
-• Fréquences anglaises corrigées (moins de prénoms de phrases d'exemple).
+• Prédiction neuronale (bêta, désactivée par défaut) : petit modèle français de 2,6 Mo, sur l'appareil.
+• Espagnol et néerlandais en paquets de dictionnaires (3 langues actives).
+• Espace plus fiable avec des frappes imprécises.
+• Mode extrême : ↵ adopte le mot libre saisi avec ✦.
+• Réglage « Ignorer “sans suggestions” » (Google Keep).
