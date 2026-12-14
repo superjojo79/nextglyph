@@ -3,6 +3,7 @@ package nextglyph.engine.extreme
 import nextglyph.engine.adapt.AdaptedLayout
 import nextglyph.engine.adapt.AdaptiveLayoutState
 import nextglyph.engine.adapt.DistributionSource
+import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.layout.KeyboardLayout
@@ -47,6 +48,12 @@ class ExtremeKeyboard(val layout: KeyboardLayout, val config: ExtremeConfig = Ex
     /** Ensemble actif logique (celui du décodage), bit `i` = [AlphabeticGrid.CHARS]`[i]`. */
     var activeMask: Int = AlphabeticGrid.FULL_MASK
         private set
+
+    /** Modèle spatial de la disposition (issue #106, §5.15) lu par le décodeur ; [TapSpatialModel.NONE] sans apprentissage. */
+    var spatialModel: TapSpatialModel = TapSpatialModel.NONE
+
+    /** Vrai en position 1 : le mot en cours est vide (aucune lettre n'est filtrée). */
+    val isWordStart: Boolean get() = prefix?.isEmpty() == true
 
     /** Nombre de lettres actives. */
     val activeCount: Int get() = Integer.bitCount(activeMask)
@@ -177,7 +184,7 @@ class ExtremeKeyboard(val layout: KeyboardLayout, val config: ExtremeConfig = Ex
      * @return faux si le point est hors du clavier.
      */
     fun decode(x: Float, y: Float, geometry: KeyboardGeometry, out: ExtremeDecoding): Boolean =
-        decoder.decode(x, y, geometry, activeMask, relative, out)
+        decoder.decode(x, y, geometry, activeMask, relative, out, spatialModel)
 
     private fun invalidate(nowMs: Long) {
         computed = false

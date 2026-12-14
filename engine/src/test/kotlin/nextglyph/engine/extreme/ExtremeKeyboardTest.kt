@@ -1,6 +1,7 @@
 package nextglyph.engine.extreme
 
 import nextglyph.engine.adapt.DistributionSource
+import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.lexicon.LexiconFixtures
@@ -30,6 +31,39 @@ class ExtremeKeyboardTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le modèle spatial installé est utilisé par le décodage`() {
+            val keyboard = ExtremeKeyboard(layout)
+            val out = ExtremeDecoding()
+            val model = object : TapSpatialModel {
+                override fun offsetX(letter: Char) = if (letter == 'b') 0.2f else 0f
+                override fun offsetY(letter: Char) = 0f
+                override fun sigmaScaleX(letter: Char) = 1f
+                override fun sigmaScaleY(letter: Char) = 1f
+            }
+            keyboard.setFree(FreeMode.WORD, 0L)
+
+            assertThat(keyboard.spatialModel).isSameAs(TapSpatialModel.NONE)
+            keyboard.decode(42f, 19f, geometry, out)
+            assertThat(out.key?.label).isEqualTo("b")
+
+            keyboard.spatialModel = model
+            keyboard.decode(42f, 19f, geometry, out)
+            assertThat(out.key?.label).isEqualTo("a")
+        }
+
+        @Test
+        fun `le début de mot est celui d'un préfixe vide`() {
+            val keyboard = keyboard()
+
+            assertThat(keyboard.isWordStart).isFalse()
+            keyboard.onPrefix("", 0L)
+            assertThat(keyboard.isWordStart).isTrue()
+            keyboard.onPrefix("a", 10L)
+            assertThat(keyboard.isWordStart).isFalse()
+            keyboard.onPrefix(null, 20L)
+            assertThat(keyboard.isWordStart).isFalse()
+        }
         @Test
         fun `la source et les lettres protégées installées sont relues`() {
             val keyboard = keyboard()

@@ -1,6 +1,7 @@
 package nextglyph.engine.extreme
 
 import nextglyph.engine.adapt.DecodedTap
+import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.adapt.TapDecoderConfig
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyRect
@@ -73,8 +74,11 @@ class ExtremeDecoding : DecodedTap {
  *    restreinte aux lettres actives. En logarithme, c'est un **diagramme de Voronoï pondéré** (diagramme de puissance) :
  *    frontières droites, place proportionnelle à la probabilité, centres fixes. À score égal, la case touchée l'emporte.
  *
- * Une seule lettre active : toute la zone des lettres la produit. Pas de modèle spatial appris : les gaussiennes sont
- * centrées sur les cases, d'écarts types `σ · largeur de la case` et `σ · hauteur de rangée`.
+ * Une seule lettre active : toute la zone des lettres la produit. Les gaussiennes sont centrées sur les cases, d'écarts
+ * types `σ · largeur de la case` et `σ · hauteur de rangée` ; si l'utilisateur a un modèle spatial propre à cette
+ * disposition (issue #106, `model` de [decode]), le **centre de la gaussienne** d'une lettre est décalé de son décalage
+ * appris. Le noyau d'ancrage (étape 2) reste celui de la case visible, pour qu'un tap au milieu d'une lettre active la
+ * donne toujours.
  *
  * Sans allocation ; non thread-safe (aucun état, mais [ExtremeDecoding] est un tampon).
  *
@@ -91,10 +95,19 @@ class ExtremeDecoder(val layout: KeyboardLayout, val config: TapDecoderConfig = 
      * @param mask lettres actives (bit `i` = [AlphabeticGrid.CHARS]`[i]`) ; 0, ou un bit hors de la grille, n'est pas
      *   un ensemble valide.
      * @param relative poids relatifs `r(c)` des 27 cases, dans l'ordre de [AlphabeticGrid.CHARS].
+     * @param model décalages appris des lettres `a`–`z` pour cette disposition ; l'apostrophe n'est jamais décalée.
      * @return faux si le point est hors du clavier (alors `out.key == null`).
      * @throws IllegalArgumentException si [geometry] ne porte pas sur [layout], si [mask] est invalide ou si [relative] n'a pas 27 cases.
      */
-    fun decode(x: Float, y: Float, geometry: KeyboardGeometry, mask: Int, relative: DoubleArray, out: ExtremeDecoding): Boolean {
+    fun decode(
+        x: Float,
+        y: Float,
+        geometry: KeyboardGeometry,
+        mask: Int,
+        relative: DoubleArray,
+        out: ExtremeDecoding,
+        model: TapSpatialModel = TapSpatialModel.NONE,
+    ): Boolean {
         require(geometry.layout === layout) { "La géométrie doit porter sur la disposition du décodeur." }
         require(mask != 0 && mask and AlphabeticGrid.FULL_MASK.inv() == 0) { "L'ensemble actif doit contenir au moins une lettre de la grille." }
         require(relative.size == AlphabeticGrid.SIZE) { "Il faut ${AlphabeticGrid.SIZE} poids relatifs (reçu ${relative.size})." }
@@ -122,26 +135,29 @@ class ExtremeDecoder(val layout: KeyboardLayout, val config: TapDecoderConfig = 
         for (i in 0 until zone.size) {
             val g = zone.grid[i]
             if (g < 0 || !AlphabeticGrid.isActive(mask, g) || (skipSign && g == sign)) continue
-            val s = score(i, g, x, y, geometry, relative)
+            val s = score(i, g, x, y, geometry, relative, model)
             if (s > bestScore) {
                 bestScore = s
                 best = i
             }
         }
         // À score égal, la case sous le doigt l'emporte (comme `TapDecoder`).
-        if (touchedActive && score(touched, touchedGrid, x, y, geometry, relative) >= bestScore) best = touched
+        if (touchedActive && score(touched, touchedGrid, x, y, geometry, relative, model) >= bestScore) best = touched
         out.set(geometry.rows[zone.row[best]][zone.keyIndex[best]], ExtremeDecision.ZONE, redistributed = best != touched)
         return true
     }
 
-    /** Logarithme de `N(point ; centre, σ) · max(r, minPrior)^λ` de la touche à plat [flat], de case [grid]. */
-    private fun score(flat: Int, grid: Int, x: Float, y: Float, geometry: KeyboardGeometry, relative: DoubleArray): Double {
+    /** Logarithme de `N(point ; centre décalé, σ) · max(r, minPrior)^λ` de la touche à plat [flat], de case [grid]. */
+    private fun score(flat: Int, grid: Int, x: Float, y: Float, geometry: KeyboardGeometry, relative: DoubleArray, model: TapSpatialModel): Double {
         val rect = geometry.rows[zone.row[flat]][zone.keyIndex[flat]]
+        val letter = AlphabeticGrid.CHARS[grid]
+        val shiftX = if (letter in 'a'..'z') model.offsetX(letter) * rect.width else 0f
+        val shiftY = if (letter in 'a'..'z') model.offsetY(letter) * rect.height else 0f
         val sigma = config.sigma.toDouble()
         val sx = sigma * rect.width
         val sy = sigma * geometry.rowHeight
-        val dx = (x - rect.centerX) / sx
-        val dy = (y - rect.centerY) / sy
+        val dx = (x - rect.centerX - shiftX) / sx
+        val dy = (y - rect.centerY - shiftY) / sy
         val prior = max(relative[grid], config.minPrior.toDouble())
         return -(dx * dx + dy * dy) / 2 - ln(sx * sy) + config.lambda * ln(prior)
     }

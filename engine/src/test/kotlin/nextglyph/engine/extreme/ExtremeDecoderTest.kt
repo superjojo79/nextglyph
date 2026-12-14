@@ -1,6 +1,7 @@
 package nextglyph.engine.extreme
 
 import nextglyph.engine.adapt.TapDecoderConfig
+import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.layout.LayoutKind
@@ -25,8 +26,45 @@ class ExtremeDecoderTest {
     private fun decode(x: Double, y: Double, mask: Int = AlphabeticGrid.FULL_MASK, relative: DoubleArray = flat): String? =
         if (decoder.decode((x * 40).toFloat(), (y * 38).toFloat(), geometry, mask, relative, out)) out.key?.label else null
 
+    /** Modèle appris fictif : décale de ([dx], [dy]) cases la lettre [only], ou toutes les lettres si elle est omise. */
+    private fun shifted(dx: Float, dy: Float, only: Char? = null) = object : TapSpatialModel {
+        override fun offsetX(letter: Char) = if (only == null || letter == only) dx else 0f
+        override fun offsetY(letter: Char) = if (only == null || letter == only) dy else 0f
+        override fun sigmaScaleX(letter: Char) = 1f
+        override fun sigmaScaleY(letter: Char) = 1f
+    }
+
+    private fun decodeWith(model: TapSpatialModel, x: Double, y: Double, mask: Int): String? =
+        if (decoder.decode((x * 40).toFloat(), (y * 38).toFloat(), geometry, mask, flat, out, model)) out.key?.label else null
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le décalage appris déplace la frontière entre deux lettres vers la lettre décalée`() {
+            // Sans modèle, la frontière entre a (0,5) et b (1,5) est à 1,0 ; avec b décalée de 0,2 case, elle passe à 1,1.
+            assertThat(decodeWith(TapSpatialModel.NONE, 1.05, 0.5, mask("ab"))).isEqualTo("b")
+            assertThat(decodeWith(shifted(0.2f, 0f, 'b'), 1.05, 0.5, mask("ab"))).isEqualTo("a")
+            assertThat(decodeWith(shifted(0.2f, 0f, 'b'), 1.15, 0.5, mask("ab"))).isEqualTo("b")
+        }
+
+        @Test
+        fun `le décalage vertical appris déplace la frontière entre deux rangées`() {
+            assertThat(decodeWith(TapSpatialModel.NONE, 0.5, 1.05, mask("aj"))).isEqualTo("j")
+            assertThat(decodeWith(shifted(0f, 0.3f, 'a'), 0.5, 1.05, mask("aj"))).isEqualTo("a")
+        }
+
+        @Test
+        fun `le noyau reste celui de la case visible malgré le décalage`() {
+            assertThat(decodeWith(shifted(0.4f, 0.4f), 0.5, 0.5, mask("ab"))).isEqualTo("a")
+            assertThat(out.decision).isEqualTo(ExtremeDecision.CORE)
+        }
+
+        @Test
+        fun `un modèle vide donne le même résultat que sans modèle`() {
+            for (x in listOf(0.2, 0.9, 1.3, 2.7)) {
+                assertThat(decodeWith(shifted(0f, 0f), x, 0.5, mask("abc"))).isEqualTo(decodeWith(TapSpatialModel.NONE, x, 0.5, mask("abc")))
+            }
+        }
         @Test
         fun `la frontière entre deux lettres suit la formule du diagramme de puissance`() {
             // Frontière horizontale entre a (poids 1) et b (poids au plancher) : x = 1 + σ² · λ · |ln plancher|.
@@ -117,6 +155,12 @@ class ExtremeDecoderTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `l'apostrophe n'est jamais décalée par le modèle`() {
+            // z (7,5) décalée à 7,8 ; ' (8,5) reste en place : le point 8,2 est plus proche de '.
+            assertThat(decodeWith(shifted(0.3f, 0f), 8.2, 2.5, mask("z'"))).isEqualTo("'")
+        }
+
         @Test
         fun `un tap hors du clavier ne donne rien`() {
             assertThat(decoder.decode(-1f, -1f, geometry, AlphabeticGrid.FULL_MASK, flat, out)).isFalse()
