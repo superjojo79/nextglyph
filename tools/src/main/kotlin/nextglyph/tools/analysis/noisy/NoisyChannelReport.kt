@@ -11,6 +11,7 @@ internal class NoisyChannelReport(private val config: NoisyChannelConfig) {
         out.appendLine("Configuration : $config").appendLine()
         for (r in results.sortedWith(compareBy({ it.language.code }, { it.sigma }))) {
             out.appendLine("## ${r.language.code}, σ = ${r.sigma}").appendLine()
+            out.appendLine("Échelle des mots hors lexique : ${f(r.oovNatsPerLetter, 2)} nats par lettre.").appendLine()
             out.appendLine(r.counts.entries.joinToString(" ; ") { "${it.key} : ${it.value}" } + ".").appendLine()
             val groups = r.tallies.values.flatMap { it.keys }.distinct().sortedWith(compareBy({ it.startsWith("espace") }, { it.startsWith("hors") }, { it }))
             for (group in groups) table(out, r, group)

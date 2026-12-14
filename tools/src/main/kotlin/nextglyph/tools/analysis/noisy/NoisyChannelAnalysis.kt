@@ -97,6 +97,8 @@ class MethodTally(val thresholds: Int) {
 
 /** Résultats d'une expérience (une langue, un σ) : `méthode → groupe → compteurs`. */
 class NoisyExperiment(val language: Language, val sigma: Double) {
+    /** Échelle des mots hors lexique mesurée sur ce corpus (nats par lettre), `0` tant qu'elle n'est pas calibrée. */
+    var oovNatsPerLetter = 0.0
     val tallies = LinkedHashMap<String, LinkedHashMap<String, MethodTally>>()
     val counts = LinkedHashMap<String, Long>()
     val extreme = LinkedHashMap<String, ExtremeBlockCounters>()
@@ -137,19 +139,21 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
         if (input.model != null) predictor.useNgrams(mapOf(language.code to input.model))
         val state = predictor.initialLanguageState(language.code)
         val tapLikelihood = TapLikelihood(layout, sigma)
+        val tokenizer = Tokenizer(language)
+        val selected = ArrayList<List<String>>()
+        for ((index, sentence) in input.input.test.withIndex()) {
+            if (selected.size >= config.sentences) break
+            if (!keep(index, input.input.test.size)) continue
+            selected += CorpusWords.keys(sentence, tokenizer).filterNotNull()
+        }
+        val oovNats = natsPerLetter(set, selected.flatten().filter { isPlain(it) && set.containsKey(it) }.distinct().take(CALIBRATION_WORDS))
         val trial = Trial(
             language.code, set, predictor, state, GaussianTapModel(layout, sigma),
             NoisyChannelDecoder(set, tapLikelihood, config.beam), tapLikelihood, ContextPrior(input.model),
-            Random(config.seed), NoisyExperiment(language, sigma),
+            Random(config.seed), NoisyExperiment(language, sigma), oovNats,
         )
-        val tokenizer = Tokenizer(language)
-        var done = 0
-        for ((index, sentence) in input.input.test.withIndex()) {
-            if (done >= config.sentences) break
-            if (!keep(index, input.input.test.size)) continue
-            done++
-            trial.sentence(CorpusWords.keys(sentence, tokenizer).filterNotNull())
-        }
+        trial.result.oovNatsPerLetter = oovNats
+        for (keys in selected) trial.sentence(keys)
         var scanned = 0
         for ((index, sentence) in input.input.test.withIndex()) {
             if (scanned >= config.unknownSentences) break
@@ -195,6 +199,7 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
         val prior: ContextPrior,
         val random: Random,
         val result: NoisyExperiment,
+        private val oovNats: Double,
     ) {
         private val taus = config.thresholds
         private val settings = Prudence.entries.associateWith { PredictionSettings(prudence = it) }
@@ -269,21 +274,29 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
                 }
                 record("moteur actuel ($prudence)", groups, rank, IntArray(taus.size) { outcome })
             }
-            val oov = ln(config.oovPrior) + literalLogLikelihood(typed, taps)
+            val oov = oovLogScore(typed, taps)
             val all = decoder.decode(typed, taps, config.maxErrors.max())
             for (k in config.maxErrors) {
                 val hypotheses = all.filter { it.errors <= k }
                 for ((label, context) in listOf("unigramme" to null, "bigramme" to previous)) {
-                    val scored = hypotheses.map { it to prior.logPrior(context, it.word, it.logPrior) + it.logLikelihood - it.logPrior }
+                    val scored = hypotheses.map { it to prior.logPrior(context, it.word, it.logPrior) + it.logLikelihood }
                         .sortedByDescending { it.second }
                     record("canal bruité d≤$k, $label", groups, scored.indexOfFirst { it.first.word == intended }, posteriors(taus, scored.map { it.second }, oov, scored.map { it.first.word }, intended))
                 }
             }
             // Mêmes hypothèses que d≤2 avec bigramme, plus les coupures : mesure les fausses coupures de mots isolés.
-            val withSplits = (all.filter { it.errors <= SPLIT_ERRORS }.map { it.word to prior.logPrior(previous, it.word, it.logPrior) + it.logLikelihood - it.logPrior } +
+            val withSplits = (all.filter { it.errors <= SPLIT_ERRORS }.map { it.word to prior.logPrior(previous, it.word, it.logPrior) + it.logLikelihood } +
                 splitHypotheses(typed, taps, previous, SPLIT_ERRORS)).sortedByDescending { it.second }
             record("canal bruité d≤$SPLIT_ERRORS, bigramme + coupures", groups, withSplits.indexOfFirst { it.first == intended }, posteriors(taus, withSplits.map { it.second }, oov, withSplits.map { it.first }, intended))
         }
+
+        /**
+         * Score de l'hypothèse « le texte tapé est déjà le mot voulu, hors lexique » : `ln(oovPrior)`, plus la probabilité de
+         * cette suite de lettres (`exp(-(longueur+1) · oovNats)`, `oovNats` mesuré sur les mots du corpus, voir [natsPerLetter]), plus sa vraisemblance
+         * littérale. Même échelle que `ln P(mot) + Σ ln P(frappe | lettre)` des mots du lexique.
+         */
+        private fun oovLogScore(typed: String, taps: List<TypedTap?>): Double =
+            ln(config.oovPrior) - (typed.length + 1) * oovNats + literalLogLikelihood(typed, taps)
 
         private fun literalLogLikelihood(typed: String, taps: List<TypedTap?>): Double =
             typed.indices.sumOf { if (typed[it] in 'a'..'z') likelihood.logLikelihood(taps[it], typed[it], typed[it]) else 0.0 }
@@ -345,8 +358,8 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
                     val outcomes = IntArray(taus.size) { if (p.case != SpaceCase.DOMINANT) MethodTally.NONE else if (keyOf(p.inserted) == intended) MethodTally.FIXED else MethodTally.WRONG }
                     record("espaces, moteur actuel ($prudence)", groups, if (outcomes[0] == MethodTally.FIXED) 0 else -1, outcomes)
                 }
-                val oov = ln(config.oovPrior) + literalLogLikelihood(typed, taps)
-                val hypotheses = (decoder.decode(typed, taps, SPLIT_ERRORS).map { it.word to prior.logPrior(before, it.word, it.logPrior) + it.logLikelihood - it.logPrior } +
+                val oov = oovLogScore(typed, taps)
+                val hypotheses = (decoder.decode(typed, taps, SPLIT_ERRORS).map { it.word to prior.logPrior(before, it.word, it.logPrior) + it.logLikelihood } +
                     splitHypotheses(typed, taps, before, SPLIT_ERRORS)).sortedByDescending { it.second }
                 record("espaces, canal bruité d≤$SPLIT_ERRORS, bigramme", groups, hypotheses.indexOfFirst { it.first == intended }, posteriors(taus, hypotheses.map { it.second }, oov, hypotheses.map { it.first }, intended))
             }
@@ -356,6 +369,20 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
     private fun keyOf(text: String): String = text.split(' ').joinToString(" ") { CorpusWords.keyOf(it) ?: "?" }
 
     companion object {
+        /**
+         * Coût moyen, en nats par lettre (fin de mot comprise), des [words] sous le trie du lexique : `-ln P(mot) / (longueur + 1)`
+         * moyenné par mot (types, non occurrences), ou [UNIFORM_NATS] sans mot. Sert d'échelle à un mot hors lexique ressemblant à un mot du lexique.
+         */
+        internal fun natsPerLetter(set: LexiconSet, words: List<String>): Double {
+            if (words.isEmpty()) return UNIFORM_NATS
+            return words.sumOf { word ->
+                var logP = 0.0
+                for (i in word.indices) logP += ln(set.distribution(word.substring(0, i)).probability(word[i]))
+                logP += ln(set.distribution(word).endProbability)
+                -logP / (word.length + 1)
+            } / words.size
+        }
+
         private const val NANOS_PER_SECOND = 1_000_000_000L
 
         /** Phrase (rang [index] sur [total]) retenue pour atteindre à peu près [wanted] phrases, de façon reproductible. */
@@ -395,6 +422,10 @@ class NoisyChannelAnalysis(private val config: NoisyChannelConfig = NoisyChannel
         }
 
         private const val SPLIT_ERRORS = 2
+        private const val CALIBRATION_WORDS = 5_000
+
+        /** Coût d'une lettre tirée au hasard parmi les 26 lettres et la fin : `ln 27`. */
+        internal val UNIFORM_NATS = ln(27.0)
         private const val MAX_TRIES = 20
         private const val PAIR_STRIDE = 4
         private const val PART_CANDIDATES = 3
