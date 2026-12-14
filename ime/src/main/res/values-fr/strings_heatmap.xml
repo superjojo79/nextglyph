@@ -11,6 +11,10 @@
     <string name="heatmap_mode_offsets">Décalages appris</string>
     <string name="heatmap_mode_errors">Erreurs</string>
     <string name="heatmap_layout_title">Disposition affichée</string>
+    <string name="heatmap_surface_title">Clavier</string>
+    <string name="heatmap_surface_normal">Clavier normal</string>
+    <string name="heatmap_surface_extreme_classic">Mode extrême, disposition classique</string>
+    <string name="heatmap_surface_extreme_alphabetic">Mode extrême, disposition alphabétique</string>
 
     <string name="heatmap_legend_density">Plus un endroit est clair, plus d\'appuis y sont tombés. Chaque touche est découpée en une grille des endroits où votre doigt l\'a touchée.</string>
     <string name="heatmap_legend_offsets">Point : le centre de la touche. Flèche : où tombent en moyenne vos appuis, agrandie %1$d fois pour être visible. Petit nombre : appuis appris pour cette touche.</string>

@@ -10,6 +10,7 @@ import android.provider.ContactsContract
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.pack.PackStore
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.stats.TypingStats
 import nextglyph.ime.contacts.ContactsRepository
@@ -93,11 +94,30 @@ class AppServices private constructor(context: Context) {
      */
     val heatmap: KeyHeatmap = KeyHeatmap.parse(statsPreferences.getString(KEY_HEATMAP, null))
 
-    /** Enregistre la carte de frappe si elle a changé. */
+    /** Cartes de frappe du mode extrême (issue #106), une par disposition : mêmes compteurs, mêmes règles, fichier séparé de la carte normale. */
+    val heatmapExtremeClassic: KeyHeatmap = KeyHeatmap.parse(statsPreferences.getString(KEY_HEATMAP_EXTREME_CLASSIC, null))
+    val heatmapExtremeAlphabetic: KeyHeatmap = KeyHeatmap.parse(statsPreferences.getString(KEY_HEATMAP_EXTREME_ALPHABETIC, null))
+
+    /** Toutes les cartes de frappe : normale, puis une par disposition du mode extrême. */
+    val allHeatmaps: List<KeyHeatmap> get() = listOf(heatmap, heatmapExtremeClassic, heatmapExtremeAlphabetic)
+
+    /** Carte de frappe de la disposition [kind] du mode extrême. */
+    fun heatmapFor(kind: ExtremeLayoutKind): KeyHeatmap = when (kind) {
+        ExtremeLayoutKind.CLASSIC -> heatmapExtremeClassic
+        ExtremeLayoutKind.ALPHABETIC -> heatmapExtremeAlphabetic
+    }
+
+    /** Enregistre les cartes de frappe qui ont changé. */
     fun saveHeatmap() {
-        if (!heatmap.changed) return
-        statsPreferences.edit().putString(KEY_HEATMAP, heatmap.serialize()).apply()
-        heatmap.markSaved()
+        val editor = statsPreferences.edit()
+        var dirty = false
+        for ((key, map) in listOf(KEY_HEATMAP to heatmap, KEY_HEATMAP_EXTREME_CLASSIC to heatmapExtremeClassic, KEY_HEATMAP_EXTREME_ALPHABETIC to heatmapExtremeAlphabetic)) {
+            if (!map.changed) continue
+            editor.putString(key, map.serialize())
+            map.markSaved()
+            dirty = true
+        }
+        if (dirty) editor.apply()
     }
 
     /**
@@ -138,6 +158,8 @@ class AppServices private constructor(context: Context) {
         const val STATS_PREFERENCES = "nextglyph_stats"
         private const val KEY_STATS = "typing_stats"
         private const val KEY_HEATMAP = "key_heatmap"
+        private const val KEY_HEATMAP_EXTREME_CLASSIC = "key_heatmap_extreme_classic"
+        private const val KEY_HEATMAP_EXTREME_ALPHABETIC = "key_heatmap_extreme_alphabetic"
         private const val CONTACTS_DEBOUNCE_MS = 2000L
 
         @Volatile

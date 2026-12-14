@@ -11,6 +11,10 @@
     <string name="heatmap_mode_offsets">Learned offsets</string>
     <string name="heatmap_mode_errors">Errors</string>
     <string name="heatmap_layout_title">Layout shown</string>
+    <string name="heatmap_surface_title">Keyboard</string>
+    <string name="heatmap_surface_normal">Normal keyboard</string>
+    <string name="heatmap_surface_extreme_classic">Extreme mode, classic layout</string>
+    <string name="heatmap_surface_extreme_alphabetic">Extreme mode, alphabetical layout</string>
 
     <string name="heatmap_legend_density">The brighter a spot, the more taps landed there. Each key is split into a grid of the places where your finger touched it.</string>
     <string name="heatmap_legend_offsets">Dot: the center of the key. Arrow: where your taps land on average, enlarged %1$d times to be visible. Small number: taps learned for this key.</string>

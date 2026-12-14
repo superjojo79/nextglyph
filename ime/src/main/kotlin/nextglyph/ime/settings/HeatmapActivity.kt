@@ -19,6 +19,8 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ExtremeLayouts
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.ime.AppServices
@@ -27,6 +29,7 @@ import nextglyph.ime.settings.KeyboardSettings.Companion.storedName
 import nextglyph.ime.view.HeatmapDescriptions
 import nextglyph.ime.view.HeatmapMode
 import nextglyph.ime.view.HeatmapStyle
+import nextglyph.ime.view.HeatmapSurface
 import nextglyph.ime.view.HeatmapView
 import java.text.NumberFormat
 
@@ -51,6 +54,7 @@ class HeatmapActivity : Activity() {
     private val percent: NumberFormat = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 0 }
 
     private var mode = HeatmapMode.DENSITY
+    private var surface = HeatmapSurface.NORMAL
     private var layout = LayoutKind.AZERTY
 
     /** Préférences locales non critiques (dernière vue, dernière disposition) : même fichier que les mesures. */
@@ -71,6 +75,7 @@ class HeatmapActivity : Activity() {
         )
         val settings = services.settings
         mode = HeatmapMode.fromStored(local.getString(KEY_MODE, null))
+        surface = HeatmapSurface.fromStored(local.getString(KEY_SURFACE, null))
         val defaultLayout = settings.layoutFor(resources.configuration.locales[0].language)
         val bothLanguages = settings.languages.size > 1
         layout = if (bothLanguages) LayoutKind.entries.firstOrNull { storedName(it) == local.getString(KEY_LAYOUT, null) } ?: defaultLayout else defaultLayout
@@ -120,6 +125,17 @@ class HeatmapActivity : Activity() {
         root.addView(row)
         text(root, getString(R.string.pref_heatmap_summary))
 
+        subtitle(root, R.string.heatmap_surface_title)
+        radios(
+            root,
+            HeatmapSurface.entries.map { it.stored to surfaceTitle(it) },
+            surface.stored,
+        ) { value ->
+            surface = HeatmapSurface.fromStored(value)
+            local.edit().putString(KEY_SURFACE, surface.stored).apply()
+            render()
+        }
+
         subtitle(root, R.string.heatmap_mode_title)
         radios(
             root,
@@ -163,6 +179,12 @@ class HeatmapActivity : Activity() {
         )
     }
 
+    private fun surfaceTitle(surface: HeatmapSurface): Int = when (surface) {
+        HeatmapSurface.NORMAL -> R.string.heatmap_surface_normal
+        HeatmapSurface.EXTREME_CLASSIC -> R.string.heatmap_surface_extreme_classic
+        HeatmapSurface.EXTREME_ALPHABETIC -> R.string.heatmap_surface_extreme_alphabetic
+    }
+
     private fun modeTitle(mode: HeatmapMode): Int = when (mode) {
         HeatmapMode.DENSITY -> R.string.heatmap_mode_density
         HeatmapMode.OFFSETS -> R.string.heatmap_mode_offsets
@@ -172,7 +194,22 @@ class HeatmapActivity : Activity() {
     /** Redessine la carte, la légende et l'état vide d'après les compteurs et le modèle appris du moment. */
     private fun render() {
         if (!::map.isInitialized) return
-        val heatmap = services.heatmap
+        val data = services.learned.data
+        val heatmap = when (surface) {
+            HeatmapSurface.NORMAL -> services.heatmap
+            HeatmapSurface.EXTREME_CLASSIC -> services.heatmapFor(ExtremeLayoutKind.CLASSIC)
+            HeatmapSurface.EXTREME_ALPHABETIC -> services.heatmapFor(ExtremeLayoutKind.ALPHABETIC)
+        }
+        val spatial = when (surface) {
+            HeatmapSurface.NORMAL -> data?.spatial
+            HeatmapSurface.EXTREME_CLASSIC -> data?.extremeClassic
+            HeatmapSurface.EXTREME_ALPHABETIC -> data?.extremeAlphabetic
+        }
+        val extremeLayout = when (surface) {
+            HeatmapSurface.NORMAL -> null
+            HeatmapSurface.EXTREME_CLASSIC -> ExtremeLayouts.of(ExtremeLayoutKind.CLASSIC, layout)
+            HeatmapSurface.EXTREME_ALPHABETIC -> ExtremeLayouts.of(ExtremeLayoutKind.ALPHABETIC, layout)
+        }
         val taps = heatmap.keys().sumOf { it.taps }
         val hasData = !heatmap.isEmpty
         empty.visibility = if (hasData) View.GONE else View.VISIBLE
@@ -185,7 +222,7 @@ class HeatmapActivity : Activity() {
             HeatmapMode.OFFSETS -> getString(R.string.heatmap_legend_offsets, HeatmapStyle.ARROW_SCALE.toInt())
             HeatmapMode.ERRORS -> getString(R.string.heatmap_legend_errors, KeyHeatmap.MIN_TAPS_FOR_RATE)
         }
-        map.show(layout, mode, heatmap, services.learned.data?.spatial, descriptions)
+        map.show(layout, mode, heatmap, spatial, descriptions, extremeLayout)
     }
 
     /**
@@ -199,10 +236,12 @@ class HeatmapActivity : Activity() {
             .setPositiveButton(R.string.heatmap_reset_action) { _, _ ->
                 services.learned.load { data ->
                     data.spatial.reset()
+                    data.extremeClassic.reset()
+                    data.extremeAlphabetic.reset()
                     services.learned.saveIfChanged()
                     render()
                 }
-                services.heatmap.reset()
+                services.allHeatmaps.forEach { it.reset() }
                 services.saveHeatmap()
                 render()
                 Toast.makeText(this, R.string.heatmap_reset_done, Toast.LENGTH_SHORT).show()
@@ -271,6 +310,7 @@ class HeatmapActivity : Activity() {
 
     private companion object {
         const val KEY_MODE = "heatmap_mode"
+        const val KEY_SURFACE = "heatmap_surface"
         const val KEY_LAYOUT = "heatmap_layout"
         const val MIN_TOUCH_DP = 48
     }

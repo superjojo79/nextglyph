@@ -355,7 +355,7 @@ class SettingsActivity : Activity() {
             services.stats.reset()
             services.saveStats()
             // Les erreurs de la carte de frappe font partie des mesures ; la densité suit les données apprises.
-            services.heatmap.resetErrors()
+            services.allHeatmaps.forEach { it.resetErrors() }
             services.saveHeatmap()
             updateStatsSummary()
         }
@@ -672,7 +672,7 @@ class SettingsActivity : Activity() {
             .setMessage(R.string.clear_confirm)
             .setPositiveButton(R.string.clear_action) { _, _ ->
                 services.learned.clear()
-                services.heatmap.resetDensity()
+                services.allHeatmaps.forEach { it.resetDensity() }
                 services.saveHeatmap()
                 updateLearnedSummary()
                 Toast.makeText(this, R.string.clear_done, Toast.LENGTH_SHORT).show()

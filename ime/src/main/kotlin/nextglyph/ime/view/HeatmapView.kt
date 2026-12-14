@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeProvider
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyRect
 import nextglyph.engine.layout.KeyboardGeometry
+import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.SpatialModel
@@ -40,6 +41,7 @@ internal class HeatmapView(context: Context) : View(context) {
     private class Node(val rect: KeyRect, val heat: KeyHeatmap.KeyHeat, val offsetX: Float, val offsetY: Float, val learned: Int, val description: String)
 
     private var layoutKind = LayoutKind.AZERTY
+    private var shownLayout: KeyboardLayout? = null
     private var mode = HeatmapMode.DENSITY
     private var maxCell = 0
     private var geometry: KeyboardGeometry? = null
@@ -103,10 +105,19 @@ internal class HeatmapView(context: Context) : View(context) {
 
     /**
      * Met à jour la carte. [spatial] : modèle appris (décalages), `null` tant qu'il n'est pas chargé. [descriptions]
-     * compose les textes de TalkBack.
+     * compose les textes de TalkBack. [extremeLayout] : disposition du mode extrême à dessiner (issue #106) à la place du
+     * clavier normal de [layout] ; seules ses lettres portent des compteurs.
      */
-    fun show(layout: LayoutKind, mode: HeatmapMode, heatmap: KeyHeatmap, spatial: SpatialModel?, descriptions: HeatmapDescriptions) {
+    fun show(
+        layout: LayoutKind,
+        mode: HeatmapMode,
+        heatmap: KeyHeatmap,
+        spatial: SpatialModel?,
+        descriptions: HeatmapDescriptions,
+        extremeLayout: KeyboardLayout? = null,
+    ) {
         this.layoutKind = layout
+        this.shownLayout = extremeLayout
         this.mode = mode
         this.descriptions = descriptions
         maxCell = heatmap.maxCell
@@ -148,6 +159,9 @@ internal class HeatmapView(context: Context) : View(context) {
         return if (rect.key.kind == KeyKind.LETTER) model.sampleCount(rect.key.label[0].lowercaseChar()) else model.sampleCount(rect.key.kind)
     }
 
+    /** Disposition dessinée : celle du mode extrême si elle est donnée, sinon le clavier normal. */
+    private fun currentLayout(): KeyboardLayout = shownLayout ?: KeyboardLayouts.of(layoutKind)
+
     private fun rebuild() {
         val viewWidth = this.width.toFloat()
         if (viewWidth <= 0f) {
@@ -155,7 +169,7 @@ internal class HeatmapView(context: Context) : View(context) {
             nodes = emptyList()
             return
         }
-        val geometry = KeyboardGeometry.compute(KeyboardLayouts.of(layoutKind), viewWidth, rowHeightPx, gapPx).also { this.geometry = it }
+        val geometry = KeyboardGeometry.compute(currentLayout(), viewWidth, rowHeightPx, gapPx).also { this.geometry = it }
         val texts = descriptions
         nodes = geometry.rows.flatten().mapNotNull { rect ->
             val heat = heatOf(rect) ?: return@mapNotNull null
@@ -168,7 +182,7 @@ internal class HeatmapView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val rows = KeyboardLayouts.of(layoutKind).rows.size
+        val rows = currentLayout().rows.size
         val height = (rows * rowHeightPx + (rows - 1) * gapPx).roundToInt()
         setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), resolveSize(height, heightMeasureSpec))
     }

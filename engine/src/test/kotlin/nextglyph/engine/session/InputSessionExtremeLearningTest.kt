@@ -13,6 +13,7 @@ import nextglyph.engine.learn.LearnedData
 import nextglyph.engine.predict.PredictFixtures
 import nextglyph.engine.profile.AndroidInputConstants as C
 import nextglyph.engine.profile.InputProfileResolver
+import nextglyph.engine.stats.KeyHeatmap
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -50,8 +51,69 @@ class InputSessionExtremeLearningTest {
         editor.deliver(this)
     }
 
+    private fun KeyHeatmap.tapsOf(letter: Char): Int = keys().first { it.letter == letter }.taps
+
+    private fun KeyHeatmap.errorsOf(letter: Char): Int = keys().first { it.letter == letter }.errors
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `les lettres du mode extrême sont comptées dans la carte de la disposition, pas dans la carte normale`() {
+            val normal = KeyHeatmap()
+            val extreme = KeyHeatmap()
+            val session = session()
+            session.heatmap = normal
+            session.extremeHeatmap = extreme
+
+            session.letter('b')
+
+            assertThat(extreme.tapsOf('b')).isEqualTo(1)
+            assertThat(normal.isEmpty).isTrue()
+        }
+
+        @Test
+        fun `le décalage compté est mesuré par rapport à la case de la lettre décodée`() {
+            val extreme = KeyHeatmap()
+            val session = session()
+            session.extremeHeatmap = extreme
+
+            session.letter('b')
+
+            // Frappe à +0,2 case en x, au milieu en y : colonne 5 sur 8 (dx + 0,5 = 0,7), rangée 3 sur 6.
+            val cells = extreme.keys().first { it.letter == 'b' }.cells
+            assertThat(cells[3 * KeyHeatmap.COLS + 5]).isEqualTo(1)
+            assertThat(cells.sum()).isEqualTo(1)
+        }
+
+        @Test
+        fun `un ⌫ qui efface une lettre du mode extrême est une erreur de la carte extrême`() {
+            val normal = KeyHeatmap()
+            val extreme = KeyHeatmap()
+            val session = session()
+            session.heatmap = normal
+            session.extremeHeatmap = extreme
+            session.letter('b')
+
+            session.onBackspace()
+            editor.deliver(session)
+
+            assertThat(extreme.errorsOf('b')).isEqualTo(1)
+            assertThat(normal.isEmpty).isTrue()
+        }
+
+        @Test
+        fun `une lettre tapée sans description reste dans la carte normale`() {
+            val normal = KeyHeatmap()
+            val extreme = KeyHeatmap()
+            val session = session()
+            session.heatmap = normal
+            session.extremeHeatmap = extreme
+
+            session.onLetter("b", false, TapOffset(0.1, 0.0))
+
+            assertThat(normal.tapsOf('b')).isEqualTo(1)
+            assertThat(extreme.isEmpty).isTrue()
+        }
         @Test
         fun `les lettres d'un mot validé sont apprises quand le mot suivant commence`() {
             val session = session()
@@ -89,6 +151,29 @@ class InputSessionExtremeLearningTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `rien n'est compté dans un champ où la carte est interdite`() {
+            val extreme = KeyHeatmap()
+            val session = session()
+            session.extremeHeatmap = extreme
+            session.onStartInput(SessionField(InputProfileResolver.resolve(C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD, 0, null), EnterBehavior.EnterKey), 0, 0)
+
+            session.letter('b')
+
+            assertThat(extreme.isEmpty).isTrue()
+        }
+
+        @Test
+        fun `sans carte extrême installée, la lettre extrême n'est comptée nulle part`() {
+            val normal = KeyHeatmap()
+            val session = session()
+            session.heatmap = normal
+
+            session.letter('b')
+
+            assertThat(normal.isEmpty).isTrue()
+        }
+
         @Test
         fun `une lettre sans description de frappe n'apprend rien`() {
             val session = session()

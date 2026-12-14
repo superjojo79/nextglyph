@@ -126,10 +126,26 @@ class InputSession(
      */
     var heatmap: KeyHeatmap? = null
 
+    /**
+     * Carte de frappe de la disposition du mode extrême affichée (issue #106, §15.5), ou `null` : elle reçoit les frappes
+     * de lettre décrites par [onExtremeTap] (leur décalage est mesuré par rapport à la case de la lettre décodée) et
+     * les erreurs qui s'y rattachent ; [heatmap] reçoit toutes les autres.
+     */
+    var extremeHeatmap: KeyHeatmap? = null
+
+    /** Vrai si la dernière lettre a été tapée en mode extrême : c'est alors [extremeHeatmap] qui compte la suite (⌫, signes). */
+    private var inExtreme = false
+
     // Frappe de touche déjà comptée par `onKey`, qui appelle ensuite `onSpace` ou `onEnter` : évite un marqueur en double.
     private var tapCounted = false
 
-    private val heat: KeyHeatmap? get() = heatmap?.takeIf { LearningPolicy.allowsTaps(this.field.prediction) }
+    private val heat: KeyHeatmap? get() = (if (inExtreme) extremeHeatmap else heatmap)?.takeIf { LearningPolicy.allowsTaps(this.field.prediction) }
+
+    /** Oublie les dernières frappes de chaque carte : plus aucune erreur ne leur sera attribuée. */
+    private fun forgetHeat() {
+        heatmap?.forgetRecent()
+        extremeHeatmap?.forgetRecent()
+    }
 
     /**
      * Prévenu quand la validation par espace insère un autre mot que le texte tapé (§13 : annoncé par
@@ -255,7 +271,8 @@ class InputSession(
     /** Nouveau champ (ou même champ redémarré), sélection initiale [selStart]–[selEnd] (−1 : inconnue). */
     fun onStartInput(field: SessionField, selStart: Int, selEnd: Int) {
         learning?.onWordAbandoned()
-        heatmap?.forgetRecent()
+        forgetHeat()
+        inExtreme = false
         extremeTap = null
         this.field = field
         neural?.clear()
@@ -278,7 +295,7 @@ class InputSession(
         neural?.clear()
         finished = true
         learning?.onWordAbandoned()
-        heatmap?.forgetRecent()
+        forgetHeat()
         if (composing.isNotEmpty()) target.finishComposingText()
         composing = ""
         undo = null
@@ -306,7 +323,7 @@ class InputSession(
         }
         pending.clear()
         learning?.onWordAbandoned()
-        heatmap?.forgetRecent()
+        forgetHeat()
         cursor = if (selStart >= 0 && selEnd >= 0) minOf(selStart, selEnd) else UNKNOWN
         selectionLength = if (cursor == UNKNOWN) 0 else abs(selEnd - selStart)
         if (composing.isNotEmpty()) {
@@ -395,13 +412,14 @@ class InputSession(
         measuring?.onKey()
         // Une description restée en attente (touche consommée sans passer par onKey, lettre d'un menu) n'est jamais
         // attribuée à une autre lettre que celle qu'elle décrit.
+        inExtreme = extremeTap != null
         val extreme = extremeTap?.takeIf { it.decoded.toString() == letter }
         extremeTap = null
         learning?.onLetter(letter, offset, field.prediction)
         extreme?.let { learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative) }
         if (composing.isEmpty()) wordTaps.clear()
         addTap(letter, offset)
-        trackLetter(letter, offset)
+        trackLetter(letter, offset ?: extreme?.let { it.cells.offsetOf(it.decoded, it.x, it.y) })
         batch { typeIntoWord(text) }
         if (composing == text) {
             // Première lettre d'un mot : d'où vient sa majuscule.
@@ -443,20 +461,20 @@ class InputSession(
      */
     fun onEmoji(text: String) {
         require(text.isNotEmpty()) { "Un émoji ne peut pas être vide." }
-        heatmap?.forgetRecent()
+        forgetHeat()
         plain(text, validate = field.readsText)
     }
 
     /** Texte de l'historique du presse-papiers (issue #35) : inséré comme un collage, après validation du mot en cours. */
     fun onClipText(text: String) {
         require(text.isNotEmpty()) { "Texte vide." }
-        heatmap?.forgetRecent()
+        forgetHeat()
         plain(text, validate = field.readsText)
     }
 
     /** Raccourci de la barre (e-mail, URL) : inséré tel quel. */
     fun onShortcut(text: String) {
-        heatmap?.forgetRecent()
+        forgetHeat()
         plain(text, validate = false)
     }
 
@@ -527,7 +545,7 @@ class InputSession(
         if (field.readsText && pendingShortcut != null && undoShortcut(pendingShortcut)) return
         if (!field.readsText) {
             measuring?.onBackspace()
-            heatmap?.forgetRecent()
+            forgetHeat()
             target.sendBackspaceKey()
             cursor = UNKNOWN
             selectionLength = 0
@@ -544,7 +562,7 @@ class InputSession(
                 learning?.onUndo(refused, field.prediction)
                 measuring?.onUndo()
                 // Annuler une validation automatique n'est pas une erreur de frappe.
-                heatmap?.forgetRecent()
+                forgetHeat()
                 batch {
                     apply(edit)
                     reopenComposing()
@@ -568,7 +586,7 @@ class InputSession(
                     if (composing.isEmpty()) target.finishComposingText()
                 }
                 selectionLength > 0 -> {
-                    heatmap?.forgetRecent()
+                    forgetHeat()
                     target.commitText("")
                     selectionLength = 0
                 }
@@ -579,7 +597,7 @@ class InputSession(
                         target.deleteBefore(n)
                         move(-n)
                     } else {
-                        heatmap?.forgetRecent()
+                        forgetHeat()
                         target.sendBackspaceKey()
                         cursor = UNKNOWN
                     }
@@ -600,7 +618,7 @@ class InputSession(
         undo = null
         editState = EditState.INITIAL
         learning?.onWordAbandoned()
-        heatmap?.forgetRecent()
+        forgetHeat()
         free.endWord()
         if (!field.readsText) {
             target.sendBackspaceKey()
@@ -636,7 +654,7 @@ class InputSession(
             noteInsert()
         } else {
             tapCounted = false
-            heatmap?.forgetRecent()
+            forgetHeat()
         }
         when (val enter = field.enter) {
             EnterBehavior.NewLine -> {
@@ -810,7 +828,7 @@ class InputSession(
     private fun expandShortcut(match: TextShortcuts.Match) {
         undo = null
         editState = EditState.INITIAL
-        heatmap?.forgetRecent()
+        forgetHeat()
         batch {
             finishComposing()
             target.deleteBefore(match.typed.length)
@@ -847,7 +865,7 @@ class InputSession(
         val predictor = predictor ?: return
         val language = language ?: return
         undo = null
-        heatmap?.forgetRecent()
+        forgetHeat()
         free.endWord()
         batch {
             val elision = item.text.last() in ELISION_ENDS
@@ -868,7 +886,7 @@ class InputSession(
         val predictor = predictor ?: return
         val language = language ?: return
         undo = null
-        heatmap?.forgetRecent()
+        forgetHeat()
         free.endWord()
         batch {
             val p = currentPrediction() ?: return@batch

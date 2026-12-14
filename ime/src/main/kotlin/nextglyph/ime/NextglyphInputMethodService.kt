@@ -676,6 +676,7 @@ class NextglyphInputMethodService : InputMethodService() {
         val kind = extremeKind()
         val model = if (data != null && kind != null && settings.extremeLearning) data.extremeSpatial(kind) else null
         session.learning?.extremeModel = model
+        session.extremeHeatmap = kind?.let { services.heatmapFor(it) }
         keyboardView?.let { view ->
             view.extremeSpatialModel = model ?: TapSpatialModel.NONE
             view.extremeLearning = model != null
