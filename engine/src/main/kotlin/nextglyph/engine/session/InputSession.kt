@@ -11,6 +11,7 @@ import nextglyph.engine.edit.SentenceLanguage
 import nextglyph.engine.edit.ShiftState
 import nextglyph.engine.edit.SpaceOrigin
 import nextglyph.engine.edit.TextEditor
+import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.extreme.FreeModeState
 import nextglyph.engine.adapt.TapSpatialModel
@@ -255,6 +256,7 @@ class InputSession(
     fun onStartInput(field: SessionField, selStart: Int, selEnd: Int) {
         learning?.onWordAbandoned()
         heatmap?.forgetRecent()
+        extremeTap = null
         this.field = field
         neural?.clear()
         finished = false
@@ -328,6 +330,7 @@ class InputSession(
      */
     fun onKey(key: Key, upper: Boolean = false, offset: TapOffset? = null) {
         if (key.kind != KeyKind.LETTER) learning?.onKeyTap(key.kind, offset, field.prediction)
+        if (key.kind == KeyKind.CONTEXT_SIGN) learnExtremeSign()
         if (offset != null && key.kind in HEAT_KEYS && key.kind != KeyKind.SYMBOLS) {
             tapCounted = heat?.onTap(key.kind, offset.dx, offset.dy, field.prediction) ?: false
         }
@@ -342,7 +345,30 @@ class InputSession(
             // gérés par l'IME (dispositions du profil, M3). Touches PC : événements clavier envoyés par l'IME (§5.10).
             KeyKind.SYMBOLS, KeyKind.LETTERS, KeyKind.SHIFT, KeyKind.DECIMAL, KeyKind.EMPTY, KeyKind.PC, KeyKind.NAV, KeyKind.FREE -> Unit
         }
+        extremeTap = null
         tapCounted = false
+    }
+
+    /** Frappe du mode extrême décrite par la vue, en attente de la touche qui la suit (consommée par [onLetter] ou [onKey]). */
+    private var extremeTap: ExtremeTapInfo? = null
+
+    /**
+     * Décrit la frappe du mode extrême (§5.15) que la vue va livrer par [onKey] : à appeler juste avant lui. Elle sert
+     * à l'apprentissage spatial de la disposition ([SessionLearning.onExtremeTap]) et est oubliée à la fin de [onKey].
+     */
+    fun onExtremeTap(tap: ExtremeTapInfo) {
+        extremeTap = tap
+    }
+
+    /**
+     * Touche de ponctuation dynamique tapée au milieu d'un mot, avec son apostrophe ou son trait d'union : le mot en
+     * cours repart de zéro (`j'` puis `ai`), les frappes des lettres d'avant ne se rapportent plus au mot validé et sont
+     * oubliées. Un autre signe termine le mot : rien à faire ici.
+     */
+    private fun learnExtremeSign() {
+        if (extremeTap == null) return
+        val sign = state.contextSign
+        if (composing.isNotEmpty() && (sign == "'" || sign == "-")) learning?.onExtremeWordSplit()
     }
 
     /**
@@ -367,7 +393,12 @@ class InputSession(
         val capital = upper || state.shift != ShiftState.OFF
         val text = if (capital) letter.uppercase(Locale.ROOT) else letter
         measuring?.onKey()
+        // Une description restée en attente (touche consommée sans passer par onKey, lettre d'un menu) n'est jamais
+        // attribuée à une autre lettre que celle qu'elle décrit.
+        val extreme = extremeTap?.takeIf { it.decoded.toString() == letter }
+        extremeTap = null
         learning?.onLetter(letter, offset, field.prediction)
+        extreme?.let { learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative) }
         if (composing.isEmpty()) wordTaps.clear()
         addTap(letter, offset)
         trackLetter(letter, offset)

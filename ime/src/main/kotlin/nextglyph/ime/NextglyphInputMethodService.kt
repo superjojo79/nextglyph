@@ -20,11 +20,13 @@ import nextglyph.engine.lm.NeuralLmFormatException
 import nextglyph.engine.lm.NeuralLm
 import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.adapt.DistributionSource
+import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.clipboard.ClipboardHistory
 import nextglyph.engine.clipboard.RecentClip
 import nextglyph.engine.contacts.ContactName
 import nextglyph.engine.emoji.EmojiRecents
 import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.ProtectedLetters
 import nextglyph.engine.input.EnterBehavior
 import nextglyph.engine.input.ContextAction
@@ -268,6 +270,8 @@ class NextglyphInputMethodService : InputMethodService() {
 
             override fun onLayerKey(key: Key, offset: TapOffset?) = session.onLayerKey(key, offset)
 
+            override fun onExtremeTap(tap: ExtremeTapInfo) = session.onExtremeTap(tap)
+
             override fun onPopup(action: PopupAction) = when (action) {
                 is PopupAction.Text -> onPopupText(action.text)
                 is PopupAction.LockLanguage -> session.lockLanguage(action.language)
@@ -301,6 +305,7 @@ class NextglyphInputMethodService : InputMethodService() {
         setSource(if (session.predictor != null) source else null, if (session.predictor != null) extremeSource else null)
         setState(session.state)
         keyboardView = this
+        applyExtremeLearning()
     }
 
     /**
@@ -532,6 +537,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private fun onLearnedChanged(data: LearnedData) {
         session.learning = SessionLearning(data)
         keyboardView?.spatialModel = data.spatial
+        applyExtremeLearning()
         learnedRevision = data.revision
         rebuildPredictors()
     }
@@ -606,6 +612,7 @@ class NextglyphInputMethodService : InputMethodService() {
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
         if (settings.neural != previous.neural || settings.languages != previous.languages) updateNeural()
+        applyExtremeLearning()
     }
 
     /** Charge le modèle neuronal en arrière-plan si le réglage est actif, sinon le libère. */
@@ -658,6 +665,21 @@ class NextglyphInputMethodService : InputMethodService() {
                 if (keyboardView?.isTouched != true) action() else if (retries-- > 0) handler.postDelayed(this, OPINION_RETRY_MS)
             }
         })
+    }
+
+    /**
+     * Modèle spatial du mode extrême (§5.15, issue #106) : propre à la disposition choisie, lu par le décodeur de la vue et
+     * alimenté par la session, tant que le mode est actif et que « Apprendre mes frappes » l'est aussi ; sinon aucun.
+     */
+    private fun applyExtremeLearning() {
+        val data = services.learned.data
+        val kind = extremeKind()
+        val model = if (data != null && kind != null && settings.extremeLearning) data.extremeSpatial(kind) else null
+        session.learning?.extremeModel = model
+        keyboardView?.let { view ->
+            view.extremeSpatialModel = model ?: TapSpatialModel.NONE
+            view.extremeLearning = model != null
+        }
     }
 
     /** Disposition du mode extrême (§5.15) si le réglage « Extrême (expérimental) » est actif, sinon `null`. */

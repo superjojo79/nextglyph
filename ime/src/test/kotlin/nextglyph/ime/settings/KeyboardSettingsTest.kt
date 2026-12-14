@@ -28,6 +28,13 @@ class KeyboardSettingsTest {
         }
 
         @Test
+        fun `l'apprentissage des frappes du mode extrême est activé par défaut et se coupe`() {
+            assertThat(KeyboardSettings().extremeLearning).isTrue()
+            assertThat(read().extremeLearning).isTrue()
+            assertThat(read(KeyboardSettings.KEY_EXTREME_LEARNING to false).extremeLearning).isFalse()
+        }
+
+        @Test
         fun `la disposition alphabétique du mode extrême est lue`() {
             val settings = read(KeyboardSettings.KEY_EXTREME_LAYOUT to "alphabetic")
 
@@ -105,7 +112,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(17).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(18).doesNotHaveDuplicates()
         }
 
         @Test
@@ -117,6 +124,12 @@ class KeyboardSettingsTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `un réglage d'apprentissage extrême d'un autre type reprend la valeur par défaut`() {
+            assertThat(read(KeyboardSettings.KEY_EXTREME_LEARNING to "non").extremeLearning).isTrue()
+            assertThat(read(KeyboardSettings.KEY_EXTREME_LEARNING to 0).extremeLearning).isTrue()
+        }
+
         @Test
         fun `une disposition extrême inconnue ou d'un autre type reprend le classique`() {
             assertThat(read(KeyboardSettings.KEY_EXTREME_LAYOUT to "grid").extremeLayout).isEqualTo(ExtremeLayoutKind.CLASSIC)
@@ -162,6 +175,12 @@ class KeyboardSettingsTest {
             for (mode in AdaptationMode.entries) {
                 assertThat(read(KeyboardSettings.KEY_ADAPTATION to KeyboardSettings.storedName(mode)).extreme).isFalse()
             }
+        }
+
+        @Test
+        fun `l'apprentissage extrême est un réglage de l'écran`() {
+            assertThat(KeyboardSettings.KEYS).contains(KeyboardSettings.KEY_EXTREME_LEARNING)
+            assertThat(KeyboardSettings.KEY_EXTREME_LEARNING).isEqualTo("extreme_learning")
         }
 
         @Test
