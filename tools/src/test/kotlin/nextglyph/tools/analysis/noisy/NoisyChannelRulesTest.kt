@@ -1,5 +1,7 @@
 package nextglyph.tools.analysis.noisy
 
+import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.tools.analysis.WordListLoader
 import nextglyph.tools.wordlists.SentencePartition
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
@@ -68,8 +70,16 @@ class NoisyChannelRulesTest {
         }
     }
 
+    private fun set(vararg lines: String) = LexiconSet(WordListLoader.load(lines.asSequence(), "fr"))
+
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `sans mot de calibration l'échelle est celle de lettres tirées au hasard`() {
+            assertThat(NoisyChannelAnalysis.natsPerLetter(set("ab\t100"), emptyList())).isEqualTo(Math.log(27.0))
+        }
+
+
         @Test
         fun `une clé vide ou avec accent, majuscule ou chiffre n'est pas simulable`() {
             assertThat(NoisyChannelAnalysis.isPlain("")).isFalse()
@@ -113,6 +123,23 @@ class NoisyChannelRulesTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `un mot certain ne coûte rien et un choix à égalité coûte ln 2 réparti sur la longueur plus un`() {
+            val lexicon = set("ab\t100", "ac\t100")
+
+            assertThat(NoisyChannelAnalysis.natsPerLetter(set("ab\t100"), listOf("ab"))).isEqualTo(0.0)
+            assertThat(NoisyChannelAnalysis.natsPerLetter(lexicon, listOf("ab"))).isEqualTo(Math.log(2.0) / 3, org.assertj.core.data.Offset.offset(1e-9))
+        }
+
+        @Test
+        fun `l'échelle est la moyenne par mot, non par occurrence`() {
+            val lexicon = set("ab\t100", "ac\t100")
+
+            val mean = NoisyChannelAnalysis.natsPerLetter(lexicon, listOf("ab", "ac"))
+
+            assertThat(mean).isEqualTo(Math.log(2.0) / 3, org.assertj.core.data.Offset.offset(1e-9))
+        }
+
         @Test
         fun `les valeurs juste à l'intérieur des bornes sont acceptées`() {
             assertThatCode {
