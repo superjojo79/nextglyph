@@ -1,5 +1,7 @@
 package nextglyph.engine.predict
 
+import nextglyph.engine.predict.noisy.NoisyConfig
+
 /**
  * Réglage « Prudence de la validation » (spec §5.5, §14) : seuils `autocommit.minProb` (probabilité
  * minimale du premier candidat) et `autocommit.minRatio` (rapport minimal entre le premier et le
@@ -12,16 +14,18 @@ package nextglyph.engine.predict
  * @property confusionCount nombre minimal d'occurrences du mot précédent suivi d'une des formes confondues.
  * @property rankedMinProb probabilité minimale du premier candidat quand le second avis neuronal les a reclassés
  *   (rapport LM2 : à ce seuil, l'avis ne remplace à tort guère plus souvent que le moteur seul, et corrige davantage).
+ * @property noisyThreshold probabilité a posteriori minimale du mot proposé par le décodeur à canal bruité pour qu'une
+ *   faute soit corrigée sans demander (issue #104, §10.4 ; NC2 recommande au moins 0,95).
  */
-enum class Prudence(val minProb: Double, val minRatio: Double, val confusionShare: Double, val confusionCount: Int, val rankedMinProb: Double) {
-    /** Prudente : 0,80 et 3,0 ; confusions : part 0,99 sur au moins 50 occurrences. */
-    CAUTIOUS(0.80, 3.0, 0.99, 50, 0.98),
+enum class Prudence(val minProb: Double, val minRatio: Double, val confusionShare: Double, val confusionCount: Int, val rankedMinProb: Double, val noisyThreshold: Double) {
+    /** Prudente : 0,80 et 3,0 ; confusions : part 0,99 sur au moins 50 occurrences ; correction sûre à 0,97. */
+    CAUTIOUS(0.80, 3.0, 0.99, 50, 0.98, 0.97),
 
-    /** Normale (défaut) : 0,70 et 2,0 ; confusions : part 0,98 sur au moins 30 occurrences. */
-    NORMAL(0.70, 2.0, 0.98, 30, 0.95),
+    /** Normale (défaut) : 0,70 et 2,0 ; confusions : part 0,98 sur au moins 30 occurrences ; correction sûre à 0,95. */
+    NORMAL(0.70, 2.0, 0.98, 30, 0.95, 0.95),
 
-    /** Audacieuse : 0,60 et 1,5 ; confusions : part 0,97 sur au moins 20 occurrences. */
-    BOLD(0.60, 1.5, 0.97, 20, 0.95),
+    /** Audacieuse : 0,60 et 1,5 ; confusions : part 0,97 sur au moins 20 occurrences ; correction sûre à 0,90. */
+    BOLD(0.60, 1.5, 0.97, 20, 0.95, 0.90),
 }
 
 /**
@@ -200,6 +204,7 @@ data class ConfusionConfig(
  * @property elisionInitials initiales (clés normalisées) devant lesquelles une élision est possible.
  * @property accentDominance part minimale des occurrences d'une clé que doit représenter une
  *   orthographe pour être restituée sans ambiguïté (§5.8) : 0,95.
+ * @property noisy décodeur à canal bruité de la correction automatique sûre (issue #104).
  */
 data class PredictionConfig(
     val correction: CorrectionWeights = CorrectionWeights(),
@@ -216,6 +221,7 @@ data class PredictionConfig(
     val elisions: Map<String, List<String>> = mapOf("fr" to FRENCH_ELISIONS),
     val elisionInitials: String = "aeiouyh",
     val accentDominance: Double = 0.95,
+    val noisy: NoisyConfig = NoisyConfig(),
 ) {
     init {
         require(neighborDistance > 0.0) { "La distance de voisinage doit être strictement positive ($neighborDistance)." }

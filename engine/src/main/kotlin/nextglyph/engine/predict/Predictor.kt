@@ -8,6 +8,7 @@ import nextglyph.engine.lexicon.LexiconAlphabet
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.ngram.NgramModel
+import nextglyph.engine.predict.noisy.NoisyCorrector
 import nextglyph.engine.text.TextNormalizer
 import nextglyph.engine.text.WordPrefix
 import java.util.Locale
@@ -82,6 +83,7 @@ class Predictor(
     private val frenchIndex = languages.indexOfFirst { it in config.elisions.keys }
     private val caches: List<LruCache>? =
         if (cacheSize > 0) sets.map { LruCache(cacheSize) } else null
+    private val noisy = NoisyCorrector(sets, layout, config.noisy)
 
     init {
         require(cacheSize >= 0) { "La taille du cache doit être positive ou nulle ($cacheSize)." }
@@ -99,6 +101,7 @@ class Predictor(
     fun useNgrams(models: Map<String, NgramModel>) {
         spaceEdits.models = LinkedHashMap(models)
         confusions.models = LinkedHashMap(models)
+        noisy.models = languages.map { models[it] }
     }
 
     private val frequent = HashMap<String, List<String>>()
@@ -217,6 +220,25 @@ class Predictor(
         val dominant = settings.autocommitEnabled && !literal && top != null && p1 >= minProb &&
             p1 >= settings.prudence.minRatio * p2 && !isRejected(top.replaces ?: raw, top.text) &&
             !(topEdit?.parts ?: listOf(top.key)).any(blockedAutocommit)
+        // Correction automatique sûre (issue #104, §10.4) : pour une faute (ni complétion, ni signe omis, ni erreur
+        // d'espace), le décodeur à canal bruité décide seul : il corrige au-delà du seuil de la prudence et retient
+        // sinon la correction du moteur. Sans frappes, sans mots à portée ou hors budget, le moteur décide.
+        val engineFix = top != null && topEdit == null && !isCompletionOrSign(key, top.key)
+        val alignedTaps = spatialTaps?.alignedTo(key)
+        val verdict = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
+            noisy.judge(key, alignedTaps, spatialTaps.spatial, context, weights)
+        } else {
+            null
+        }
+        val noisyFix = verdict?.takeIf { it.posterior >= settings.prudence.noisyThreshold && !blockedAutocommit(it.word) }
+            ?.let { Candidate(it.word, display.forCandidate(raw, it.word, active, sentenceSet, activeWeights), it.posterior) }
+            ?.takeIf { !isRejected(raw, it.text) }
+        val shown = if (noisyFix == null) ranked else (listOf(noisyFix) + ranked.filter { it.key != noisyFix.key }).take(config.formsPerPrefix)
+        val dominantFinal = when {
+            noisyFix != null -> true
+            verdict != null && engineFix -> false
+            else -> dominant
+        }
         // Un mot très rare, absorbé par l'espace en trop qui le sépare de son début, n'est pas un mot (§5.5, cas 3).
         val absorbed = isWord && dominant && topEdit?.replaces != null
         // Formes confondues (`a`/`à`, `ces`/`ses`) : le mot précédent choisit, sinon l'autre forme est seulement proposée.
@@ -237,10 +259,10 @@ class Predictor(
                 val swap = alternatives.firstOrNull()?.takeIf { isConfident(it, settings) && !isRejected(raw, it.text) }
                 inserted = if (kept == raw && swap != null) swap.text else kept
             }
-            dominant -> {
+            dominantFinal -> {
                 case = SpaceCase.DOMINANT
-                inserted = ranked[0].text
-                span = ranked[0].replaces ?: raw
+                inserted = shown[0].text
+                span = shown[0].replaces ?: raw
             }
             else -> {
                 case = SpaceCase.LITERAL
@@ -256,9 +278,16 @@ class Predictor(
             result = "$fixed $inserted"
             case = SpaceCase.DOMINANT
         }
-        val bar = bar(raw, span, key, case, result, ranked, active, activeWeights, offered, elided)
-        return Prediction(raw, key, case, result, ranked, bar, language.sentenceLanguage, span)
+        val bar = bar(raw, span, key, case, result, shown, active, activeWeights, offered, elided)
+        return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span)
     }
+
+    /**
+     * Le candidat [candidate] complète le texte tapé [key] ou ne fait qu'y rétablir une apostrophe ou un trait d'union
+     * (`bonj` → `bonjour`, `cest` → `c'est`, `lecol` → `l'ecole`) : ce n'est pas une faute, le décodeur n'en juge pas.
+     */
+    private fun isCompletionOrSign(key: String, candidate: String): Boolean =
+        candidate.filter { it != '\'' && it != '-' }.startsWith(key.filter { it != '\'' && it != '-' })
 
     /**
      * De l'avis ne sont retenus que l'ordre et les probabilités : le texte inséré reste celui du moteur. Un avis qui ne

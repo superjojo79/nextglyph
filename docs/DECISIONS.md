@@ -678,3 +678,24 @@ Dans le mode extrême, les gaussiennes du décodeur sont centrées sur les cases
 - **Apprendre aussi depuis les zones élargies** : biais de paresse permise (le doigt n'est pas là où il vise).
 - **Décaler aussi le noyau** (comme NC2) : perd la garantie « le milieu d'une lettre active donne cette lettre ».
 - **Un écran d'entraînement d'abord** (#107) : NC2 ne lui donne qu'un gain de démarrage (~100 mots).
+
+---
+
+## 2026-12-20 — Correction automatique sûre par décodeur à canal bruité (#104)
+
+### Contexte
+
+NC1 et NC2 (`docs/analysis/`) montrent qu'un décodeur à canal bruité (distance ≤ 2, vraisemblance des frappes × bigramme) donne le bon mot en tête bien plus souvent que le moteur de distance 1 et corrige à 0,1-0,5 % de fautes, contre 2,3-6,2 % pour le moteur. Benoit a choisi la portée « moteur d ≤ 2, correction automatique seulement » et que le décodeur **décide seul** des fautes.
+
+### Décision
+
+- `engine/predict/noisy` : `NoisyTapModel` (vraisemblance des frappes avec le modèle spatial appris), `EditDecoder` (faisceau de 60 préfixes, 2 fautes, travail borné), `NoisyCorrector` (mélange des langues, bigramme, hypothèse « voulu tel quel », probabilité a posteriori). Branché dans `Predictor.decide` pour les textes tapés qui ne sont ni des mots, ni des complétions, ni des signes omis, ni des erreurs d'espace.
+- Seuils a posteriori par prudence (`Prudence.noisyThreshold`) : 0,97 / 0,95 / 0,90, sans nouveau réglage. Sans position de frappe, décision du moteur inchangée.
+- Coût : sur PC (JVM), médiane 0,46 ms, p95 1,8 ms par frappe de mot (0,33 et 0,73 ms sans décodeur) ; à mesurer sur le S25.
+
+### Alternatives écartées
+
+- **Décodeur qui s'ajoute seulement** : garde les fausses corrections du moteur, qui sont ce que NC2 veut supprimer.
+- **d ≤ 3** : peu de gain en correction automatique, coût plus élevé.
+- **Candidats d ≤ 2 dans la barre** : les études (Palin et al. 2019) donnent peu de gain à la barre ; hors portée de la v1.
+
