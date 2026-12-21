@@ -161,7 +161,7 @@ class SpaceErrorAnalysisTest {
                 "| espace en trop | NORMAL | 10 | 10,00 % | 0,00 % | 90,00 % | non |",
                 "| espace en trop, deux fragments inconnus | NORMAL | 10 | 10,00 % | 0,00 % | 90,00 % | non |",
                 "| espace en trop, premier fragment déjà corrigé | NORMAL | 9 | | | | non |",
-                "Espaces en trop non corrigées, fragments inconnus (Normale) : `su is → suis suis` 2, `bonj our → bonjour pourquoi` 1, `mons ieur → monsieur ieur` 1.",
+                "Espaces en trop non corrigées, fragments inconnus (Normale) : `su is → suis is` 2, `bonj our → bonjour pourquoi` 1, `mons ieur → monsieur ieur` 1.",
             )
         }
 

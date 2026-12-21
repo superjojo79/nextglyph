@@ -229,6 +229,6 @@ class NoisyChannelAnalysisTest {
 
     private companion object {
         /** Empreinte SHA-256 du rapport de [rich] ; à régénérer (voir le message d'échec) quand la mesure change volontairement. */
-        const val GOLDEN_DIGEST = "48b42e37ab465d15c81e2198504adcb5988800bffdc00d0408d6cdf813a35c1f"
+        const val GOLDEN_DIGEST = "6241e84bf64957f90557c90ea8a23867a86ccfc03c1cc5c1bde99ef8941ea719"
     }
 }

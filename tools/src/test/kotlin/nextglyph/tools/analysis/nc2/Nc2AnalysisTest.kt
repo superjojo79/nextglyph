@@ -109,6 +109,6 @@ class Nc2AnalysisTest {
     }
 
     private companion object {
-        const val GOLDEN_DIGEST = "1ef916b1082d95d72a4bca34156d9484fe9088121a420bf50222652faa90d3de"
+        const val GOLDEN_DIGEST = "792f0d687156eecae30a8cbb682ef81a7d3a838b6157aa3b0c3a239c656f8d7b"
     }
 }

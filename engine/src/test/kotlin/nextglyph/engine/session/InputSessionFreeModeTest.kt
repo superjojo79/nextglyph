@@ -96,7 +96,9 @@ class InputSessionFreeModeTest {
         fun `sans mode libre, le même mot est corrigé`() {
             val s = setup()
 
-            s.type("bonjpur ")
+            // Sans position de frappe : la correction du moteur s'applique (frappe au centre du `p` : le décodeur à
+            // canal bruité la jugerait voulue, §10.4).
+            s.type("bonjpur ", offset = null)
 
             assertThat(s.editor.toString()).isEqualTo("bonjour ")
         }
@@ -159,7 +161,7 @@ class InputSessionFreeModeTest {
             s.free(1000L)
             s.free(1100L)
 
-            s.type("bonjpur le bonjpur ")
+            s.type("bonjpur le bonjpur ", offset = null)
 
             assertThat(s.session.freeMode).isEqualTo(FreeMode.LOCKED)
             assertThat(s.editor.toString()).isEqualTo("bonjour le bonjour ")
