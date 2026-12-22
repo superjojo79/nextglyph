@@ -19,7 +19,7 @@ Autres langues (`en`, `es`) : les mêmes trois commandes Python prennent `--lang
 
 Données : Wikipédia en français (CC BY-SA 4.0, contributeurs de Wikipédia) et Tatoeba (CC BY 2.0 FR). Le dump, les phrases extraites et les poids restent dans `tools/lm/data/`, ignoré par git.
 
-Wikimedia ne conserve les dumps que quelques mois : au-delà, `fetch.py` doit viser une copie ou un dump plus récent.
+Wikimedia ne conserve les dumps que quelques mois et ne sert plus les parties `meta-current` (404) : `fetch.py` les télécharge depuis le miroir `dumps.wikimedia.your.org` et les vérifie avec les empreintes SHA-1 publiées par Wikimedia. Les dumps XML doivent s'arrêter en janvier 2027 au profit des « MediaWiki Content File Exports ».
 
 ## Micro-benchmark sur téléphone (sans application)
 

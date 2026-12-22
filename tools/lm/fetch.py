@@ -1,6 +1,7 @@
 """Télécharge le dump daté de Wikipédia (articles et discussions) d'une langue et vérifie ses empreintes.
 
 Usage : python fetch.py [--lang fr|en|es]. Source : https://dumps.wikimedia.org/<wiki>/ ; licence CC BY-SA 4.0 (voir docs/DATA.md).
+La liste des parties et leurs empreintes viennent de Wikimedia, les fichiers d'un miroir officiel.
 """
 
 import hashlib
@@ -15,6 +16,8 @@ import languages
 
 DUMP_DATE = "20261201"
 BASE = "https://dumps.wikimedia.org"
+# Wikimedia répond 404 sur les parties « meta-current » : elles restent servies par ce miroir.
+MIRROR = "https://dumps.wikimedia.your.org"
 HEADERS = {"User-Agent": "generic-client"}
 
 
@@ -51,7 +54,7 @@ def fetch(data, item):
             if offset >= info["size"]:
                 break
             try:
-                with open_url(BASE + info["url"], offset) as response:
+                with open_url(MIRROR + info["url"], offset) as response:
                     mode = "ab" if response.status == 206 else "wb"
                     with part.open(mode) as out:
                         while block := response.read(1 << 20):
