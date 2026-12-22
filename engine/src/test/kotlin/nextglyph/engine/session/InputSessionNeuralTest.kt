@@ -64,6 +64,26 @@ class InputSessionNeuralTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `la langue de la phrase est signalée et seul son avis est consulté`() {
+            val wanted = mutableListOf<String>()
+            session.setNeuralRanker(null)
+            session.setNeuralRanker(ranker, "en")
+            session.onNeuralLanguage = { wanted += it }
+            type("bon")
+            compute()
+            deliver()
+
+            assertThat(wanted).contains("fr").containsOnly("fr")
+            assertThat(contexts).isEmpty()
+
+            session.setNeuralRanker(ranker, "fr")
+            compute()
+            deliver()
+
+            assertThat(first()).isEqualTo("bonsoir")
+        }
+
+        @Test
         fun `avant la première lettre le modèle choisit le mot suivant`() {
             session.setNextWordModels(mapOf("fr" to NgramFixtures.model(listOf("bonjour je" to 5), "fr")))
             type("bonjour ")

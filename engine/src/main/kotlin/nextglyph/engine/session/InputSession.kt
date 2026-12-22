@@ -91,7 +91,10 @@ class InputSession(
     private var ngramModels: Map<String, NgramModel> = emptyMap()
 
     // Second avis neuronal (français seulement), calculé en arrière-plan ; `null` : désactivé.
-    private var neural: BackgroundRanker? = null
+    private val neural = HashMap<String, BackgroundRanker>()
+
+    /** Prévenu de la langue de la phrase dès qu'un second avis y servirait : le clavier charge alors son modèle. */
+    var onNeuralLanguage: ((String) -> Unit)? = null
 
     // Saisie terminée : plus aucun texte n'est confié au modèle avant le champ suivant.
     private var finished = false
@@ -233,21 +236,26 @@ class InputSession(
         refresh()
     }
 
-    /**
-     * Installe (ou retire, avec `null`) le second avis neuronal. Il ne sert que dans une phrase en français ; son
-     * arrivée rafraîchit la barre, et l'espace insère ce qu'elle montre.
-     */
-    fun setNeuralRanker(ranker: BackgroundRanker?) {
-        neural?.clear()
-        neural = ranker
-        ranker?.onReady = { refresh() }
+    /** Second avis de la langue [language] ; `null` le retire. */
+    fun setNeuralRanker(ranker: BackgroundRanker?, language: String = LexiconLanguage.FRENCH) {
+        neural.remove(language)?.clear()
+        if (ranker != null) {
+            neural[language] = ranker
+            ranker.onReady = { refresh() }
+        }
         refresh()
+    }
+
+    /** Second avis pour une phrase en [sentenceLanguage], demandé au clavier s'il n'est pas encore chargé. */
+    private fun neuralFor(sentenceLanguage: String): BackgroundRanker? {
+        onNeuralLanguage?.invoke(sentenceLanguage)
+        return neural[sentenceLanguage]
     }
 
     /** Avis pour le mot en cours de [before] : le contexte est la phrase qui le précède. */
     private fun rankerFor(before: CharSequence?): CandidateRanker? {
-        val ranker = neural?.takeUnless { finished } ?: return null
-        if (before == null || language?.sentenceLanguage != LexiconLanguage.FRENCH) return null
+        if (finished || before == null) return null
+        val ranker = neuralFor(language?.sentenceLanguage ?: return null) ?: return null
         val word = WordPrefix.currentWord(before, 0, elisionLanguage()).orEmpty()
         if (word.isEmpty()) return null
         return ranker.forContext(sentenceBefore(word))
@@ -275,7 +283,7 @@ class InputSession(
         inExtreme = false
         extremeTap = null
         this.field = field
-        neural?.clear()
+        neural.values.forEach { it.clear() }
         finished = false
         composing = ""
         editState = EditState.INITIAL
@@ -292,7 +300,7 @@ class InputSession(
 
     /** Fin de la saisie dans le champ : le mot en cours est validé tel quel. */
     fun onFinishInput() {
-        neural?.clear()
+        neural.values.forEach { it.clear() }
         finished = true
         learning?.onWordAbandoned()
         forgetHeat()
@@ -1158,11 +1166,12 @@ class InputSession(
         if (!after.isNullOrEmpty() && after[0].isLetterOrDigit()) return emptyList()
         val before = target.textBeforeCursor(NextWordContext.LOOKBACK)
         // La barre des raccourcis de champ remplace les mots : rien à confier au modèle.
-        val ranker = neural?.takeUnless { finished || field.shortcuts.isNotEmpty() }?.takeIf { lang.sentenceLanguage == LexiconLanguage.FRENCH }
-        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(LexiconLanguage.FRENCH, NextWordPredictor.NEURAL_FREQUENT).orEmpty()
+        val tag = lang.sentenceLanguage
+        val ranker = if (finished || field.shortcuts.isNotEmpty()) null else neuralFor(tag)
+        val frequent = if (ranker == null) emptyList() else this.predictor?.frequentWords(tag, NextWordPredictor.NEURAL_FREQUENT).orEmpty()
         // La phrase n'est lue que si le n-gramme a quelque chose à reclasser.
         val opinion = ranker?.let { background -> CandidateRanker { background.forContext(sentenceBefore("")).rank(it) } }
-        return predictor.suggest(before, lang, capitalize, opinion, frequent)
+        return predictor.suggest(before, lang, capitalize, opinion, frequent, tag)
     }
 
     private fun bar(p: Prediction?, following: List<Suggestion>): Bar = when {
