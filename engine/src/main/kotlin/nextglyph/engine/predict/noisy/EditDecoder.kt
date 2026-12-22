@@ -51,6 +51,9 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
     /** Travail d'un appel de [decode] : états créés, comparés au budget. */
     private var work = 0
 
+    /** Oublie les distributions lues : leurs préfixes dérivent de ce qui a été tapé. */
+    fun forget() = distributions.clear()
+
     private class OverBudget : RuntimeException(null, null, false, false)
 
     private fun spend() {
@@ -82,9 +85,9 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         val layers = List(n + 1) { ArrayList<State>() }
         layers[0] += State("", 0.0, 0.0, 0)
         for (i in 0..n) {
-            var layer = withOmissions(layers[i], maxErrors)
+            // Élagué avant les omissions : le faisceau borne aussi les préfixes développés.
+            val layer = merged(withOmissions(merged(layers[i]), maxErrors))
             if (i == n) return finish(layer)
-            layer = merged(layer)
             for (s in layer) expand(s, typed, taps, spatial, i, maxErrors, layers)
         }
         return emptyList()

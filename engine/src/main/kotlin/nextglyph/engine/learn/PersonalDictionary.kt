@@ -117,7 +117,8 @@ class PersonalDictionary(val config: LearningConfig = LearningConfig()) {
         unknown: Boolean,
         settings: PredictionSettings,
         atSentenceStart: Boolean = false,
-    ): LearnOutcome = record(word, language, unknown, settings, atSentenceStart, immediate = false)
+        held: Boolean = false,
+    ): LearnOutcome = record(word, language, unknown, settings, atSentenceStart, if (held) maxOf(config.heldOccurrences, config.minOccurrences) else config.minOccurrences)
 
     /**
      * Adopte [word] tout de suite, sans attendre [LearningConfig.minOccurrences] : le refus répété d'une
@@ -126,7 +127,7 @@ class PersonalDictionary(val config: LearningConfig = LearningConfig()) {
      * mot invalide. Le mot sort de la liste d'attente.
      */
     fun adopt(word: String, language: String, settings: PredictionSettings, atSentenceStart: Boolean = false): LearnOutcome =
-        record(word, language, true, settings, atSentenceStart, immediate = true)
+        record(word, language, true, settings, atSentenceStart, required = 0)
 
     private fun record(
         word: String,
@@ -134,7 +135,7 @@ class PersonalDictionary(val config: LearningConfig = LearningConfig()) {
         unknown: Boolean,
         settings: PredictionSettings,
         atSentenceStart: Boolean,
-        immediate: Boolean,
+        required: Int,
     ): LearnOutcome {
         if (!LearningPolicy.allowsWords(settings) || !isLanguage(language)) return LearnOutcome.IGNORED
         val typed = canonicalForm(word) ?: return LearnOutcome.IGNORED
@@ -151,7 +152,7 @@ class PersonalDictionary(val config: LearningConfig = LearningConfig()) {
         val entry = pending.remove(id) ?: Entry()
         addForm(entry, form)
         revision++
-        if (immediate || entry.count() >= config.minOccurrences) {
+        if (entry.count() >= required) {
             promote(id, entry)
             return LearnOutcome.PROMOTED
         }
@@ -166,7 +167,7 @@ class PersonalDictionary(val config: LearningConfig = LearningConfig()) {
      */
     fun onValidated(prediction: Prediction, language: LanguageState, settings: PredictionSettings, atSentenceStart: Boolean = false): LearnOutcome =
         when (prediction.case) {
-            SpaceCase.LITERAL -> observe(prediction.word, language.dominant, true, settings, atSentenceStart)
+            SpaceCase.LITERAL -> observe(prediction.word, language.dominant, true, settings, atSentenceStart, prediction.held)
             SpaceCase.WORD -> observe(prediction.word, language.dominant, false, settings, atSentenceStart)
             else -> LearnOutcome.IGNORED
         }

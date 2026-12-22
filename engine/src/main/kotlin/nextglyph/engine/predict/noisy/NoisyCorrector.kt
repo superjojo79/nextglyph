@@ -4,6 +4,7 @@ import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.lexicon.LexiconAlphabet
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.ngram.NgramFormatException
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.TypedTap
 import nextglyph.engine.text.TextNormalizer
@@ -36,8 +37,9 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     /** Modèles de bigrammes par langue, dans l'ordre de [sets] (`null` : unigrammes). */
     var models: List<NgramModel?> = emptyList()
         set(value) {
-            field = value
+            field = value.toMutableList()
             followersOf.clear()
+            last = null
         }
 
     /** Suivants du mot précédent par langue : une seule entrée par langue (le mot précédent change à chaque mot). */
@@ -46,6 +48,26 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     private class Last(val key: String, val taps: List<TypedTap?>, val spatial: TapSpatialModel, val context: String?, val weights: List<Double>, val verdict: NoisyVerdict?)
 
     private var last: Last? = null
+
+    /**
+     * Mesure l'échelle des mots hors lexique de chaque langue (une centaine de millisecondes par lexique) : à appeler
+     * hors du fil de frappe. [from] : correcteur des mêmes lexiques principaux déjà préparé, dont l'échelle est reprise
+     * (les mots appris et les noms ne la changent presque pas).
+     */
+    fun prepare(from: NoisyCorrector? = null) {
+        if (!config.enabled) return
+        for (i in sets.indices) if (from != null && from.sets.size == sets.size && !from.nats[i].isNaN()) nats[i] = from.nats[i] else natsPerLetter(i)
+    }
+
+    /** Oublie tout ce qui dérive du texte tapé : dernier avis, mot précédent et distributions lues. */
+    fun forget() {
+        last = null
+        followersOf.clear()
+        for (decoder in decoders) decoder?.forget()
+    }
+
+    /** Aucun texte tapé n'est retenu (pour les tests). */
+    internal val isForgotten: Boolean get() = last == null && followersOf.isEmpty() && decoders.all { it == null || it.cacheSize == 0 }
 
     /**
      * Avis sur le texte tapé [key] (clé normalisée), ou `null` si le décodeur ne se prononce pas : texte trop court ou
@@ -132,7 +154,13 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         val model = models.getOrNull(i) ?: return null
         followersOf[i]?.let { if (it.first == previous) return it.second }
         val map = HashMap<String, Double>()
-        for (next in model.next(listOf(previous), config.followers)) {
+        val following = try {
+            model.next(listOf(previous), config.followers)
+        } catch (_: NgramFormatException) {
+            // Fichier corrompu à l'endroit lu : les unigrammes suffisent, jamais d'exception sur le fil de frappe.
+            return null
+        }
+        for (next in following) {
             val key = keyOf(next.text) ?: continue
             map.merge(key, next.probability, Double::plus)
         }

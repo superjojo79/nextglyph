@@ -67,6 +67,11 @@ class PredictionStack(
         for (level in levels) level.useNgrams(models)
     }
 
+    /** Oublie le texte tapé gardé par les prédicteurs (§12). */
+    fun forget() {
+        for (level in levels) level.forget()
+    }
+
     /** Prédicteur à utiliser dans le contexte [context] (niveau des contacts, §6.3). */
     fun forContext(context: ContactContext): Predictor {
         val directory = directory ?: return base
@@ -94,10 +99,15 @@ class PredictionStack(
         ): PredictionStack {
             val sets = personal?.sets(base) ?: base
             val directory = ContactDirectory(contacts, sets, contactsConfig)
-            if (directory.isEmpty) return PredictionStack(listOf(Predictor(sets, layout, config, rejections)), null, learnedMembers(base, sets))
+            if (directory.isEmpty) {
+                val predictor = Predictor(sets, layout, config, rejections).also { it.prepare() }
+                return PredictionStack(listOf(predictor), null, learnedMembers(base, sets))
+            }
             val levels = (0..contactsConfig.maxBoostLevel).map { level ->
                 Predictor(directory.sets(level), layout, config, rejections, blockedAutocommit = directory.autocommitGuard(level))
             }
+            // Calibration ici, en arrière-plan chez l'IME, et non à la première faute tapée ; mesurée une fois.
+            levels.forEachIndexed { i, level -> level.prepare(levels[0].takeIf { i > 0 }) }
             return PredictionStack(levels, directory, learnedMembers(base, directory.sets(contactsConfig.maxBoostLevel)))
         }
 
