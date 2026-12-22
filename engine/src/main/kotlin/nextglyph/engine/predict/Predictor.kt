@@ -94,6 +94,15 @@ class Predictor(
     }
 
     /**
+     * Prépare ce que la correction automatique sûre calcule une fois par lexique (issue #104), pour ne pas le faire à la
+     * première faute tapée. À appeler hors du fil de frappe ; [from] : prédicteur des mêmes lexiques déjà préparé.
+     */
+    fun prepare(from: Predictor? = null) = noisy.prepare(from?.noisy)
+
+    /** Oublie le texte tapé gardé par la correction automatique sûre (§12) : au changement de champ. */
+    fun forget() = noisy.forget()
+
+    /**
      * Modèles de mot suivant par code de langue (issue #51) qui départagent les coupures des erreurs d'espace
      * (issue #52, §5.5) par `P(droite | gauche)` et choisissent entre les formes confondues d'après le mot précédent
      * (issue #55, §5.5). Vide : unigrammes, aucune confusion corrigée. Rien n'en est retenu d'autre.
@@ -225,11 +234,14 @@ class Predictor(
         // sinon la correction du moteur. Sans frappes, sans mots à portée ou hors budget, le moteur décide.
         val engineFix = top != null && topEdit == null && !isCompletionOrSign(key, top.key)
         val alignedTaps = spatialTaps?.alignedTo(key)
-        val verdict = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
+        val judged = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
             noisy.judge(key, alignedTaps, spatialTaps.spatial, context, weights)
         } else {
             null
         }
+        // Une élision sans apostrophe (`simportant`) n'est pas une lettre en trop : le décodeur s'abstient et le
+        // moteur ne l'ampute pas non plus.
+        val verdict = judged?.takeUnless { isElided(key, it.word, weights) }
         val noisyFix = verdict?.takeIf { it.posterior >= settings.prudence.noisyThreshold && !blockedAutocommit(it.word) }
             ?.let { Candidate(it.word, display.forCandidate(raw, it.word, active, sentenceSet, activeWeights), it.posterior) }
             ?.takeIf { !isRejected(raw, it.text) }
@@ -237,6 +249,7 @@ class Predictor(
         val dominantFinal = when {
             noisyFix != null -> true
             verdict != null && engineFix -> false
+            judged != null && engineFix && isElided(key, top.key, weights) -> false
             else -> dominant
         }
         // Un mot très rare, absorbé par l'espace en trop qui le sépare de son début, n'est pas un mot (§5.5, cas 3).
@@ -279,7 +292,15 @@ class Predictor(
             case = SpaceCase.DOMINANT
         }
         val bar = bar(raw, span, key, case, result, shown, active, activeWeights, offered, elided)
-        return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span)
+        // Faute probable laissée telle quelle (correction retenue ou sous le seuil) : à ne pas apprendre aussitôt.
+        val held = case == SpaceCase.LITERAL && verdict != null && (dominant || verdict.posterior >= HELD_POSTERIOR)
+        return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span, held)
+    }
+
+    /** [key] est [word] précédé d'une élision française à laquelle manque l'apostrophe. */
+    private fun isElided(key: String, word: String, weights: DoubleArray): Boolean {
+        if (frenchIndex < 0 || weights[frenchIndex] <= 0.0 || word.isEmpty() || word[0] !in config.elisionInitials) return false
+        return key.endsWith(word) && key.dropLast(word.length) in config.elisions.getValue(languages[frenchIndex])
     }
 
     /**
@@ -751,6 +772,9 @@ class Predictor(
     }
 
     private companion object {
+        /** Probabilité a posteriori à partir de laquelle un texte laissé tel quel est tenu pour une faute probable. */
+        private const val HELD_POSTERIOR = 0.5
+
         /** Candidats soumis au second avis. */
         const val RANKER_POOL = 20
 

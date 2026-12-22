@@ -75,6 +75,8 @@ data class SpatialConfig(
  * @property baseShare fréquence d'un mot appris, en part de la masse du lexique de sa langue (1e-5 :
  *   un mot assez courant, comparable aux contacts, §6.3), multipliée par [usageBoost].
  * @property maxUsageBoost plafond du facteur d'usage `1 + ln(utilisations)` (4).
+ * @property heldOccurrences validations d'un mot inconnu avant promotion quand il ressemble à une faute laissée telle quelle
+ *   par la correction sûre (§10.5) : 5.
  * @property maxRejections plafond de la mémoire des refus (2 000 paires) ; la paire la moins
  *   récemment refusée est oubliée en premier.
  * @property maxRejectionCount plafond du compteur de refus d'une paire (1 000).
@@ -85,6 +87,7 @@ data class SpatialConfig(
  */
 data class LearningConfig(
     val minOccurrences: Int = 2,
+    val heldOccurrences: Int = 5,
     val minWordLength: Int = 2,
     val maxWordLength: Int = 32,
     val maxWords: Int = 2000,
@@ -102,6 +105,7 @@ data class LearningConfig(
 ) {
     init {
         require(minOccurrences >= 1) { "minOccurrences doit valoir au moins 1 ($minOccurrences)." }
+        require(heldOccurrences >= 1) { "heldOccurrences doit valoir au moins 1 ($heldOccurrences)." }
         require(minWordLength >= 1) { "minWordLength doit valoir au moins 1 ($minWordLength)." }
         require(maxWordLength >= minWordLength) { "maxWordLength ($maxWordLength) doit valoir au moins minWordLength ($minWordLength)." }
         require(maxWords >= 1) { "maxWords doit valoir au moins 1 ($maxWords)." }

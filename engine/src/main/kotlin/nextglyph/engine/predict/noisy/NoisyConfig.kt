@@ -33,8 +33,8 @@ data class NoisyConfig(
     val minLength: Int = 2,
     val maxLength: Int = 24,
     val beam: Int = 60,
-    val nodeBudget: Int = 200_000,
-    val cacheLimit: Int = 20_000,
+    val nodeBudget: Int = 20_000,
+    val cacheLimit: Int = 2_000,
 ) {
     init {
         require(maxErrors >= 0) { "maxErrors ne peut pas être négatif ($maxErrors)." }

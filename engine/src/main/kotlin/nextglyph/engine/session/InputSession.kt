@@ -270,6 +270,7 @@ class InputSession(
 
     /** Nouveau champ (ou même champ redémarré), sélection initiale [selStart]–[selEnd] (−1 : inconnue). */
     fun onStartInput(field: SessionField, selStart: Int, selEnd: Int) {
+        forgetTyped()
         learning?.onWordAbandoned()
         forgetHeat()
         inExtreme = false
@@ -292,6 +293,7 @@ class InputSession(
 
     /** Fin de la saisie dans le champ : le mot en cours est validé tel quel. */
     fun onFinishInput() {
+        forgetTyped()
         neural?.clear()
         finished = true
         learning?.onWordAbandoned()
@@ -1005,6 +1007,7 @@ class InputSession(
         if (!next.isNullOrEmpty() && next[0].isLetterOrDigit()) return
         target.setComposingRegion(cursor - word.length, cursor)
         composing = word
+        if (wordTaps.isEmpty() && word == endedWord) wordTaps.addAll(endedTaps)
     }
 
     private fun commit(text: String) {
@@ -1056,6 +1059,16 @@ class InputSession(
     }
 
     private fun atEnd(): Boolean = target.textAfterCursor(1).isNullOrEmpty()
+
+    /** Frappes du dernier mot terminé : un mot rouvert par ⌫ est jugé comme à sa première validation (§10.4). */
+    private var endedWord = ""
+    private val endedTaps = ArrayList<TypedTap?>()
+
+    private fun forgetTyped() {
+        endedWord = ""
+        endedTaps.clear()
+        predictors?.forget()
+    }
 
     private fun currentPrediction(): Prediction? {
         val language = language ?: return null
@@ -1125,8 +1138,16 @@ class InputSession(
             val lang = language
             val predictor = if (lang != null && field.composes && selectionLength == 0) predictorFor(before) else null
             val p = if (predictor != null && lang != null) predictor.predict(before, lang, field.prediction, currentTaps(), rankerFor(before)) else null
+            val previousWord = prediction?.word.orEmpty()
             prediction = p
-            if (p == null || p.word.isEmpty()) wordTaps.clear()
+            if (p == null || p.word.isEmpty()) {
+                if (previousWord.isNotEmpty() && wordTaps.isNotEmpty()) {
+                    endedWord = previousWord
+                    endedTaps.clear()
+                    endedTaps.addAll(wordTaps)
+                }
+                wordTaps.clear()
+            }
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
             val prefix = if (field.adaptation && lang != null) WordPrefix.of(before, selectionLength, elisionLanguage()) else null
             val following = if (p?.word.isNullOrEmpty()) nextWordSuggestions(lang, shift != ShiftState.OFF) else emptyList()

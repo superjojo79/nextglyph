@@ -66,6 +66,8 @@ data class SuggestionBar(val left: Suggestion?, val center: Suggestion?, val rig
  * @property sentenceLanguage langue de la phrase en cours au moment de la prédiction.
  * @property span texte qui précède le curseur et que la validation remplace : [word], ou le mot précédent, l'espace
  *   et [word] quand une espace en trop est supprimée (issue #52).
+ * @property held le texte est laissé tel quel alors qu'il est probablement une faute (issue #104) : une correction a
+ *   été retenue ou manque de peu son seuil. Il n'est appris qu'après davantage de validations (§10.5).
  */
 class Prediction(
     val word: String,
@@ -76,6 +78,7 @@ class Prediction(
     val bar: SuggestionBar,
     val sentenceLanguage: String,
     val span: String = word,
+    val held: Boolean = false,
 ) {
     /**
      * Libellé de la touche espace (§2.5, §5.5) : le mot qui sera inséré s'il diffère du texte tapé
