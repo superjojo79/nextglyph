@@ -1,5 +1,6 @@
 package nextglyph.engine.predict
 
+import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.predict.noisy.NoisyConfig
 
 /**
@@ -26,6 +27,22 @@ enum class Prudence(val minProb: Double, val minRatio: Double, val confusionShar
 
     /** Audacieuse : 0,60 et 1,5 ; confusions : part 0,97 sur au moins 20 occurrences ; correction sûre à 0,90. */
     BOLD(0.60, 1.5, 0.97, 20, 0.95, 0.90),
+    ;
+
+    /**
+     * Seuil après second avis dans une phrase en [language] : les modèles anglais et espagnol, plus sûrs d'eux que le
+     * français, remplacent à tort sous 0,995 et 0,98 (`docs/analysis/LM3-anglais-espagnol.md`).
+     */
+    fun rankedMinProb(language: String): Double = when (language) {
+        LexiconLanguage.ENGLISH -> maxOf(rankedMinProb, ENGLISH_MIN_PROB)
+        LexiconLanguage.SPANISH -> maxOf(rankedMinProb, SPANISH_MIN_PROB)
+        else -> rankedMinProb
+    }
+
+    private companion object {
+        const val ENGLISH_MIN_PROB = 0.995
+        const val SPANISH_MIN_PROB = 0.98
+    }
 }
 
 /**
