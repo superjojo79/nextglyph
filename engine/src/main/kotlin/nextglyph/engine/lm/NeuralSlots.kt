@@ -6,9 +6,11 @@ package nextglyph.engine.lm
  *
  * @param available langues activées qui ont un modèle.
  */
-class NeuralSlots(private val available: Set<String>, private val capacity: Int = DEFAULT_CAPACITY) {
+class NeuralSlots(available: Set<String>, private val capacity: Int = DEFAULT_CAPACITY) {
     /** Ce que demande une phrase en [load] : charger ce modèle, après avoir libéré [evict] s'il y en a un. */
     data class Change(val load: String, val evict: String?)
+
+    private val available = HashSet(available)
 
     /** Langues chargées ou en cours de chargement, la plus récemment utilisée en dernier. */
     private val loaded = LinkedHashSet<String>()
@@ -30,6 +32,12 @@ class NeuralSlots(private val available: Set<String>, private val capacity: Int 
 
     /** [language] est-elle toujours chargée ou en cours de chargement ? */
     fun holds(language: String): Boolean = language in loaded
+
+    /** Le modèle de [language] n'a pas pu être chargé : sa place est rendue et il n'est plus demandé. */
+    fun fail(language: String) {
+        loaded.remove(language)
+        available.remove(language)
+    }
 
     companion object {
         /** Chaque modèle coûte environ 25 Mo (LM1) : deux suffisent à une saisie bilingue. */

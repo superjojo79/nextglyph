@@ -32,6 +32,17 @@ class NeuralSlotsTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `un chargement en échec rend la place et n'est pas redemandé`() {
+            slots.use("fr")
+            slots.fail("fr")
+
+            assertThat(slots.holds("fr")).isFalse()
+            assertThat(slots.use("fr")).isNull()
+            slots.use("en")
+            assertThat(slots.use("es")).isEqualTo(NeuralSlots.Change("es", null))
+        }
+
+        @Test
         fun `une capacite nulle est refusee`() {
             assertThatThrownBy { NeuralSlots(setOf("fr"), 0) }.hasMessageContaining("au moins un modèle")
         }

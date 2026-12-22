@@ -45,6 +45,9 @@ object PackFormat {
     /** Extension d'un modèle neuronal. */
     const val NEURAL_EXTENSION: String = ".nglm"
 
+    /** Taille maximale d'un modèle neuronal (environ 2,6 Mo aujourd'hui). */
+    const val MAX_NEURAL_BYTES: Long = 8L shl 20
+
     /** Nom du modèle neuronal d'une langue (`es.nglm`). */
     fun neuralFileName(language: String): String = "$language$NEURAL_EXTENSION"
 

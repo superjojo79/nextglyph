@@ -139,6 +139,10 @@ class PackSpecTest {
         fun `un modèle neuronal illisible ou d'une langue embarquée est refusé`() {
             assertThatThrownBy { PackStore(dir, listOf(key.public), spec = spanishModel).install(ByteArrayInputStream(modelPack(byteArrayOf(1, 2, 3)))) }
                 .hasMessageContaining("ne se charge pas")
+            assertThatThrownBy {
+                PackStore(dir, listOf(key.public), spec = spanishModel)
+                    .install(ByteArrayInputStream(modelPack(ByteArray(PackFormat.MAX_NEURAL_BYTES.toInt() + 1))))
+            }.hasMessageContaining("dépasse")
             assertThatThrownBy { PackSpec.forNeuralModel("en") }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { PackSpec.optional("en-lm") }.isInstanceOf(IllegalArgumentException::class.java)
         }

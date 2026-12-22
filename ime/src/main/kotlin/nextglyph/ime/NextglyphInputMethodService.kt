@@ -680,7 +680,11 @@ class NextglyphInputMethodService : InputMethodService() {
             } catch (e: OutOfMemoryError) {
                 Log.w(LOG_TAG, "Mémoire insuffisante pour le modèle neuronal", e)
                 null
-            } ?: return@execute
+            }
+            if (model == null) {
+                handler.post { if (neuralWorker === executor) neuralSlots?.fail(language) }
+                return@execute
+            }
             handler.post {
                 // Réglage coupé, rechargé, ou modèle déjà évincé entre-temps : il est abandonné.
                 if (neuralWorker !== executor || neuralSlots?.holds(language) != true) return@post

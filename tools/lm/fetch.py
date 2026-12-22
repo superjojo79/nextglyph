@@ -62,6 +62,9 @@ def fetch(data, item):
             except OSError as error:
                 print(f"{name} : tentative {attempt + 1} échouée ({error})", flush=True)
         if not part.exists() or sha1_of(part) != info["sha1"]:
+            # Complet mais faux : sans suppression, les exécutions suivantes ne le retéléchargeraient pas.
+            if part.exists() and part.stat().st_size >= info["size"]:
+                part.unlink()
             raise SystemExit(f"{name} : empreinte incorrecte ou téléchargement incomplet")
         part.rename(target)
     print(f"{name} : OK", flush=True)
