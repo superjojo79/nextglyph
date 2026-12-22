@@ -456,16 +456,22 @@ pitest {
 tasks.register<JavaExec>("analyzeLm") {
     group = "data"
     description = "Compare le moteur actuel à son reclassement par n-gramme et par modèle neuronal."
-    dependsOn("buildLexicons")
+    // -PlmLang=en|es : autre langue que le français (données et modèle dans lm/data/<langue>/).
+    val lang = providers.gradleProperty("lmLang").getOrElse("fr")
+    val data = if (lang == "fr") "lm/data" else "lm/data/$lang"
+    // Les n-grammes des langues en paquet (es) sont construits à part.
+    val optional = lang == "es"
+    dependsOn(if (optional) "buildLanguageLexicons" else "buildLexicons")
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("nextglyph.tools.lm.AnalyzeLmMainKt")
     maxHeapSize = "14g"
     args(
         layout.buildDirectory.dir("wordlists").get().asFile.path,
         layout.buildDirectory.dir("corpus").get().asFile.path,
-        layout.buildDirectory.dir("lexicons").get().asFile.path,
-        layout.projectDirectory.dir("lm/data").asFile.path,
-        layout.buildDirectory.file("analysis/LM1-results.md").get().asFile.path,
+        layout.buildDirectory.dir(if (optional) "language-lexicons" else "lexicons").get().asFile.path,
+        layout.projectDirectory.dir(data).asFile.path,
+        layout.buildDirectory.file(if (lang == "fr") "analysis/LM1-results.md" else "analysis/LM1-results-$lang.md").get().asFile.path,
+        lang,
     )
     outputs.upToDateWhen { false }
 }
@@ -517,6 +523,7 @@ tasks.register<JavaExec>("exportLmTrace") {
         layout.buildDirectory.dir("lexicons").get().asFile.path,
         layout.projectDirectory.dir("lm/data").asFile.path,
         layout.buildDirectory.file("analysis/unused.md").get().asFile.path,
+        "fr",
         layout.projectDirectory.file("lm/data/bench/trace.txt").asFile.path,
     )
     outputs.upToDateWhen { false }
