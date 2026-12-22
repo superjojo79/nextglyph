@@ -15,6 +15,8 @@ tools/lm/.venv/Scripts/python tools/lm/train.py   # entraînement, export int8 d
 ./gradlew :tools:analyzeLm                        # comparaison avec le moteur actuel
 ```
 
+Autres langues (`en`, `es`) : les mêmes trois commandes Python prennent `--lang en` ou `--lang es` ; les fichiers vont dans `tools/lm/data/<langue>/` et le modèle dans `tools/lm/data/<langue>/model/<langue>.nglm`. Une partie seulement du dump est téléchargée (15 fichiers répartis sur tout le wiki).
+
 Données : Wikipédia en français (CC BY-SA 4.0, contributeurs de Wikipédia) et Tatoeba (CC BY 2.0 FR). Le dump, les phrases extraites et les poids restent dans `tools/lm/data/`, ignoré par git.
 
 Wikimedia ne conserve les dumps que quelques mois : au-delà, `fetch.py` doit viser une copie ou un dump plus récent.

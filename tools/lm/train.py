@@ -1,11 +1,12 @@
 """Entraîne le modèle de langage (LSTM à une couche, plongements partagés) et l'exporte en int8.
 
-Usage : python train.py [époques]. Sorties dans data/model/ : fr.nglm (poids int8 et vocabulaire).
+Usage : python train.py [--lang fr|en|es] [époques]. Sorties dans data/model/ (data/<langue>/model/ hors français) :
+<langue>.nglm (poids int8 et vocabulaire) et check.txt.
 """
 
+import argparse
 import random
 import struct
-import sys
 import time
 from array import array
 from collections import Counter
@@ -16,11 +17,10 @@ import torch
 from torch import nn
 
 import bpe
+import languages
 import text
 
 ROOT = Path(__file__).parent
-DATA = ROOT / "data"
-OUT = DATA / "model"
 SEED = 20261201
 VOCAB, EMBED, HIDDEN = 8000, 160, 448
 BATCH, LENGTH = 384, 64
@@ -42,18 +42,18 @@ class Model(nn.Module):
         return self.project(self.drop(hidden)) @ self.embed.weight.T + self.bias, state
 
 
-def tatoeba():
+def tatoeba(language):
     """Partie entraînement de Tatoeba (`:tools:buildWordLists`) ; la partie test n'est jamais lue."""
-    path = ROOT.parent / "build" / "corpus" / "fr-train.txt"
-    lines = (text.tokens(line) for line in path.read_text(encoding="utf-8").splitlines())
+    path = ROOT.parent / "build" / "corpus" / f"{language.code}-train.txt"
+    lines = (text.tokens(line, language) for line in path.read_text(encoding="utf-8").splitlines())
     return [" ".join(words) for words in lines if words]
 
 
-def corpus():
+def corpus(language):
     lines = []
-    for path in sorted(DATA.glob("train-*.txt")):
+    for path in sorted(language.data.glob("train-*.txt")):
         lines += path.read_text(encoding="utf-8").splitlines()
-    return lines + tatoeba() * TATOEBA_REPEAT
+    return lines + tatoeba(language) * TATOEBA_REPEAT
 
 
 def quantize(out, tensor):
@@ -84,7 +84,7 @@ def export(model, vocab, merges, path):
 
 
 @torch.no_grad()
-def reference(model, encoder, path):
+def reference(model, encoder, sentence, path):
     """Log-probabilité d'une phrase avec les poids dé-quantifiés : le moteur Kotlin doit la retrouver."""
     model = model.cpu().eval()
     for name, parameter in model.named_parameters():
@@ -98,7 +98,6 @@ def reference(model, encoder, path):
     scale = bias.abs().max().clamp_min(1e-8) / 127.0
     lstm.bias_ih_l0.copy_(torch.round(bias / scale) * scale)
     lstm.bias_hh_l0.zero_()
-    sentence = "je voudrais un verre d' eau s'il vous plaît"
     ids = [bpe.START] + [i for word in sentence.split() for i in encoder.encode(word)]
     logits, _ = model(torch.tensor([ids[:-1]]))
     log_probs = logits.log_softmax(-1)[0]
@@ -107,12 +106,16 @@ def reference(model, encoder, path):
 
 
 def main():
-    epochs = int(sys.argv[1]) if len(sys.argv) > 1 else 4
-    OUT.mkdir(exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("epochs", nargs="?", type=int, default=4)
+    language, arguments = languages.parse(parser)
+    epochs = arguments.epochs
+    out_dir = language.data / "model"
+    out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(SEED)
     rng = random.Random(SEED)
     started = time.time()
-    lines = corpus()
+    lines = corpus(language)
     counts = Counter()
     for line in lines:
         counts.update(line.split())
@@ -154,10 +157,10 @@ def main():
             if (step + 1) % 1000 == 0:
                 print(f"époque {epoch + 1} pas {step + 1}/{steps} perte {running / 1000:.3f} ({time.time() - started:.0f} s)", flush=True)
                 running = 0.0
-        torch.save(model.state_dict(), OUT / "fr.pt")
-        export(model, vocab, merges, OUT / "fr.nglm")
+        torch.save(model.state_dict(), out_dir / f"{language.code}.pt")
+        export(model, vocab, merges, out_dir / f"{language.code}.nglm")
         print(f"époque {epoch + 1} terminée ({time.time() - started:.0f} s)", flush=True)
-    reference(model, encoder, OUT / "check.txt")
+    reference(model, encoder, language.sentence, out_dir / "check.txt")
 
 
 if __name__ == "__main__":
