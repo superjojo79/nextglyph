@@ -19,6 +19,8 @@ import android.widget.Toast
 import nextglyph.engine.lm.NeuralLmFormatException
 import nextglyph.engine.lm.NeuralLm
 import nextglyph.engine.lm.NeuralSlots
+import nextglyph.engine.pack.PackFormat
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.adapt.DistributionSource
 import nextglyph.engine.adapt.TapSpatialModel
@@ -230,6 +232,8 @@ class NextglyphInputMethodService : InputMethodService() {
         loader?.cancel()
         nextWordLoader?.cancel()
         loadDictionaries()
+        // Modèle neuronal installé ou retiré.
+        updateNeural()
     }
 
     override fun onDestroy() {
@@ -625,16 +629,34 @@ class NextglyphInputMethodService : InputMethodService() {
      */
     private fun updateNeural() {
         stopNeural()
-        val available = settings.languages.filterTo(HashSet()) { it in NEURAL_LANGUAGES }
-        if (!settings.neural || available.isEmpty()) return
-        neuralWorker = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-neural").apply { isDaemon = true } }
+        val wanted = settings.languages.filter { it in NEURAL_LANGUAGES }
+        if (!settings.neural || wanted.isEmpty()) return
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-neural").apply { isDaemon = true } }
+        neuralWorker = executor
+        executor.execute {
+            // Un modèle à la demande non installé ne doit pas occuper une place (lecture hors du fil principal).
+            val available = wanted.filterTo(HashSet()) { it !in PackSpec.NEURAL_LANGUAGES || neuralPack(it) != null }
+            handler.post { startNeural(executor, available) }
+        }
+    }
+
+    private fun startNeural(executor: ExecutorService, available: Set<String>) {
+        if (neuralWorker !== executor || available.isEmpty()) return
         neuralSlots = NeuralSlots(available)
         // Appelé pendant un rafraîchissement de la session : le changement de modèle est remis à plus tard.
         session.onNeuralLanguage = { language ->
             val change = neuralSlots?.use(language)
-            val executor = neuralWorker
-            if (change != null && executor != null) handler.post { loadNeural(executor, change) }
+            if (change != null) handler.post { loadNeural(executor, change) }
         }
+    }
+
+    /** Paquet installé du modèle neuronal à la demande de [language]. À appeler hors du fil principal. */
+    private fun neuralPack(language: String) = services.neuralPacks[PackSpec.neuralId(language)]?.current()
+
+    /** Octets du modèle de [language] : du paquet installé, sinon de l'APK. */
+    private fun neuralBytes(language: String): ByteArray {
+        val name = PackFormat.neuralFileName(language)
+        return neuralPack(language)?.file(name)?.readBytes() ?: assets.open(name).use { it.readBytes() }
     }
 
     /** Libère le modèle en trop puis charge en arrière-plan celui de la langue demandée. */
@@ -648,7 +670,7 @@ class NextglyphInputMethodService : InputMethodService() {
         executor.execute {
             // Modèle illisible ou mémoire insuffisante : le clavier continue sans second avis.
             val model = try {
-                assets.open("$language.nglm").use { NeuralLm.load(it.readBytes(), language) }
+                NeuralLm.load(neuralBytes(language), language)
             } catch (e: IOException) {
                 Log.w(LOG_TAG, "Modèle neuronal illisible", e)
                 null
@@ -724,7 +746,7 @@ class NextglyphInputMethodService : InputMethodService() {
         const val LANGUAGE_SEPARATOR = "+"
         const val LOG_TAG = "Nextglyph"
 
-        /** Langues dont le modèle neuronal est embarqué (`<langue>.nglm` dans les assets). */
+        /** Langues qui ont un modèle neuronal : embarqué (fr, en) ou à la demande (`PackSpec.NEURAL_LANGUAGES`). */
         val NEURAL_LANGUAGES = setOf(LexiconLanguage.FRENCH, LexiconLanguage.ENGLISH, LexiconLanguage.SPANISH)
         const val OPINION_RETRY_MS = 50L
         const val OPINION_RETRIES = 40

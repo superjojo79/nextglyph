@@ -57,8 +57,13 @@ class AppServices private constructor(context: Context) {
         PackStore(File(app.noBackupFilesDir, "$PACKS_DIRECTORY-$language"), spec = PackSpec.forLanguage(language))
     }
 
-    /** Magasin du paquet de [language], ou du paquet de base si [language] est nul. */
-    fun packStore(language: String?): PackStore = if (language == null) packs else languagePacks.getValue(language)
+    /** Modèles neuronaux à la demande (espagnol ; §5.5), par identifiant de paquet (`es-lm`). */
+    val neuralPacks: Map<String, PackStore> = PackSpec.NEURAL_LANGUAGES.map(PackSpec::neuralId).associateWith { id ->
+        PackStore(File(app.noBackupFilesDir, "$PACKS_DIRECTORY-$id"), spec = PackSpec.optional(id))
+    }
+
+    /** Magasin du paquet [id] (`es`, `es-lm`), ou du paquet de base si [id] est nul. */
+    fun packStore(id: String?): PackStore = if (id == null) packs else languagePacks[id] ?: neuralPacks.getValue(id)
 
     /** Noms des contacts (en mémoire seulement). */
     val contacts = ContactsRepository({ ContactsSource.read(app.contentResolver) }, io, main)

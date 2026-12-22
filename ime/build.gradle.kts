@@ -190,7 +190,7 @@ abstract class CopyLexiconsTask : DefaultTask() {
             from(lexicons.asFileTree.matching { include("*.nglx", "*.ngrm", "*.nglm") })
             into(outputDir)
         }
-        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm").filterNot { outputDir.file(it).get().asFile.isFile }
+        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm", "en.nglm").filterNot { outputDir.file(it).get().asFile.isFile }
         check(missing.isEmpty()) { "Données absentes des sorties de :tools:buildLexicons et :tools:copyNeuralModel : $missing" }
     }
 }

@@ -1,6 +1,5 @@
 package nextglyph.tools.pack
 
-import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackEntry
 import nextglyph.engine.pack.PackException
 import nextglyph.engine.pack.PackFormat
@@ -26,6 +25,8 @@ import java.time.format.DateTimeFormatter
  * `:tools:buildLexicons` et du `NOTICE` du dépôt, et écrit dans le dossier de sortie [PACK_NAME],
  * `manifest.txt` et `manifest.sig`.
  *
+ * Avec `--language es-lm`, assemble le paquet du modèle neuronal espagnol (`es.nglm`).
+ *
  * Avec `--language es` (ou `nl`), assemble à la place le paquet de cette langue à partir de `<dossier>/es.nglx` et
  * `es.ngrm` (`:tools:buildLanguageLexicons`) et écrit `nextglyph-es.ngpk`, `es-manifest.txt` et `es-manifest.sig`.
  *
@@ -50,7 +51,7 @@ class BuildDictionaryPackCli(
             Options.parse(args, DateTimeFormatter.ofPattern(VERSION_PATTERN).withZone(ZoneOffset.UTC).format(clock()))
         } catch (e: IllegalArgumentException) {
             err.println(e.message)
-            err.println("Usage : buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm] [--language es|nl]")
+            err.println("Usage : buildDictionaryPack --lexicons <dossier> --notice <fichier> --out <dossier> [--version yyyyMMddHHmm] [--language es|nl|es-lm]")
             return EXIT_FAILURE
         }
         val pem = environment(KEY_VARIABLE)
@@ -75,7 +76,7 @@ class BuildDictionaryPackCli(
     }
 
     private fun build(options: Options, key: PrivateKey, out: PrintStream) {
-        val spec = options.language?.let(PackSpec::forLanguage) ?: PackSpec.BASE
+        val spec = options.language?.let(PackSpec::optional) ?: PackSpec.BASE
         val sources = spec.packedFiles.associateWith { name ->
             val file = if (name == PackFormat.NOTICE) options.notice else File(options.lexicons, name)
             require(file.isFile) { "Fichier introuvable : $file." }
@@ -122,8 +123,8 @@ class BuildDictionaryPackCli(
                 val version = values["--version"] ?: defaultVersion
                 require(VERSION_REGEX.matches(version)) { "Version invalide : « $version » (yyyyMMddHHmm attendu)." }
                 val language = values["--language"]
-                require(language == null || language in LexiconLanguage.OPTIONAL) {
-                    "Langue de paquet invalide : « $language » (${LexiconLanguage.OPTIONAL.joinToString(", ")} attendu)."
+                require(language == null || language in PackSpec.OPTIONAL_IDS) {
+                    "Langue de paquet invalide : « $language » (${PackSpec.OPTIONAL_IDS.joinToString(", ")} attendu)."
                 }
                 return Options(File(required("--lexicons")), File(required("--notice")), File(required("--out")), version.toLong(), language)
             }

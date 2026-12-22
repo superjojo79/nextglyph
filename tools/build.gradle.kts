@@ -146,7 +146,17 @@ tasks.register<Sync>("copyNeuralModel") {
     description = "Copie le modèle neuronal téléchargé vers build/neural."
     dependsOn("fetchData")
     from(layout.buildDirectory.file("data/fr.nglm"))
+    from(layout.buildDirectory.file("data/en.nglm"))
     into(layout.buildDirectory.dir("neural"))
+}
+
+// Modèles neuronaux livrés en paquets à la demande (espagnol) : à part, pour ne pas entrer dans l'APK.
+tasks.register<Sync>("copyNeuralPackModels") {
+    group = "data"
+    description = "Copie les modèles neuronaux des paquets à la demande vers build/neural-packs."
+    dependsOn("fetchData")
+    from(layout.buildDirectory.file("data/es.nglm"))
+    into(layout.buildDirectory.dir("neural-packs"))
 }
 
 configurations.consumable("lexiconElements") {
@@ -409,6 +419,27 @@ for (language in listOf("es", "nl")) {
         )
         outputs.upToDateWhen { false }
     }
+}
+
+// build/dictionary-pack/nextglyph-es-lm.ngpk : paquet signé du modèle neuronal espagnol, même clé et même NOTICE.
+tasks.register<JavaExec>("buildNeuralPackEs") {
+    group = "data"
+    description = "Construit le paquet signé du modèle neuronal espagnol (build/dictionary-pack)."
+    dependsOn("copyNeuralPackModels")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.pack.BuildDictionaryPackMainKt")
+    val version = providers.gradleProperty("packVersion")
+    args(
+        listOfNotNull(
+            "--lexicons", layout.buildDirectory.dir("neural-packs").get().asFile.path,
+            "--notice", rootProject.layout.projectDirectory.file("NOTICE").asFile.path,
+            "--out", layout.buildDirectory.dir("dictionary-pack").get().asFile.path,
+            "--language", "es-lm",
+            version.orNull?.let { "--version" },
+            version.orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
 }
 
 // Point d'entrée sans logique (délègue à BuildDictionaryPackCli), exclu de PIT comme les autres.
