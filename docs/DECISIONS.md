@@ -699,3 +699,22 @@ NC1 et NC2 (`docs/analysis/`) montrent qu'un décodeur à canal bruité (distanc
 - **d ≤ 3** : peu de gain en correction automatique, coût plus élevé.
 - **Candidats d ≤ 2 dans la barre** : les études (Palin et al. 2019) donnent peu de gain à la barre ; hors portée de la v1.
 
+---
+
+## 2026-12-22 — Suites de la revue adversariale de la correction sûre (#104)
+
+### Contexte
+
+La revue faite après la fusion de la PR #118 n'a trouvé ni plantage ni erreur de décision majeure, mais : environ 200 ms de calibration sur le fil de frappe après chaque reconstruction des prédicteurs, des fautes laissées telles quelles apprises comme mots après deux frappes, une décision différente après ⌫, un cache de distributions non borné en pratique, des lettres d'élision supprimées, et du texte gardé après la sortie du champ.
+
+### Décision
+
+- Calibration à la construction des prédicteurs (`PredictionStack.build`, en arrière-plan dans l'IME), mesurée une fois et reprise par les niveaux de contacts.
+- `Prediction.held` : un mot probablement fautif demande 5 validations (`learn.heldOccurrences`) au lieu de 2. On n'interdit pas l'apprentissage, pour que les mots rares proches d'un mot courant restent apprenables.
+- Positions du dernier mot gardées pour le ⌫ ; `forget()` au changement de champ.
+- Cache de 2 000 distributions, budget de 20 000 états (maximum mesuré : 6 755).
+
+### Reste ouvert
+
+Le coût par frappe (p95 d'environ 9 ms pour une faute sur la machine de revue, 3 ms sans décodeur, environ 1,4 Mo alloués) dépasse la cible de 2 ms. À mesurer sur le S25 avant #105.
+
