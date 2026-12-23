@@ -27,7 +27,7 @@ Un clavier mobile **compact** qui garde une disposition AZERTY ou QWERTY immédi
 
 ### 1.2 Non-objectifs de la V1
 
-- Saisie par glissement (glide typing) : prévue après la V1 (cf. §16).
+- Saisie par glissement activée par défaut : elle existe après la V1 comme option expérimentale (§5.16).
 - iOS (le moteur est toutefois écrit pour rester portable, cf. §11).
 - Toute fonctionnalité nécessitant le réseau (seule exception : la recherche à la demande d'une mise à jour des dictionnaires dans la variante Google Play, §2.7 et §10.7).
 - Langues autres que le français et l'anglais (l'architecture doit cependant les permettre, cf. §10).
@@ -358,7 +358,8 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 
 | Geste | Effet |
 |---|---|
-| Glisser vers le haut sur une lettre | Majuscule |
+| Glisser vers le haut sur une lettre | Majuscule (avec le glissement actif, sauf si le trait écrit un mot court très fréquent, §5.16) |
+| Glisser d'une lettre à l'autre | Mot glissé, si « Saisie par glissement » est activée (§5.16) |
 | Glisser vers le haut sur l'espace | Insère la suggestion centrale, même si elle ne domine pas (comme un tap sur elle), puis une espace ; sans suggestion, une espace |
 | Glisser vers la gauche depuis ⌫ | Efface le mot précédent (espaces de fin comprises ; à défaut de mot, un signe), puis un de plus tous les 0,8 u en continuant ; revenir vers la droite ne restaure rien (issue #33) |
 | Glisser horizontalement sur l'espace | Déplace le curseur d'un caractère tous les 0,4 u (flèches ← → envoyées au champ, mot en cours validé tel quel) ; le geste s'active après 0,6 u horizontal, plus qu'en vertical, et la touche n'est alors pas tapée (issue #33) |
@@ -478,6 +479,24 @@ Le décodage utilise toujours l'état logique du préfixe courant, même si l'im
 **Accessibilité.** Le mode est inactif sous TalkBack ; pour les autres technologies d'assistance, une lettre inactive est décrite « inactive » et n'est pas activable.
 
 **Hors périmètre** (suivi) : touche d'accent cyclique, mesures de vitesse, affichage de l'accent en cours de composition.
+
+### 5.16 Saisie par glissement (expérimental)
+
+Réglage « Saisie par glissement (expérimental) » (§14), **désactivé par défaut** ; éteint, le clavier se comporte exactement comme sans lui et ne charge rien. Le doigt relie les lettres d'un mot sans se lever ; le mot est lu au lever (issue #31, `nextglyph.engine.glide`).
+
+**Quand.** Champs où un mot est en composition (§9), hors champs à raccourcis (e-mail, URL). Jamais en mot de passe, pavés, `NO_SUGGESTIONS`, sur la couche `?123` ni avec TalkBack. En mode extrême (§5.15) : disposition classique seulement, en début de mot ou avec `✦` verrouillé, quand toutes les lettres sont là.
+
+**Geste.** Un seul doigt posé, parti d'une lettre et éloigné d'au moins 0,9 touche. En dessous, c'est une frappe ordinaire ; au-delà, la touche de départ n'est plus tapée et le tracé s'affiche. Un autre doigt posé pendant le glissement est ignoré ; deux doigts posés avant : de la frappe. Conséquence : glisser vers une touche voisine pour corriger un appui n'est plus possible.
+
+**Lecture.** Une seule fois, après le lever, hors du fil de l'interface : rien n'est calculé ni proposé pendant le geste, et le tracé n'a pas d'horodatage. Le modèle appris (`glide.nggm`, 441 Ko, `docs/analysis/G1c-glissement-francais.md`) donne pour chaque point la probabilité de chaque touche d'après les centres des touches affichées ; les mots des lexiques actifs (mots appris et contacts compris) sont alignés sur tout le tracé, puis classés avec leur fréquence, le mot précédent et le poids des langues (§10.6). Lettres doublées, accents, apostrophes et traits d'union ne se tracent pas (`lhomme` → `l'homme`). Un mot d'une seule touche (`a`, `y`) se tape. Une action faite avant la fin de la lecture l'attend (1 s au plus) : le texte garde l'ordre des gestes. Si entre-temps le curseur a bougé, si du texte a été sélectionné ou si le champ a changé, le mot n'est pas écrit.
+
+**Insertion.** Le mot en cours est d'abord validé comme par l'espace (§5.5). Le mot glissé est inséré avec une espace automatique (§5.6), précédé d'une espace après une lettre, un chiffre ou un signe fermant, avec la majuscule due (§5.7). La barre montre le mot inséré au centre et deux autres lectures ; un tap sur l'une d'elles le remplace. ⌫ juste après efface le mot entier.
+
+**Trait vers le haut.** Un trait presque droit vers le haut depuis une lettre reste sa majuscule (§5.7), sauf en début de mot s'il se lit comme un mot de deux touches très fréquent (au moins 1 mot sur 1000 : `de`, `ce`, `se`, `my`) : le mot est inséré et la barre propose la majuscule à droite.
+
+**Vie privée.** Le tracé ne vit qu'en mémoire, jusqu'à la fin de la lecture ; il n'est ni enregistré ni journalisé. Rien n'est appris d'un mot glissé : ni dictionnaire personnel, ni modèle spatial, ni carte de frappe, ni mesures de saisie.
+
+**Langues.** Entraîné pour le français et l'anglais. Les autres langues actives fonctionnent, avec une précision non mesurée et sans doute nettement moindre.
 
 ---
 
@@ -731,6 +750,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Calcul de `P(c \| p)` pour 26 lettres | < 1 ms |
 | Mise à jour de la disposition après `ACTION_UP` | visible à la frame suivante |
 | Décodage d'un tap | < 2 ms (mode extrême, §5.15 : sans allocation, 27 lettres au plus) |
+| Lecture d'un glissement (§5.16) | 50 ms après le lever du doigt ; non mesurée sur téléphone |
 | Ouverture du clavier (lexique en cache) | < 150 ms |
 | Mémoire résidente (deux lexiques mappés) | < 50 Mo |
 | Taille de l'APK, lexiques français et anglais inclus | < 20 Mo |
@@ -744,6 +764,7 @@ docs/        Cette spécification, décisions d'architecture.
 - Avec la prédiction neuronale (§5.5), la phrase en cours (au plus 1000 caractères) est lue aussi, confiée au seul modèle local, et oubliée au changement de champ.
 - Prédiction du mot suivant (issue #51) : le contexte (les deux derniers mots avant le curseur) n'est lu qu'au moment de la prédiction, par la lecture du contexte du §11 ; il n'est ni stocké, ni journalisé, ni appris : le modèle est un fichier en lecture seule construit hors ligne, qui n'évolue pas avec ce que l'on tape. Aucune séquence de mots n'est conservée.
 - Erreurs d'espace (issue #52) : le mot précédent et les positions des frappes ne sont lus ou gardés en mémoire que le temps de la prédiction ; seule la paire (texte tapé, texte inséré) d'une correction annulée est comptée, avec les autres refus (§5.5, plafonnée et effaçable), et rien n'est appris d'une espace en trop supprimée.
+- Glissement (§5.16) : le tracé du doigt n'est gardé qu'en mémoire vive, sans horodatage, jusqu'à la lecture du mot ; rien n'en est appris, enregistré ni journalisé (seule une durée de lecture peut l'être, en débogage).
 - Aucune journalisation du texte saisi, y compris en debug pour les profils mot de passe et code PIN.
 - Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
 - Modèles spatiaux du mode extrême (issue #106, §5.15) : un modèle par disposition, seulement des agrégats par lettre (nombre de frappes, moyennes et variances), sans ordre, horodatage ni texte ; les positions du mot en cours ne vivent qu'en mémoire vive, sont bornées et jamais enregistrées.
@@ -781,6 +802,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Validation par espace | Oui / Non | Oui |
 | Prédiction du mot suivant | Oui / Non (§5.4, §10.3) | Oui |
 | Prédiction neuronale (bêta) | Oui / Non (§5.5 ; français, anglais, espagnol) | Non |
+| Saisie par glissement (expérimental) | Oui / Non (§5.16) | Non |
 | Prudence de la validation | Prudente / Normale / Audacieuse (modifie les seuils `minProb` et `minRatio` du §5.5) | Normale |
 | Typographie française | Oui / Non | Oui |
 | Double espace → point | Oui / Non | Oui |
@@ -864,7 +886,9 @@ Issue #46. Le clavier tient, pour chacune des 30 places du modèle spatial (lett
 
 Mode extrême (§5.15) : expérimental, ajouté après M4 (X1 simulation, X2 prototype, X3 moteur, X4 IME) ; à valider sur le terrain avant tout changement de défaut.
 
-Ensuite (V2) : bigrammes et prédiction du mot suivant, saisie par glissement, disposition sur 2 rangées en mode expérimental, autres langues.
+Saisie par glissement (§5.16) : expérimentale, désactivée par défaut ; à valider sur le terrain (précision, latence).
+
+Ensuite (V2) : bigrammes et prédiction du mot suivant, disposition sur 2 rangées en mode expérimental, autres langues.
 
 ---
 

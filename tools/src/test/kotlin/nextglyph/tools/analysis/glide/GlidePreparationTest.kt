@@ -1,6 +1,7 @@
 package nextglyph.tools.analysis.glide
 
 import nextglyph.tools.wordlists.Language
+import nextglyph.engine.glide.GlideLayout
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested

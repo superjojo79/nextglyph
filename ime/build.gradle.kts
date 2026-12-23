@@ -172,7 +172,7 @@ androidComponents {
 }
 
 // Copie fr-lexique.nglx, fr-dicollecte.nglx et en.nglx (LexiconLanguage.ALL_FILES), ainsi que fr.ngrm et en.ngrm (mot suivant, #51),
-// et le modèle neuronal fr.nglm, dans les assets de chaque variante. Les entrées viennent de la configuration « lexicons » : Gradle construit donc :tools:buildLexicons au besoin, sans copie manuelle.
+// les modèles neuronaux (*.nglm) et le modèle du glissement glide.nggm (versionné dans tools/glide/model, §5.16), dans les assets de chaque variante. Les entrées viennent de la configuration « lexicons » : Gradle construit donc :tools:buildLexicons au besoin, sans copie manuelle.
 abstract class CopyLexiconsTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -187,10 +187,10 @@ abstract class CopyLexiconsTask : DefaultTask() {
     @TaskAction
     fun copy() {
         fileSystem.sync {
-            from(lexicons.asFileTree.matching { include("*.nglx", "*.ngrm", "*.nglm") })
+            from(lexicons.asFileTree.matching { include("*.nglx", "*.ngrm", "*.nglm", "*.nggm") })
             into(outputDir)
         }
-        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm", "en.nglm").filterNot { outputDir.file(it).get().asFile.isFile }
+        val missing = listOf("fr-lexique.nglx", "fr-dicollecte.nglx", "en.nglx", "fr.ngrm", "en.ngrm", "fr.nglm", "en.nglm", "glide.nggm").filterNot { outputDir.file(it).get().asFile.isFile }
         check(missing.isEmpty()) { "Données absentes des sorties de :tools:buildLexicons et :tools:copyNeuralModel : $missing" }
     }
 }
@@ -199,6 +199,7 @@ androidComponents {
     onVariants { variant ->
         val copyLexicons = tasks.register<CopyLexiconsTask>("copy${variant.name.replaceFirstChar { it.uppercase() }}Lexicons") {
             lexicons.from(configurations.named("lexicons"))
+            lexicons.from(rootProject.layout.projectDirectory.file("tools/glide/model/glide.nggm"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyLexicons, CopyLexiconsTask::outputDir)
     }

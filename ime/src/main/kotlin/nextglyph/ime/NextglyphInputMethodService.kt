@@ -31,6 +31,13 @@ import nextglyph.engine.emoji.EmojiRecents
 import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.ProtectedLetters
+import nextglyph.engine.glide.GlideFormatException
+import nextglyph.engine.glide.GlideLayout
+import nextglyph.engine.glide.GlideNetwork
+import nextglyph.engine.glide.GlideQueue
+import nextglyph.engine.glide.GlideRequest
+import nextglyph.engine.glide.GlideTrace
+import nextglyph.engine.glide.GlideTyper
 import nextglyph.engine.input.EnterBehavior
 import nextglyph.engine.input.ContextAction
 import nextglyph.engine.input.NavCommand
@@ -42,6 +49,7 @@ import nextglyph.engine.input.PcModifier
 import nextglyph.engine.input.PcModifiers
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.LearnedData
@@ -111,6 +119,13 @@ class NextglyphInputMethodService : InputMethodService() {
     private var neuralWorker: ExecutorService? = null
     private var neuralSlots: NeuralSlots? = null
     private val neuralInstalled = HashSet<String>()
+
+    // Saisie par glissement (§5.16) : son fil et son modèle n'existent que tant que le réglage est actif.
+    private var glideWorker: ExecutorService? = null
+    private var glideQueue: GlideQueue? = null
+    private var glideNetwork: GlideNetwork? = null
+    private var glideTyper: GlideTyper? = null
+    private var glideReady = false
 
     /** Génération de la dernière reconstruction demandée : un résultat plus ancien est ignoré. */
     private var stackGeneration = 0
@@ -196,6 +211,7 @@ class NextglyphInputMethodService : InputMethodService() {
         ) { handler.post(it) }
         loadDictionaries()
         updateNeural()
+        updateGlide()
         services.preferences.registerOnSharedPreferenceChangeListener(preferencesListener)
         services.learned.addListener(learnedListener)
         services.contacts.addListener(contactsListener)
@@ -224,6 +240,7 @@ class NextglyphInputMethodService : InputMethodService() {
         nextWordLoader?.load(key) { _, models ->
             nextWordModels = models ?: emptyMap()
             session.setNextWordModels(nextWordModels)
+            rebuildGlideTyper()
         }
     }
 
@@ -254,6 +271,7 @@ class NextglyphInputMethodService : InputMethodService() {
         // Pas de rafraîchissement de la session pendant la destruction.
         neuralWorker?.shutdownNow()
         neuralWorker = null
+        stopGlide()
         decimalPolicy.clear()
         super.onDestroy()
     }
@@ -272,13 +290,16 @@ class NextglyphInputMethodService : InputMethodService() {
         clipTexts = clipHistory.list
         recentClipText = currentRecentClip()
         listener = object : KeyboardView.Listener {
-            override fun onKey(key: Key, upper: Boolean, offset: TapOffset?) = onKeyPressed(key, upper, offset)
+            // Le mot glissé encore en cours de lecture est inséré avant toute autre action (settled).
+            override fun onKey(key: Key, upper: Boolean, offset: TapOffset?) = settled { onKeyPressed(key, upper, offset) }
 
-            override fun onLayerKey(key: Key, offset: TapOffset?) = session.onLayerKey(key, offset)
+            override fun onLayerKey(key: Key, offset: TapOffset?) = settled { session.onLayerKey(key, offset) }
 
-            override fun onExtremeTap(tap: ExtremeTapInfo) = session.onExtremeTap(tap)
+            override fun onExtremeTap(tap: ExtremeTapInfo) = settled { session.onExtremeTap(tap) }
 
-            override fun onPopup(action: PopupAction) = when (action) {
+            override fun onPopup(action: PopupAction) = settled { runPopup(action) }
+
+            private fun runPopup(action: PopupAction) = when (action) {
                 is PopupAction.Text -> onPopupText(action.text)
                 is PopupAction.LockLanguage -> session.lockLanguage(action.language)
                 PopupAction.CapsLock -> session.toggleCapsLock()
@@ -296,22 +317,25 @@ class NextglyphInputMethodService : InputMethodService() {
                 PopupAction.NavKeys -> Unit
             }
 
-            override fun onEmoji(emoji: String) = onEmojiChosen(emoji)
+            override fun onEmoji(emoji: String) = settled { onEmojiChosen(emoji) }
 
-            override fun onClipText(text: String) = session.onClipText(text)
+            override fun onClipText(text: String) = settled { session.onClipText(text) }
 
-            override fun onCursorSteps(steps: Int) = moveCursor(steps)
+            override fun onCursorSteps(steps: Int) = settled { moveCursor(steps) }
 
-            override fun onDeleteWord() = session.onDeleteWord()
+            override fun onDeleteWord() = settled { session.onDeleteWord() }
 
-            override fun onBarItem(index: Int) = session.onBarItem(index)
+            override fun onBarItem(index: Int) = settledBar { session.onBarItem(index) }
 
-            override fun onBarItemLongPress(index: Int) = forgetSuggestion(index)
+            override fun onBarItemLongPress(index: Int) = settledBar { forgetSuggestion(index) }
+
+            override fun onGlide(trace: GlideTrace, upKey: Key?) = settled { readGlide(trace, upKey) }
         }
         setSource(if (session.predictor != null) source else null, if (session.predictor != null) extremeSource else null)
         setState(session.state)
         keyboardView = this
         applyExtremeLearning()
+        applyGlide()
     }
 
     /**
@@ -382,6 +406,9 @@ class NextglyphInputMethodService : InputMethodService() {
     override fun onFinishInput() {
         services.saveStats()
         services.saveHeatmap()
+        // Champ quitté : un tracé encore en lecture est abandonné, et les préfixes parcourus sont oubliés (§12).
+        glideQueue?.cancel()
+        glideTyper?.let { typer -> glideWorker?.execute(typer::forget) }
         session.onFinishInput()
         handler.removeCallbacks(save)
         if (::services.isInitialized) services.learned.saveIfChanged()
@@ -402,6 +429,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Applique [fieldKeyboard] : comportement de la session, disposition et libellé de `↵`. */
     private fun startField(enter: EnterBehavior, selStart: Int, selEnd: Int) {
+        glideQueue?.cancel()
         field = SessionField(fieldKeyboard.profile, enter, settings.autocommit, settings.prudence, settings.nextWord)
         keyboardView?.let { view ->
             view.setKeyboard(fieldKeyboard, EnterKeyLabel.of(enter))
@@ -409,6 +437,7 @@ class NextglyphInputMethodService : InputMethodService() {
             view.adaptationAllowed = field.adaptation
         }
         session.onStartInput(field, selStart, selEnd)
+        applyGlide()
     }
 
     /** Case `⚙` du tiroir (issue #27, #70) : ouvre l'activité des réglages. */
@@ -586,6 +615,7 @@ class NextglyphInputMethodService : InputMethodService() {
         resetLanguage = false
         session.setPredictors(stack, preferredLanguage().takeIf { it in stack.languages } ?: stack.languages.first())
         session.setNextWordModels(nextWordModels)
+        rebuildGlideTyper()
         keyboardView?.let { view ->
             view.languages = stack.languages
             view.setSource(source, extremeSource)
@@ -620,6 +650,7 @@ class NextglyphInputMethodService : InputMethodService() {
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
         if (settings.neural != previous.neural || settings.languages != previous.languages) updateNeural()
+        if (settings.glide != previous.glide) updateGlide()
         applyExtremeLearning()
     }
 
@@ -718,6 +749,126 @@ class NextglyphInputMethodService : InputMethodService() {
         })
     }
 
+    /** Charge le modèle du glissement (§5.16) si le réglage est actif, sinon le libère. */
+    private fun updateGlide() {
+        stopGlide()
+        if (!settings.glide) {
+            applyGlide()
+            return
+        }
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-glide").apply { isDaemon = true } }
+        glideWorker = executor
+        glideQueue = GlideQueue(executor) { handler.post(it) }
+        executor.execute {
+            // Modèle illisible ou mémoire insuffisante : le clavier continue sans glissement.
+            val network = try {
+                GlideNetwork.load(assets.open(GLIDE_ASSET).use { it.readBytes() })
+            } catch (e: IOException) {
+                Log.w(LOG_TAG, "Modèle du glissement illisible", e)
+                null
+            } catch (e: GlideFormatException) {
+                Log.w(LOG_TAG, "Modèle du glissement invalide", e)
+                null
+            } catch (e: OutOfMemoryError) {
+                Log.w(LOG_TAG, "Mémoire insuffisante pour le modèle du glissement", e)
+                null
+            }
+            handler.post {
+                if (glideWorker !== executor) return@post
+                glideNetwork = network
+                rebuildGlideTyper()
+            }
+        }
+    }
+
+    private fun stopGlide() {
+        glideQueue?.cancel()
+        glideQueue = null
+        glideWorker?.shutdownNow()
+        glideWorker = null
+        glideNetwork = null
+        glideTyper = null
+        glideReady = false
+    }
+
+    /** Lecteur de tracés sur les lexiques (mots appris et contacts compris) et les modèles de mot suivant en place. */
+    private fun rebuildGlideTyper() {
+        val network = glideNetwork
+        val lexicons = session.predictor?.lexicons
+        val first = glideTyper == null
+        glideTyper = if (network == null || lexicons == null) null else GlideTyper(network, lexicons, nextWordModels)
+        if (first && !glideReady) glideTyper?.let(::warmUpGlide)
+        applyGlide()
+    }
+
+    /**
+     * Lit quelques tracés inventés : le code est compilé et les lexiques sont en mémoire avant le premier vrai geste. Le
+     * glissement n'est permis qu'ensuite, pour qu'aucun tracé n'attende derrière ces lectures.
+     */
+    private fun warmUpGlide(typer: GlideTyper) {
+        val layout = GlideLayout.of(KeyboardGeometry.compute(KeyboardLayouts.of(layoutKind), 1f, 1f)) ?: return
+        val trace = GlideTrace(layout.path(GLIDE_WARM_UP), layout)
+        val request = GlideRequest(null, typer.languages.associateWith { 1.0 })
+        val executor = glideWorker ?: return
+        repeat(GLIDE_WARM_UPS) { executor.execute { runCatching { typer.read(trace, request) } } }
+        executor.execute {
+            typer.forget()
+            handler.post {
+                if (glideWorker !== executor) return@post
+                glideReady = true
+                applyGlide()
+            }
+        }
+    }
+
+    /** Glissement permis dans le champ courant : modèle prêt et mots en composition, hors champs à raccourcis (e-mail, URL). */
+    private fun applyGlide() {
+        keyboardView?.glideAllowed = glideReady && glideTyper != null && field.composes && field.shortcuts.isEmpty()
+    }
+
+    /** Applique le mot glissé encore en cours de lecture, puis [action] : le texte garde l'ordre des gestes. */
+    private inline fun settled(action: () -> Unit) {
+        glideQueue?.flush()
+        action()
+    }
+
+    /** Comme [settled], pour un tap sur la barre : sans effet si le mot glissé vient de changer la barre sous le doigt. */
+    private inline fun settledBar(action: () -> Unit) {
+        val shown = session.state.bar
+        glideQueue?.flush()
+        if (session.state.bar == shown) action()
+    }
+
+    /**
+     * Glissement terminé (§5.16) : lu une seule fois, en arrière-plan. Un trait vers le haut ([upKey]) reste une
+     * majuscule, sauf s'il écrit un mot court et fréquent (`de`) ; la majuscule est alors proposée dans la barre.
+     */
+    private fun readGlide(trace: GlideTrace, upKey: Key?) {
+        val typer = glideTyper
+        val queue = glideQueue
+        val request = if (typer != null) session.beginGlide(upStroke = upKey != null) else null
+        if (typer == null || queue == null || request == null) {
+            if (upKey != null) onKeyPressed(upKey, true, null)
+            return
+        }
+        queue.submit({ timed { typer.read(trace, request) } }) { words ->
+            when {
+                // Curseur déplacé, sélection ou autre champ depuis le geste : rien n'est écrit, ni mot ni majuscule.
+                !session.awaitsGlide -> Unit
+                upKey == null -> session.onGlide(words.orEmpty())
+                words?.firstOrNull()?.let(GlideTyper::isUpStrokeWord) == true -> session.onGlide(words, upKey.label)
+                else -> onKeyPressed(upKey, true, null)
+            }
+        }
+    }
+
+    /** Durée de lecture d'un tracé, journalisée seulement sur demande (`setprop log.tag.Nextglyph DEBUG`) ; jamais de texte. */
+    private inline fun <T> timed(read: () -> T): T {
+        if (!Log.isLoggable(LOG_TAG, Log.DEBUG)) return read()
+        val start = SystemClock.elapsedRealtimeNanos()
+        return read().also { Log.d(LOG_TAG, "Glissement lu en ${(SystemClock.elapsedRealtimeNanos() - start) / NANOS_PER_MS} ms") }
+    }
+
     /**
      * Modèle spatial du mode extrême (§5.15, issue #106) : propre à la disposition choisie, lu par le décodeur de la vue et
      * alimenté par la session, tant que le mode est actif et que « Apprendre mes frappes » l'est aussi ; sinon aucun.
@@ -756,6 +907,12 @@ class NextglyphInputMethodService : InputMethodService() {
         const val OPINION_RETRIES = 40
 
         const val SAVE_DELAY_MS = 3000L
+
+        /** Modèle du glissement (§5.16), copié de `tools/glide/model` dans l'APK. */
+        const val GLIDE_ASSET = "glide.nggm"
+        const val GLIDE_WARM_UP = "bonjour"
+        const val GLIDE_WARM_UPS = 10
+        const val NANOS_PER_MS = 1_000_000L
         const val KEY_EMOJI_RECENTS = "emoji_recents"
 
         /** `ClipDescription.EXTRA_IS_SENSITIVE` (API 33), en clair pour rester lisible dès l'API 26. */

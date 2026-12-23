@@ -14,6 +14,7 @@ Clavier Android adaptatif et open source. Il garde une disposition AZERTY ou QWE
 - Langues : français et anglais, actives ensemble ; espagnol et néerlandais en paquets de dictionnaires téléchargeables ou importables (jusqu'à 3 langues actives).
 - Prédiction neuronale (bêta, facultative, français) : un petit modèle de 2,6 Mo, sur l'appareil, réordonne les mots proposés (+3 à +7 points de frappes économisées en simulation).
 - Mode extrême (expérimental, facultatif) : les lettres qui ne peuvent pas prolonger le mot sont désactivées et la zone de frappe des autres s'agrandit.
+- Saisie par glissement (expérimentale, facultative, français et anglais) : relier les lettres d'un mot sans lever le doigt ; tout est lu sur l'appareil et rien n'en est appris.
 - Respect de la vie privée : tout reste sur l'appareil ; aucune permission réseau dans la variante F-Droid (la variante Google Play n'utilise INTERNET que pour la mise à jour facultative des dictionnaires, à la demande).
 
 ## Aperçu

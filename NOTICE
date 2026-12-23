@@ -106,4 +106,15 @@ application) and es.nglm (model pack nextglyph-es-lm.ngpk)
   Changes: text cleaned and split into words, turned into the weights of a
   statistical model. The file does not contain the texts.
 
+Glide typing model glide.nggm (separate data file in the application)
+  License: Creative Commons Attribution-ShareAlike 4.0 International
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Trained by NextGlyph on:
+  - swipe.futo.org dataset, Copyright (c) 2025 FUTO, MIT License,
+    https://huggingface.co/datasets/futo-org/swipe.futo.org
+  - French words of Dicollecte (MPL 2.0) and Lexique 4.10 (CC BY-SA 4.0), see
+    the entries above, used to simulate French traces.
+  Changes: traces turned into the weights of a statistical model. The file
+  contains neither traces nor words.
+
 Details, URLs and checksums: docs/DATA.md and tools/data/sources.json.
