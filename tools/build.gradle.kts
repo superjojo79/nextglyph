@@ -146,7 +146,17 @@ tasks.register<Sync>("copyNeuralModel") {
     description = "Copie le modèle neuronal téléchargé vers build/neural."
     dependsOn("fetchData")
     from(layout.buildDirectory.file("data/fr.nglm"))
+    from(layout.buildDirectory.file("data/en.nglm"))
     into(layout.buildDirectory.dir("neural"))
+}
+
+// Modèles neuronaux livrés en paquets à la demande (espagnol) : à part, pour ne pas entrer dans l'APK.
+tasks.register<Sync>("copyNeuralPackModels") {
+    group = "data"
+    description = "Copie les modèles neuronaux des paquets à la demande vers build/neural-packs."
+    dependsOn("fetchData")
+    from(layout.buildDirectory.file("data/es.nglm"))
+    into(layout.buildDirectory.dir("neural-packs"))
 }
 
 configurations.consumable("lexiconElements") {
@@ -411,6 +421,27 @@ for (language in listOf("es", "nl")) {
     }
 }
 
+// build/dictionary-pack/nextglyph-es-lm.ngpk : paquet signé du modèle neuronal espagnol, même clé et même NOTICE.
+tasks.register<JavaExec>("buildNeuralPackEs") {
+    group = "data"
+    description = "Construit le paquet signé du modèle neuronal espagnol (build/dictionary-pack)."
+    dependsOn("copyNeuralPackModels")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.pack.BuildDictionaryPackMainKt")
+    val version = providers.gradleProperty("packVersion")
+    args(
+        listOfNotNull(
+            "--lexicons", layout.buildDirectory.dir("neural-packs").get().asFile.path,
+            "--notice", rootProject.layout.projectDirectory.file("NOTICE").asFile.path,
+            "--out", layout.buildDirectory.dir("dictionary-pack").get().asFile.path,
+            "--language", "es-lm",
+            version.orNull?.let { "--version" },
+            version.orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
 // Point d'entrée sans logique (délègue à BuildDictionaryPackCli), exclu de PIT comme les autres.
 pitest {
     excludedClasses.add("nextglyph.tools.pack.BuildDictionaryPackMainKt")
@@ -456,16 +487,22 @@ pitest {
 tasks.register<JavaExec>("analyzeLm") {
     group = "data"
     description = "Compare le moteur actuel à son reclassement par n-gramme et par modèle neuronal."
-    dependsOn("buildLexicons")
+    // -PlmLang=en|es : autre langue que le français (données et modèle dans lm/data/<langue>/).
+    val lang = providers.gradleProperty("lmLang").getOrElse("fr")
+    val data = if (lang == "fr") "lm/data" else "lm/data/$lang"
+    // Les n-grammes des langues en paquet (es) sont construits à part.
+    val optional = lang == "es"
+    dependsOn(if (optional) "buildLanguageLexicons" else "buildLexicons")
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("nextglyph.tools.lm.AnalyzeLmMainKt")
     maxHeapSize = "14g"
     args(
         layout.buildDirectory.dir("wordlists").get().asFile.path,
         layout.buildDirectory.dir("corpus").get().asFile.path,
-        layout.buildDirectory.dir("lexicons").get().asFile.path,
-        layout.projectDirectory.dir("lm/data").asFile.path,
-        layout.buildDirectory.file("analysis/LM1-results.md").get().asFile.path,
+        layout.buildDirectory.dir(if (optional) "language-lexicons" else "lexicons").get().asFile.path,
+        layout.projectDirectory.dir(data).asFile.path,
+        layout.buildDirectory.file(if (lang == "fr") "analysis/LM1-results.md" else "analysis/LM1-results-$lang.md").get().asFile.path,
+        lang,
     )
     outputs.upToDateWhen { false }
 }
@@ -517,6 +554,7 @@ tasks.register<JavaExec>("exportLmTrace") {
         layout.buildDirectory.dir("lexicons").get().asFile.path,
         layout.projectDirectory.dir("lm/data").asFile.path,
         layout.buildDirectory.file("analysis/unused.md").get().asFile.path,
+        "fr",
         layout.projectDirectory.file("lm/data/bench/trace.txt").asFile.path,
     )
     outputs.upToDateWhen { false }

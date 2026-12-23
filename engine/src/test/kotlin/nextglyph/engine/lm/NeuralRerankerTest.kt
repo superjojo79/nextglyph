@@ -51,6 +51,8 @@ class NeuralRerankerTest {
             assertThat(LmWords.split("lʼarbre peut‑être")).containsExactly("l'", "arbre", "peut-être")
             assertThat(LmWords.split("e" + 769.toChar() + "te" + 769.toChar())).hasSize(1)
             assertThat(LmWords.split("les amis' ")).containsExactly("les", "amis")
+            assertThat(LmWords.split("l'eau don't", "en")).containsExactly("l'eau", "don't")
+            assertThat(LmWords.split("d' ", "es")).containsExactly("d")
         }
 
         @Test

@@ -15,8 +15,8 @@ import kotlin.math.ln
  * @param context texte de la phrase avant le mot en cours.
  * @param weight λ, réglé à 1,3 sur le corpus d'évaluation.
  */
-class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) : CandidateRanker {
-    private val scorer = SentenceScorer(model, LmWords.split(context.takeLast(MAX_CONTEXT_CHARS)).takeLast(MAX_CONTEXT_WORDS))
+class NeuralReranker(private val model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) : CandidateRanker {
+    private val scorer = SentenceScorer(model, LmWords.split(context.takeLast(MAX_CONTEXT_CHARS), model.language).takeLast(MAX_CONTEXT_WORDS))
     private val scores = HashMap<String, Double>()
 
     init {
@@ -44,7 +44,7 @@ class NeuralReranker(model: NeuralLm, context: CharSequence = "", private val we
     override fun rank(candidates: List<Candidate>): List<Candidate> = rerank(candidates)
 
     private fun score(text: String): Double = scores.getOrPut(text) {
-        val words = LmWords.split(text)
+        val words = LmWords.split(text, model.language)
         if (words.isEmpty()) ln(FLOOR) else scorer.logProb(*words.toTypedArray())
     }
 

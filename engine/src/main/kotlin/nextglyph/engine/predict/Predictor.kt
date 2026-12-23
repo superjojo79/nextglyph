@@ -221,7 +221,7 @@ class Predictor(
         val opinion = if (eligible) ranker?.rank(submitted)?.let { applyOpinion(submitted, it) } else null
         val ranked = (opinion ?: engineRanked).take(config.formsPerPrefix)
         // Reclassés, les candidats ne s'insèrent seuls qu'avec une probabilité d'au moins rankedMinProb (rapport LM2).
-        val minProb = if (opinion == null) settings.prudence.minProb else settings.prudence.rankedMinProb
+        val minProb = if (opinion == null) settings.prudence.minProb else settings.prudence.rankedMinProb(language.sentenceLanguage)
         val p1 = ranked.getOrNull(0)?.probability ?: 0.0
         val p2 = ranked.getOrNull(1)?.probability ?: 0.0
         val top = ranked.firstOrNull()

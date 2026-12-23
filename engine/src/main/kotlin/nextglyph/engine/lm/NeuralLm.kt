@@ -1,6 +1,7 @@
 package nextglyph.engine.lm
 
 import java.nio.ByteBuffer
+import nextglyph.engine.lexicon.LexiconLanguage
 import java.nio.ByteOrder
 
 /** Fichier de modèle `.nglm` illisible. */
@@ -93,6 +94,8 @@ class LmState(internal val hidden: FloatArray, internal val cell: FloatArray, va
  * Inférence en Kotlin pur, sans bibliothèque native (voir `tools/lm/train.py` pour le format).
  */
 class NeuralLm private constructor(
+    /** Langue apprise, qui fixe le découpage en mots ([LmWords]) : le fichier ne la porte pas. */
+    val language: String,
     val encoder: BpeEncoder,
     private val embedding: QuantizedMatrix,
     private val input: QuantizedMatrix,
@@ -133,7 +136,7 @@ class NeuralLm private constructor(
         private const val MAGIC = "NGLM1"
         private const val MAX_SIZE = 1 shl 16
 
-        fun load(bytes: ByteArray): NeuralLm {
+        fun load(bytes: ByteArray, language: String = LexiconLanguage.FRENCH): NeuralLm {
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             try {
                 val magic = ByteArray(MAGIC.length).also { buffer.get(it) }
@@ -165,7 +168,7 @@ class NeuralLm private constructor(
                 val outputBias = matrix(buffer, 1, vocabularySize).row(0)
                 if (buffer.hasRemaining()) throw NeuralLmFormatException("octets en trop")
                 val encoder = BpeEncoder(vocabulary, merges)
-                return NeuralLm(encoder, embedding, input, recurrent, gateBias, projection, projectionBias, outputBias)
+                return NeuralLm(language, encoder, embedding, input, recurrent, gateBias, projection, projectionBias, outputBias)
             } catch (e: java.nio.BufferUnderflowException) {
                 throw NeuralLmFormatException("fichier tronqué").apply { initCause(e) }
             }

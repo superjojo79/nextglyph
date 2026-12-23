@@ -81,14 +81,18 @@ class RerankAnalysis(
     private val wikiNgram: NgramModel = ngram,
     private val typoRate: Double = 0.05,
     private val seed: Long = 20261201L,
+    /** Langue évaluée : découpage, lexique et disposition (AZERTY en français, QWERTY ailleurs). */
+    private val language: Language = Language.FR,
 ) {
     private val settings = PredictionSettings()
-    private val tokenizer = Tokenizer(Language.FR)
+    private val tokenizer = Tokenizer(language)
+    private val layout = if (language == Language.FR) LayoutKind.AZERTY else LayoutKind.QWERTY
+    private val typoLayout = if (language == Language.FR) KeyboardLayout.AZERTY else KeyboardLayout.QWERTY
 
     /** Un prédicteur par fil : son cache n'est pas partageable. */
     private val predictors = ThreadLocal.withInitial {
-        Predictor(mapOf("fr" to lexicon), KeyboardLayouts.of(LayoutKind.AZERTY), PredictionConfig(formsPerPrefix = CANDIDATES), cacheSize = CACHE)
-            .also { it.useNgrams(mapOf("fr" to ngram)) }
+        Predictor(mapOf(language.code to lexicon), KeyboardLayouts.of(layout), PredictionConfig(formsPerPrefix = CANDIDATES), cacheSize = CACHE)
+            .also { it.useNgrams(mapOf(language.code to ngram)) }
     }
 
     /** Évalue [sentences] avec chacun des [rankers] ; les phrases sont indépendantes. */
@@ -155,7 +159,7 @@ class RerankAnalysis(
     private fun sentence(words: List<TestWord>, rankers: List<Ranker>, random: Random): List<RankerCounters> {
         val counters = rankers.map { RankerCounters() }
         val scorer = SentenceScorer(neural)
-        val typoModel = TypoModel(KeyboardLayout.AZERTY, typoRate)
+        val typoModel = TypoModel(typoLayout, typoRate)
         for ((i, word) in words.withIndex()) {
             if (word.key != null) {
                 val context = Context(words, i, scorer)
@@ -213,7 +217,7 @@ class RerankAnalysis(
 
     private fun predict(typed: String, context: Context): Prediction {
         val predictor = predictors.get()
-        return predictor.decide(typed, typed, predictor.initialLanguageState("fr"), settings, context = context.previous)
+        return predictor.decide(typed, typed, predictor.initialLanguageState(language.code), settings, context = context.previous)
     }
 
     private fun candidates(prediction: Prediction) = prediction.candidates.map { it.text.lowercase(Locale.ROOT) to it.probability }

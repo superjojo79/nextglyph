@@ -47,7 +47,7 @@
     <string name="pref_next_word">Next-word prediction</string>
     <string name="pref_next_word_summary">After a space, the bar offers three likely next words.</string>
     <string name="pref_neural">Neural prediction (beta)</string>
-    <string name="pref_neural_summary">A small model reorders the suggested words, in French</string>
+    <string name="pref_neural_summary">A small model reorders the suggested words (French, English, Spanish)</string>
     <string name="pref_prudence">Commit caution</string>
     <string name="pref_prudence_cautious">Cautious</string>
     <string name="pref_prudence_normal">Normal</string>

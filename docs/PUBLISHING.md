@@ -143,6 +143,8 @@ Quand : après une PR fusionnée qui change `tools/data/sources.json` (nouvelles
 
 **Paquets de langue.** Le même workflow construit et publie, avec la même clé, un paquet par langue optionnelle : `nextglyph-es.ngpk` (espagnol) et `nextglyph-nl.ngpk` (néerlandais), chacun avec son manifeste et sa signature (`es-manifest.txt`, `es-manifest.sig`, `nl-manifest.txt`, `nl-manifest.sig`) et sa propre version. Ces langues ne sont pas dans l'APK : le clavier ne les utilise qu'après installation de leur paquet (réglage « Langues », §10.8 de la spécification). Prérequis : les sources de `tools/data/sources.json` pour ces langues doivent être téléchargeables (copie figée de la release `donnees-2026-12-05`, §1). En local : `./gradlew :tools:buildLanguagePackEs` (ou `...Nl`).
 
+**Modèle neuronal espagnol.** Le même workflow publie `nextglyph-es-lm.ngpk` (`es-lm-manifest.txt`, `es-lm-manifest.sig`), qui contient `es.nglm` et `NOTICE.txt` (`./gradlew :tools:buildNeuralPackEs`). Le relancer après la publication d'une version du clavier qui le propose.
+
 En local : `NEXTGLYPH_PACK_KEY="$(cat nextglyph-pack.pem)" ./gradlew :tools:buildDictionaryPack` (sortie dans `tools/build/dictionary-pack/`, version imposée avec `-PpackVersion=<yyyyMMddHHmm>`).
 
 Vérifier la provenance d'un paquet : `gh attestation verify nextglyph-dictionnaires.ngpk --repo superjojo79/nextglyph`.

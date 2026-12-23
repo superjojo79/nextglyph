@@ -34,6 +34,7 @@ import nextglyph.engine.learn.ImportReport
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackException
 import nextglyph.engine.pack.PackManifest
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.predict.PredictionConfig
 import nextglyph.engine.predict.Prudence
 import nextglyph.ime.AppServices
@@ -278,6 +279,20 @@ class SettingsActivity : Activity() {
             languagePackRemove[language] = button(root, R.string.dictionaries_language_remove) { confirmRemoveLanguage(language) }
                 .also { it.visibility = View.GONE }
         }
+        for (language in PackSpec.NEURAL_LANGUAGES) {
+            val id = PackSpec.neuralId(language)
+            text(root, getString(R.string.dictionaries_neural_title, getString(languageNameRes(language)))).also {
+                it.setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+            }
+            languagePackStatus[id] = text(root, getString(R.string.dictionaries_language_absent))
+            button(root, R.string.dictionaries_browser) { openPackInBrowser(id) }
+            button(root, R.string.dictionaries_import) { startPackImport(id) }
+            if (Distribution.downloader != null) {
+                onlineButtons += button(root, R.string.dictionaries_neural_download) { checkForUpdate(id) }
+            }
+            languagePackRemove[id] = button(root, R.string.dictionaries_neural_remove) { confirmRemoveNeural(language) }
+                .also { it.visibility = View.GONE }
+        }
         if (Distribution.downloader != null) {
             val online = preferences.getBoolean(KeyboardSettings.KEY_ONLINE_UPDATES, false)
             toggle(
@@ -408,7 +423,7 @@ class SettingsActivity : Activity() {
         if (!::dictionariesStatus.isInitialized) return
         Thread({
             val version = services.packs.current()?.version
-            val versions = LexiconLanguage.OPTIONAL.associateWith { services.languagePacks.getValue(it).current()?.version }
+            val versions = PackSpec.OPTIONAL_IDS.associateWith { services.packStore(it).current()?.version }
             runOnUiThread { if (!isDestroyed) showDictionaries(version, versions) }
         }, DICTIONARIES_THREAD).start()
     }
@@ -582,6 +597,30 @@ class SettingsActivity : Activity() {
                     },
                 ) { outcome ->
                     val message = outcome.exceptionOrNull()?.let(DictionaryMessages::forError) ?: R.string.dictionaries_language_removed
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    refreshDictionaries()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Retire le modèle neuronal de [language] ; la langue reste disponible. */
+    private fun confirmRemoveNeural(language: String) {
+        val id = PackSpec.neuralId(language)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dictionaries_neural_title, getString(languageNameRes(language))))
+            .setMessage(R.string.dictionaries_neural_remove_confirm)
+            .setPositiveButton(R.string.dictionaries_neural_remove) { _, _ ->
+                inBackgroundOn(
+                    statusOf(id),
+                    R.string.dictionaries_installing,
+                    {
+                        services.packStore(id).reset()
+                        services.notifyDictionariesChanged()
+                    },
+                ) { outcome ->
+                    val message = outcome.exceptionOrNull()?.let(DictionaryMessages::forError) ?: R.string.dictionaries_neural_removed
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     refreshDictionaries()
                 }

@@ -143,6 +143,24 @@
       "sha256": "79c337690e8bb714af064c6a2cb0a7aef6ea4fa9f4092555136d8bacc91e1ccf",
       "size": 2624179,
       "license": "CC BY-SA 4.0"
+    },
+    {
+      "id": "nextglyph-lm-en-2026-12-22",
+      "language": "en",
+      "need": "b",
+      "url": "https://github.com/superjojo79/nextglyph/releases/download/modele-en-es-2026-12-22/en.nglm",
+      "sha256": "0e8e61f9680ea51bce6a87689d0793e1c61f941c568772e78b7e4708a0a19bcf",
+      "size": 2619758,
+      "license": "CC BY-SA 4.0"
+    },
+    {
+      "id": "nextglyph-lm-es-2026-12-22",
+      "language": "es",
+      "need": "b",
+      "url": "https://github.com/superjojo79/nextglyph/releases/download/modele-en-es-2026-12-22/es.nglm",
+      "sha256": "d54ed31174795208b04945d59e826cf741ca9b3cac111cf9356bd0900df915c8",
+      "size": 2623898,
+      "license": "CC BY-SA 4.0"
     }
   ]
 }
