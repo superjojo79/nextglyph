@@ -303,7 +303,8 @@ class Predictor(
 
     /**
      * [verdict] repris par le juge neuronal. Seuls les mots connus de la langue de la phrase lui sont soumis : le modèle
-     * ignore les autres langues et les pénaliserait à tort.
+     * ignore les autres langues et les pénaliserait à tort. Le texte tapé [raw] l'est aussi : le modèle peut attendre un
+     * mot que le lexique n'a pas.
      */
     private fun inContext(
         verdict: NoisyVerdict,
@@ -316,10 +317,10 @@ class Predictor(
         if (ranker == null) return verdict
         val words = verdict.ranked.map { it.word }.filter(sentenceSet::containsKey)
         if (words.isEmpty()) return verdict
-        val probabilities = ranker.contextProbabilities(words.map { display.forCandidate(raw, it, active, sentenceSet, activeWeights) })
+        val probabilities = ranker.contextProbabilities(words.map { display.forCandidate(raw, it, active, sentenceSet, activeWeights) } + raw)
         // Avis incomplet ou incohérent : ignoré.
-        if (probabilities == null || probabilities.size != words.size || probabilities.any { !(it >= 0.0 && it <= 1.0) }) return verdict
-        return verdict.withContext(words.zip(probabilities).toMap(), config.noisy.judgeWeight)
+        if (probabilities == null || probabilities.size != words.size + 1 || probabilities.any { !(it >= 0.0 && it <= 1.0) }) return verdict
+        return verdict.withContext(words.zip(probabilities).toMap(), config.noisy.judgeWeight, probabilities.last())
     }
 
     /** [key] est [word] précédé d'une élision française à laquelle manque l'apostrophe. */

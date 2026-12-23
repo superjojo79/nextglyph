@@ -57,6 +57,19 @@ class BackgroundRankerTest {
         }
 
         @Test
+        fun `un mot suivant qui ne consulte pas le juge efface son avis et annule son calcul`() {
+            val ranker = judging()
+            ranker.forContext("x").contextProbabilities(listOf("a"))
+            compute()
+            ranker.forContext("x y")
+
+            assertThat(ranker.forContext("x").contextProbabilities(listOf("a"))).isNull()
+            ranker.forContext("x y")
+            compute()
+            assertThat(judged).isEqualTo(1)
+        }
+
+        @Test
         fun `un oubli efface aussi l'avis du juge et sans juge il n'y en a jamais`() {
             val ranker = judging()
             ranker.forContext("x").contextProbabilities(listOf("a"))

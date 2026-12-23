@@ -33,10 +33,14 @@ class BackgroundRanker(
     private val judging = judge?.let { Channel(it) }
 
     /** Avis pour le mot qui suit [context]. */
-    fun forContext(context: String): CandidateRanker = object : CandidateRanker {
-        override fun rank(candidates: List<Candidate>): List<Candidate>? = ranking.ask(context, candidates)
+    fun forContext(context: String): CandidateRanker {
+        // Le mot suivant ne consulte pas forcément le juge : son avis sur un mot passé n'est ni gardé ni calculé.
+        judging?.keepOnly(context)
+        return object : CandidateRanker {
+            override fun rank(candidates: List<Candidate>): List<Candidate>? = ranking.ask(context, candidates)
 
-        override fun contextProbabilities(texts: List<String>): List<Double>? = judging?.ask(context, texts)
+            override fun contextProbabilities(texts: List<String>): List<Double>? = judging?.ask(context, texts)
+        }
     }
 
     /** Oublie tout (changement de champ). */
@@ -66,6 +70,12 @@ class BackgroundRanker(
         fun clear() {
             wanted = null
             answered = null
+        }
+
+        /** Oublie la demande et l'avis d'un autre contexte que [context]. */
+        fun keepOnly(context: String) {
+            if (wanted?.first != context) wanted = null
+            if (answered?.first?.first != context) answered = null
         }
 
         private fun submit(request: Pair<String, I>) {

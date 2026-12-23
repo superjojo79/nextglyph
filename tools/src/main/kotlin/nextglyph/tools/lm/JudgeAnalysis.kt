@@ -127,13 +127,13 @@ private fun run(language: Language, layoutKind: KeyboardLayout, wordLists: Path,
                         val group = if (!known) 0 else minOf(word.errors, 3)
                         val reranker = NeuralReranker(model, context)
                         val verdict = corrector.judge(word.typed, word.taps, TapSpatialModel.NONE, previous, doubleArrayOf(1.0))
-                        val probabilities = verdict?.ranked?.map { it.word }?.let { words ->
-                            words.zip(reranker.contextProbabilities(words.map { w -> set.displayForms(w).maxByOrNull { it.frequency }?.form ?: w })).toMap()
-                        }
+                        val words = verdict?.ranked?.map { it.word }.orEmpty()
+                        val scored = reranker.contextProbabilities(words.map { w -> set.displayForms(w).maxByOrNull { it.frequency }?.form ?: w } + word.typed)
+                        val probabilities = words.zip(scored).toMap()
                         for (alpha in ALPHAS) {
                             val c = measures.decoder.getOrPut(alpha to group) { Counts(TAUS.size) }
                             c.total++
-                            val judged = verdict?.withContext(probabilities.orEmpty(), alpha) ?: continue
+                            val judged = verdict?.withContext(probabilities, alpha, scored.last()) ?: continue
                             if (judged.word == key) c.top1++
                             for ((i, tau) in TAUS.withIndex()) if (judged.posterior >= tau) { if (judged.word == key) c.fixed[i]++ else c.wrong[i]++ }
                         }

@@ -87,6 +87,18 @@ class PredictorNoisyTest {
         }
 
         @Test
+        fun `un texte tapé que la phrase attend est laissé tel quel`() {
+            val marginal = (1..50).map { towardO(-it / 100.0) }.first { engine.at("bonjpur", it).case == SpaceCase.DOMINANT }
+            val expects = object : CandidateRanker {
+                override fun rank(candidates: List<Candidate>): List<Candidate>? = null
+
+                override fun contextProbabilities(texts: List<String>) = texts.map { if (it == "bonjpur") 0.9 else 1e-7 }
+            }
+
+            assertThat(engine.judged(expects, marginal).case).isEqualTo(SpaceCase.LITERAL)
+        }
+
+        @Test
         fun `un avis incomplet ou incohérent est ignoré`() {
             val typed = towardO(-0.45)
             val alone = engine.at("bonjpur", typed)

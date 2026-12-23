@@ -772,11 +772,13 @@ Le décodeur à canal bruité (#104) départage les mots avec un a priori bigram
 
 ### Décision
 
-- L'a priori des mots du décodeur devient `0,5 · P(mot) + 0,5 · P(mot | phrase)`. Le score de « voulu tel quel » et les seuils de la prudence ne changent pas.
+- L'a priori des mots du décodeur devient `0,5 · P(mot) + 0,5 · P(mot | phrase)`. Les seuils de la prudence ne changent pas.
+- « Voulu tel quel » ne peut que monter, d'après `P(texte tapé | phrase)` : sans cela le juge américanisait les graphies britanniques (`favourite` → `favorite`), trouvé par la revue adversariale.
 - Seuls les mots de la langue de la phrase sont jugés.
 - Le juge dépend du réglage « Prédiction neuronale (bêta) » ; pas de nouveau réglage.
 
 ### Alternatives écartées
 
 - Reclasser les hypothèses à masse constante, comme pour la barre : gain de moins d'un point, car la confiance face à « voulu tel quel » ne peut pas monter.
-- Le modèle seul (α = 1) : un peu plus de corrections en français, mais le bon mot en tête recule en anglais.
+- Le modèle seul (α = 1) : un peu plus de corrections, mais il abandonne la fréquence du lexique, seul garde-fou si le modèle se trompe.
+- Mélanger aussi « voulu tel quel » à parts égales : plus de corrections, mais surtout parce que son a priori est divisé par deux, ce qui revient à baisser la prudence.

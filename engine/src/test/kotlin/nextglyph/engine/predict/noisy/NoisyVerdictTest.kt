@@ -13,7 +13,8 @@ class NoisyVerdictTest {
     // Scores : chat = 0,6 · 0,1 = 0,06 ; char = 0,2 · 0,1 = 0,02 ; reste (voulu tel quel) = 0,02.
     private val verdict = NoisyVerdict(
         listOf(NoisyWord("chat", ln(0.6), ln(0.1), 0.6), NoisyWord("char", ln(0.2), ln(0.1), 0.2)),
-        ln(0.02),
+        ln(0.4),
+        ln(0.05),
     )
 
     @Nested
@@ -28,6 +29,28 @@ class NoisyVerdictTest {
             assertThat(judged.ranked[1].posterior).isCloseTo(0.02 / 0.22, offset(1e-12))
             assertThat(judged.ranked[0].logPrior).isCloseTo(ln(0.3), offset(1e-12))
             assertThat(judged.ranked[0].logLikelihood).isEqualTo(ln(0.6))
+        }
+
+        @Test
+        fun `un texte tapé que la phrase attend renforce « voulu tel quel »`() {
+            val judged = verdict.withContext(emptyMap(), 0.5, 0.95)
+
+            // Tel quel : 0,4 · (0,5 · 0,05 + 0,5 · 0,95) = 0,2, face à chat 0,06 et char 0,02.
+            assertThat(judged.posterior).isCloseTo(0.06 / 0.28, offset(1e-12))
+            assertThat(judged.withContext(emptyMap(), 0.5).posterior).isCloseTo(judged.posterior, offset(1e-12))
+        }
+
+        @Test
+        fun `un texte tapé que la phrase n'attend pas ne change rien`() {
+            assertThat(verdict.withContext(emptyMap(), 0.5, 0.001).posterior).isCloseTo(0.6, offset(1e-12))
+        }
+
+        @Test
+        fun `les mots écartés restent dans la masse`() {
+            val crowded = NoisyVerdict(listOf(NoisyWord("chat", ln(0.6), ln(0.1), 0.5)), ln(0.4), ln(0.05), ln(0.04))
+
+            // 0,06 face à tel quel 0,02 et aux écartés 0,04.
+            assertThat(crowded.withContext(emptyMap(), 0.5).posterior).isCloseTo(0.5, offset(1e-12))
         }
 
         @Test
@@ -66,7 +89,7 @@ class NoisyVerdictTest {
 
         @Test
         fun `des scores tous nuls laissent l'avis du décodeur`() {
-            val alone = NoisyVerdict(listOf(NoisyWord("chat", ln(0.6), ln(0.1), 1.0)), Double.NEGATIVE_INFINITY)
+            val alone = NoisyVerdict(listOf(NoisyWord("chat", ln(0.6), ln(0.1), 1.0)), Double.NEGATIVE_INFINITY, ln(0.05))
 
             assertThat(alone.withContext(mapOf("chat" to 0.0), 1.0)).isSameAs(alone)
         }
