@@ -9,6 +9,7 @@ import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.noisy.NoisyCorrector
+import nextglyph.engine.predict.noisy.NoisyVerdict
 import nextglyph.engine.text.TextNormalizer
 import nextglyph.engine.text.WordPrefix
 import java.util.Locale
@@ -239,9 +240,12 @@ class Predictor(
         } else {
             null
         }
+        // Juge neuronal (issue #105) : l'a priori des mots de la langue de la phrase est repris d'après la phrase. Sans
+        // avis (pas de modèle, ou pas encore calculé), le décodeur décide seul.
+        val weighed = judged?.let { inContext(it, ranker, raw, sentenceSet, active, activeWeights) }
         // Une élision sans apostrophe (`simportant`) n'est pas une lettre en trop : le décodeur s'abstient et le
         // moteur ne l'ampute pas non plus.
-        val verdict = judged?.takeUnless { isElided(key, it.word, weights) }
+        val verdict = weighed?.takeUnless { isElided(key, it.word, weights) }
         val noisyFix = verdict?.takeIf { it.posterior >= settings.prudence.noisyThreshold && !blockedAutocommit(it.word) }
             ?.let { Candidate(it.word, display.forCandidate(raw, it.word, active, sentenceSet, activeWeights), it.posterior) }
             ?.takeIf { !isRejected(raw, it.text) }
@@ -295,6 +299,27 @@ class Predictor(
         // Faute probable laissée telle quelle (correction retenue ou sous le seuil) : à ne pas apprendre aussitôt.
         val held = case == SpaceCase.LITERAL && verdict != null && (dominant || verdict.posterior >= HELD_POSTERIOR)
         return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span, held)
+    }
+
+    /**
+     * [verdict] repris par le juge neuronal. Seuls les mots connus de la langue de la phrase lui sont soumis : le modèle
+     * ignore les autres langues et les pénaliserait à tort.
+     */
+    private fun inContext(
+        verdict: NoisyVerdict,
+        ranker: CandidateRanker?,
+        raw: String,
+        sentenceSet: LexiconSet,
+        active: List<LexiconSet>,
+        activeWeights: List<Double>,
+    ): NoisyVerdict {
+        if (ranker == null) return verdict
+        val words = verdict.ranked.map { it.word }.filter(sentenceSet::containsKey)
+        if (words.isEmpty()) return verdict
+        val probabilities = ranker.contextProbabilities(words.map { display.forCandidate(raw, it, active, sentenceSet, activeWeights) })
+        // Avis incomplet ou incohérent : ignoré.
+        if (probabilities == null || probabilities.size != words.size || probabilities.any { !(it >= 0.0 && it <= 1.0) }) return verdict
+        return verdict.withContext(words.zip(probabilities).toMap(), config.noisy.judgeWeight)
     }
 
     /** [key] est [word] précédé d'une élision française à laquelle manque l'apostrophe. */

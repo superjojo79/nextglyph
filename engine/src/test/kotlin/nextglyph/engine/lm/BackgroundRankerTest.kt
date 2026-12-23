@@ -38,6 +38,48 @@ class BackgroundRankerTest {
     }
 
     @Nested
+    inner class Judging {
+        private var judged = 0
+
+        private fun judging() = BackgroundRanker({ work += it }, { it() }, judge = { _, texts -> judged++; texts.map { 0.5 } }) { _, c -> computed++; c.reversed() }
+            .also { it.onReady = { ready++ } }
+
+        @Test
+        fun `le reclassement et le juge d'un même mot ne s'annulent pas`() {
+            val opinion = judging().forContext("x")
+            assertThat(opinion.rank(listOf(a, ab))).isNull()
+            assertThat(opinion.contextProbabilities(listOf("a"))).isNull()
+            compute()
+
+            assertThat(opinion.rank(listOf(a, ab))).containsExactly(ab, a)
+            assertThat(opinion.contextProbabilities(listOf("a"))).containsExactly(0.5)
+            assertThat(listOf(computed, judged, ready)).containsExactly(1, 1, 2)
+        }
+
+        @Test
+        fun `un oubli efface aussi l'avis du juge et sans juge il n'y en a jamais`() {
+            val ranker = judging()
+            ranker.forContext("x").contextProbabilities(listOf("a"))
+            compute()
+            ranker.clear()
+
+            assertThat(ranker.forContext("x").contextProbabilities(listOf("a"))).isNull()
+            assertThat(ranker().forContext("x").contextProbabilities(listOf("a"))).isNull()
+        }
+
+        @Test
+        fun `le juge neuronal répond après calcul`() {
+            val model = NeuralLm.load(tinyModel(intArrayOf(0, 0, 0, 0, 0, 0, 3)))
+            val opinion = BackgroundRanker.neural(model, { work += it }, { it() }).forContext("a")
+            opinion.contextProbabilities(listOf("a", "ab"))
+            compute()
+
+            val (pa, pab) = opinion.contextProbabilities(listOf("a", "ab"))!!
+            assertThat(pab).isGreaterThan(pa)
+        }
+    }
+
+    @Nested
     inner class Forgetting {
         @Test
         fun `un oubli efface aussi ce que le calcul garde, sur son fil`() {

@@ -763,3 +763,20 @@ Le premier modèle (G1b) restait sous le critère en français. Benoit a choisi 
 - Les vrais gestes anglais du jeu FUTO sont reportés sur des mots de notre liste française. Aucun tracé ni aucune phrase française du jeu ne sert à l'entraînement.
 - Critère **atteint** : AZERTY 87,3 % / 94,8 %, français QWERTY 88,1 % / 94,7 %, anglais 92,7 % / 97,7 %. Ces poids remplacent ceux de G1b.
 - Chaque nouvelle langue demandera ses propres tracés simulés.
+
+## 2026-12-23 — Juge neuronal de la correction automatique (#105)
+
+### Contexte
+
+Le décodeur à canal bruité (#104) départage les mots avec un a priori bigramme. L'issue #105 proposait de confier ce jugement au modèle neuronal, mesure d'abord (`docs/analysis/LM4-juge-neuronal.md`).
+
+### Décision
+
+- L'a priori des mots du décodeur devient `0,5 · P(mot) + 0,5 · P(mot | phrase)`. Le score de « voulu tel quel » et les seuils de la prudence ne changent pas.
+- Seuls les mots de la langue de la phrase sont jugés.
+- Le juge dépend du réglage « Prédiction neuronale (bêta) » ; pas de nouveau réglage.
+
+### Alternatives écartées
+
+- Reclasser les hypothèses à masse constante, comme pour la barre : gain de moins d'un point, car la confiance face à « voulu tel quel » ne peut pas monter.
+- Le modèle seul (α = 1) : un peu plus de corrections en français, mais le bon mot en tête recule en anglais.

@@ -13,10 +13,43 @@ import kotlin.math.ln
 import kotlin.math.max
 
 /**
- * Avis du décodeur à canal bruité : le mot du lexique le plus probable ([word], clé normalisée) et sa probabilité a
- * posteriori [posterior], l'hypothèse « le texte tapé est voulu tel quel » comprise.
+ * Un mot envisagé par le décodeur : clé normalisée, vraisemblance des frappes seule ([logLikelihood]), a priori
+ * `ln P(mot)` ([logPrior]) et probabilité a posteriori [posterior], l'hypothèse « le texte tapé est voulu tel quel »
+ * comprise.
  */
-class NoisyVerdict(val word: String, val posterior: Double)
+class NoisyWord(val word: String, val logLikelihood: Double, val logPrior: Double, val posterior: Double)
+
+/**
+ * Avis du décodeur à canal bruité : ses [ranked] meilleurs mots, du plus au moins probable (jamais vide). Le premier,
+ * [word] avec sa probabilité [posterior], est le choix du décodeur. [logRest] est la masse (log) de tout ce qui n'est
+ * pas dans [ranked] : le texte voulu tel quel et les mots moins probables.
+ */
+class NoisyVerdict(val ranked: List<NoisyWord>, private val logRest: Double) {
+    val word: String get() = ranked.first().word
+    val posterior: Double get() = ranked.first().posterior
+
+    /**
+     * L'avis repris avec le juge neuronal (issue #105, rapport LM4) : l'a priori de chaque mot de [probabilities]
+     * (`P(mot | phrase)`) est mêlé à celui du décodeur, `(1 − weight) · P(mot) + weight · P(mot | phrase)`. Les autres
+     * mots gardent le leur, et le texte voulu tel quel son score : contrairement au reclassement, la confiance dans un
+     * mot peut monter ou descendre.
+     *
+     * @throws IllegalArgumentException si [weight] n'est pas dans [0 ; 1].
+     */
+    fun withContext(probabilities: Map<String, Double>, weight: Double): NoisyVerdict {
+        require(weight in 0.0..1.0) { "Le poids du juge doit être dans [0, 1] ($weight)." }
+        val scores = ranked.map {
+            val p = probabilities[it.word]
+            it.logLikelihood + if (p == null) it.logPrior else ln((1.0 - weight) * exp(it.logPrior) + weight * p)
+        }
+        val top = maxOf(scores.max(), logRest)
+        // Tout nul (poids 1 et mots de probabilité nulle, sans autre masse) : l'avis du décodeur reste.
+        if (top == Double.NEGATIVE_INFINITY) return this
+        val sum = scores.sumOf { exp(it - top) } + exp(logRest - top)
+        val judged = ranked.indices.map { NoisyWord(ranked[it].word, ranked[it].logLikelihood, scores[it] - ranked[it].logLikelihood, exp(scores[it] - top) / sum) }
+        return NoisyVerdict(judged.sortedByDescending { it.posterior }, logRest)
+    }
+}
 
 /**
  * Correction automatique sûre (issue #104, §10.4) : pour un texte tapé qui n'est pas un mot, le décodeur de chaque
@@ -106,26 +139,25 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
                 prior.merge(h.word, share * p, Double::plus)
             }
         }
-        if (likelihood.isEmpty()) return null
-        var best: String? = null
-        var bestScore = Double.NEGATIVE_INFINITY
+        val words = ArrayList<String>(likelihood.size)
         val scores = ArrayList<Double>(likelihood.size + 1)
         for ((word, ll) in likelihood) {
             val p = prior.getValue(word)
             if (p <= 0.0) continue
-            val score = ll + ln(p)
-            scores += score
-            if (score > bestScore || (score == bestScore && best != null && word < best)) {
-                bestScore = score
-                best = word
-            }
+            words += word
+            scores += ll + ln(p)
         }
-        if (best == null) return null
+        if (words.isEmpty()) return null
+        val order = words.indices.sortedWith(compareByDescending<Int> { scores[it] }.thenBy { words[it] })
         val asTyped = key.indices.sumOf { tapModel.logLikelihood(taps[it], key[it], key[it], spatial) }
         scores += ln(config.oovPrior) - (key.length + 1) * scale + asTyped
         val top = scores.max()
         val sum = scores.sumOf { exp(it - top) }
-        return NoisyVerdict(best, exp(bestScore - top) / sum)
+        val kept = order.take(JUDGED)
+        // La dernière case de `scores` est « voulu tel quel » : elle reste avec les mots écartés.
+        val rest = order.drop(JUDGED).sumOf { exp(scores[it] - top) } + exp(scores.last() - top)
+        val ranked = kept.map { NoisyWord(words[it], likelihood.getValue(words[it]), scores[it] - likelihood.getValue(words[it]), exp(scores[it] - top) / sum) }
+        return NoisyVerdict(ranked, top + ln(rest))
     }
 
     private fun decoder(i: Int): EditDecoder = decoders[i] ?: EditDecoder(sets[i], tapModel, config).also { decoders[i] = it }
@@ -174,8 +206,11 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         null
     }
 
-    private companion object {
+    companion object {
+        /** Mots au plus soumis au juge neuronal (issue #105) : les vingt candidats mesurés par le rapport LM1. */
+        const val JUDGED = 20
+
         /** Échelle de repli : 26 lettres équiprobables. */
-        val UNIFORM_NATS = ln(26.0)
+        private val UNIFORM_NATS = ln(26.0)
     }
 }

@@ -13,6 +13,7 @@ python tools/lm/fetch.py                          # dump Wikipédia FR daté, em
 tools/lm/.venv/Scripts/python tools/lm/prepare.py # phrases d'entraînement et de test
 tools/lm/.venv/Scripts/python tools/lm/train.py   # entraînement, export int8 dans tools/lm/data/model
 ./gradlew :tools:analyzeLm                        # comparaison avec le moteur actuel
+./gradlew :tools:analyzeLmJudge                   # juge de la correction automatique (#105, rapport LM4)
 ```
 
 Autres langues (`en`, `es`) : les mêmes trois commandes Python prennent `--lang en` ou `--lang es` ; les fichiers vont dans `tools/lm/data/<langue>/` et le modèle dans `tools/lm/data/<langue>/model/<langue>.nglm`. Une partie seulement du dump est téléchargée (15 fichiers répartis sur tout le wiki).
