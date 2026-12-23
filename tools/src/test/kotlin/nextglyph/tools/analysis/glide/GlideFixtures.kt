@@ -14,6 +14,12 @@ import java.util.Locale
 /** Lexiques, disposition et tracés faits main pour les tests du glissement. */
 internal object GlideFixtures {
 
+    fun resource(name: String): ByteArray = GlideFixtures::class.java.getResourceAsStream("/glide/$name")!!.use { it.readBytes() }
+
+    /** Très petit modèle au hasard, exporté par `tools/glide/train.py`. */
+    fun tinyModel(): ByteArray = resource("tiny.nggm")
+
+
     private val rows = listOf("qwertyuiop" to 0.5, "asdfghjkl" to 1.0, "zxcvbnm" to 2.0)
 
     /** Disposition QWERTY en unités de touche (rangées à 0,6 ; 1,8 ; 3,0). */

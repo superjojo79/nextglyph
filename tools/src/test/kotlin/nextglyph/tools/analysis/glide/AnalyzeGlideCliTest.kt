@@ -18,7 +18,7 @@ class AnalyzeGlideCliTest {
     private val err = ByteArrayOutputStream()
 
     private fun run(vararg arguments: String): Int =
-        AnalyzeGlideCli.run(arrayOf(*arguments), PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8"), GlideFixtures.config())
+        AnalyzeGlideCli.run(arrayOf(*arguments), PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8"), GlideFixtures.config(), GlideFixtures.config().copy(spatialScale = 1.0, priorWeight = 0.25))
 
     private fun arguments(): Array<String> {
         val (data, lexicons) = GlideFixtures.corpus(root)
@@ -43,10 +43,34 @@ class AnalyzeGlideCliTest {
             assertThat(code).isEqualTo(AnalyzeGlideCli.EXIT_OK)
             assertThat(Files.readString(root.resolve("out/g1.md"))).startsWith("# G1 : grille")
         }
+
+        @Test
+        fun `avec un modèle, le rapport et la grille utilisent ses réglages`() {
+            assertThat(run(*arguments(), "--modele", model())).isEqualTo(AnalyzeGlideCli.EXIT_OK)
+            assertThat(Files.readString(root.resolve("out/g1.md"))).contains("spatialScale 1.00, priorWeight 0.25")
+
+            assertThat(run(*arguments(), "--modele", model(), "--grille")).isEqualTo(AnalyzeGlideCli.EXIT_OK)
+            val rows = Files.readString(root.resolve("out/g1.md")).lines().filter { it.startsWith("| ") && it[2].isDigit() }
+            assertThat(rows).hasSize(3 * 4)
+            assertThat(rows.first()).startsWith("| 0.00 |").contains("| 1.00 | 0.30 |")
+        }
     }
+
+    private fun model(): String = root.resolve("tiny.nggm").also { Files.write(it, GlideFixtures.tinyModel()) }.toString()
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `refuse un modèle absent, invalide ou sans nom`() {
+            val invalid = root.resolve("faux.nggm").also { Files.write(it, byteArrayOf(1)) }
+
+            assertThat(run(*arguments(), "--modele", root.resolve("absent").toString())).isEqualTo(AnalyzeGlideCli.EXIT_FAILURE)
+            assertThat(run(*arguments(), "--modele", invalid.toString())).isEqualTo(AnalyzeGlideCli.EXIT_FAILURE)
+            assertThat(err.toString("UTF-8")).contains("Modèle de glissement invalide")
+            assertThat(run(*arguments(), "--modele")).isEqualTo(AnalyzeGlideCli.EXIT_USAGE)
+            assertThat(run(*arguments(), "--autre", "x")).isEqualTo(AnalyzeGlideCli.EXIT_USAGE)
+        }
+
         @Test
         fun `rappelle l'usage quand les arguments ne conviennent pas`() {
             assertThat(run("a", "b")).isEqualTo(AnalyzeGlideCli.EXIT_USAGE)

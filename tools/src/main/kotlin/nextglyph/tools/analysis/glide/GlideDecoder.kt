@@ -22,6 +22,8 @@ data class GlideResult(val key: String, val score: Double)
  * segment. Sans [GlideConfig.keyBonus], chaque lettre ne peut que coûter et les mots courts sont favorisés à tort.
  * Une lettre répétée, une apostrophe et un trait d'union ne se tracent pas : la colonne est reprise telle quelle.
  *
+ * Avec un [network], les colonnes viennent du modèle appris ([LearnedColumns]) ; la recherche et l'a priori sont les mêmes.
+ *
  * Le décodeur garde un cache du trie et n'est pas utilisable depuis plusieurs fils.
  */
 class GlideDecoder(
@@ -29,6 +31,7 @@ class GlideDecoder(
     private val layout: GlideLayout,
     private val config: GlideConfig = GlideConfig(),
     private val nodeLimit: Int = NODE_LIMIT,
+    private val network: GlideNetwork? = null,
 ) {
     init {
         require(nodeLimit >= 1) { "Le cache du trie garde au moins un nœud ($nodeLimit)." }
@@ -77,7 +80,7 @@ class GlideDecoder(
     private class Token(val node: Node, val column: DoubleArray, val logPrior: Double, val last: Int, val keys: Int, val elision: String, val bound: Double)
 
     /** Données d'un tracé : distances aux touches et sommes cumulées des segments, calculées au besoin. */
-    internal inner class Trace(val points: List<Point>) {
+    internal inner class Trace(val points: List<Point>) : GlideColumns {
         private val keys = arrayOfNulls<DoubleArray>(GlideLayout.LETTERS)
 
         /** Le coût du trajet ne dépend pas du nombre de points : il est ramené à [GlideConfig.REFERENCE_POINTS]. */
@@ -97,10 +100,9 @@ class GlideDecoder(
         }
 
         /** Colonne de la première lettre [a] : elle est au premier point. */
-        fun first(a: Int): DoubleArray = DoubleArray(points.size) { if (it == 0) config.keyWeight * key(a)[0] else Double.POSITIVE_INFINITY }
+        override fun first(a: Int): DoubleArray = DoubleArray(points.size) { if (it == 0) config.keyWeight * key(a)[0] else Double.POSITIVE_INFINITY }
 
-        /** Colonne après le passage de la lettre [a] à la lettre [b] ; la même si la lettre est répétée. */
-        fun extend(column: DoubleArray, a: Int, b: Int): DoubleArray {
+        override fun extend(column: DoubleArray, a: Int, b: Int): DoubleArray {
             if (a == b) return column
             val sums = segment(a, b)
             val kd = key(b)
@@ -110,15 +112,25 @@ class GlideDecoder(
                 sums[it] + best + config.keyWeight * kd[it] - config.keyBonus
             }
         }
+
+        override fun cost(column: DoubleArray): Double = column.last()
+
+        override fun floor(column: DoubleArray): Double = column.min()
     }
 
-    private inner class Search(val trace: Trace) {
+    private val centres = List(GlideLayout.LETTERS) { layout.centre(it) }
+
+    private fun columns(points: List<Point>): GlideColumns =
+        if (network == null) Trace(points) else LearnedColumns(network.logProbabilities(points, centres), config.keyBonus)
+
+    private inner class Search(points: List<Point>) {
+        val trace = columns(points)
         val found = HashMap<String, GlideCandidate>()
         var best = Double.NEGATIVE_INFINITY
         var extensions = 0
 
-        private val start = trace.points.first()
-        private val end = trace.points.last()
+        private val start = points.first()
+        private val end = points.last()
 
         fun score(spatial: Double, logPrior: Double): Double = -config.spatialScale * spatial + config.priorWeight * logPrior
 
@@ -134,7 +146,8 @@ class GlideDecoder(
             val node = token.node
             if (token.keys < 2 || node.prefix.isEmpty() || node.logEnd == Double.NEGATIVE_INFINITY) return
             if (!near(end, token.last, config.endRadius)) return
-            val spatial = token.column[token.column.size - 1]
+            val spatial = trace.cost(token.column)
+            if (spatial == Double.POSITIVE_INFINITY) return
             val logUnigram = token.logPrior + node.logEnd
             val value = score(spatial, logUnigram)
             val key = token.elision + node.prefix
@@ -165,8 +178,8 @@ class GlideDecoder(
                     }
                 }
                 val logPrior = token.logPrior + node.logs[i]
-                val bound = if (last < 0) config.priorWeight * logPrior else score(column.min(), logPrior)
-                if (bound < best - config.margin) continue
+                val bound = if (last < 0) config.priorWeight * logPrior else score(trace.floor(column), logPrior)
+                if (bound == Double.NEGATIVE_INFINITY || bound < best - config.margin) continue
                 next += Token(node.child(i), column, logPrior, last, keys, token.elision, bound)
             }
         }
@@ -203,7 +216,7 @@ class GlideDecoder(
             nodes = 1
         }
         exhausted = false
-        val search = Search(Trace(trace))
+        val search = Search(trace)
         var layer = search.roots()
         while (layer.isNotEmpty()) {
             val next = ArrayList<Token>()

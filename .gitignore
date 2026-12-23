@@ -35,3 +35,7 @@ crash-*
 /tools/lm/data/
 /tools/lm/.venv/
 /tools/lm/__pycache__/
+
+# Modèle de glissement (évaluation) : jeu FUTO, tableaux et poids entraînés
+/tools/glide/data/
+/tools/glide/__pycache__/
