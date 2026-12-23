@@ -77,6 +77,6 @@ data class GlideConfig(
          * Réglages du décodeur avec l'encodeur appris, choisis sur le seul jeu de développement : le coût est déjà une
          * log-probabilité, d'où `spatialScale = 1`.
          */
-        fun learned(): GlideConfig = GlideConfig(keyBonus = 0.5, spatialScale = 1.0, priorWeight = 0.5, startRadius = 3.0, endRadius = 3.0)
+        fun learned(): GlideConfig = GlideConfig(keyBonus = 1.0, spatialScale = 1.0, priorWeight = 0.7, startRadius = 3.0, endRadius = 3.0)
     }
 }

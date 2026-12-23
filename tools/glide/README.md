@@ -10,4 +10,4 @@ tools/lm/.venv/Scripts/python tools/glide/prepare.py   # tracés rééchantillon
 tools/lm/.venv/Scripts/python tools/glide/train.py     # entraînement, export int8 dans tools/glide/data/model
 ```
 
-Le jeu, les tableaux et les poids restent dans `tools/glide/data/`, ignoré par git. Les poids publiés par FUTO et leur bibliothèque ne sont ni utilisés ni téléchargés.
+Le jeu et les tableaux restent dans `tools/glide/data/`, ignoré par git. Les poids mesurés sont dans `tools/glide/model/` (`glide.nggm`, SHA-256 `74ad342d5a98176e7d20417319963b147afdc39d862b40341e31b14275a9f6ba`, et le témoin `check.json`). Jeu d'entraînement : swipe.futo.org, licence MIT, Copyright (c) 2025 FUTO. Les poids publiés par FUTO et leur bibliothèque ne sont ni utilisés ni téléchargés.

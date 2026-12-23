@@ -735,3 +735,19 @@ La saisie par glissement est un gros chantier. G1 mesure d'abord, sur de vrais t
 
 - **Modèles et bibliothèque de FUTO** : licence à mention obligatoire et GPL.
 - **Abaisser le critère après la mesure** : il a été fixé avant.
+
+## 2026-12-23 — Glissement : petit modèle entraîné par le projet (#31, G1b)
+
+### Contexte
+
+Le décodeur de position (G1) n'atteint pas le critère. Benoit a choisi d'entraîner un petit modèle sur le jeu FUTO (MIT) puis de refaire la même mesure ([rapport](analysis/G1b-glissement-appris.md)).
+
+### Décision
+
+- Encodeur convolutif de 417 000 paramètres (441 Ko en int8), entraîné par nos scripts (`tools/glide`), calculé en Kotlin pur. Il ne reçoit que des positions de touches : une nouvelle disposition ne demande pas de nouveau modèle.
+- Critère **atteint en anglais** (93,0 % / 97,6 %), **non atteint en français** (AZERTY 80,5 % / 89,9 %). Le code et les poids restent dans `tools`, rien n'entre dans l'APK.
+
+### Alternatives écartées
+
+- **Ajouter le coût géométrique de G1 au modèle** : 0,2 point de gain sur le jeu de développement, pour un second calcul à maintenir.
+- **Régler sur le français** : ces tracés servent à la mesure.

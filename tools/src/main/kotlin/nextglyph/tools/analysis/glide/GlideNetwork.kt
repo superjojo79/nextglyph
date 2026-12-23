@@ -140,7 +140,6 @@ class GlideNetwork private constructor(
             val foundCols = buffer.int
             if (foundRows != rows || foundCols != cols) throw invalid("matrice $foundRows × $foundCols au lieu de $rows × $cols")
             val scales = floats(buffer, rows)
-            if (rows * cols > buffer.remaining()) throw invalid("fichier tronqué")
             return QuantizedMatrix(rows, cols, scales, ByteArray(rows * cols).also { buffer.get(it) })
         }
 
