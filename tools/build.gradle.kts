@@ -581,3 +581,35 @@ tasks.register<Jar>("lmBenchmarkJar") {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+// ---------------------------------------------------------------------------
+// Mesure G1 du glissement (issue #31, package nextglyph.tools.analysis.glide, testée).
+// ---------------------------------------------------------------------------
+
+// Décode des tracés réels du jeu FUTO, à télécharger à la main (jamais par la construction, jamais dans git : voir
+// docs/analysis/G1-glissement.md) : -PglideData=<dossier>, lexiques et bigrammes -PglideLexicons=<dossier> (par défaut
+// ceux de buildLexicons). Écrit build/analysis/G1-glissement-results.md. -PglideGrid : grille sur le jeu de développement.
+tasks.register<JavaExec>("analyzeGlide") {
+    group = "data"
+    description = "Mesure G1 : décodeur de glissement sur des tracés réels (-PglideData=<dossier>)."
+    val data = providers.gradleProperty("glideData")
+    val lexicons = providers.gradleProperty("glideLexicons")
+    if (!lexicons.isPresent) dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.glide.AnalyzeGlideMainKt")
+    maxHeapSize = "8g"
+    val grid = providers.gradleProperty("glideGrid").isPresent
+    args(
+        listOfNotNull(
+            data.orNull,
+            lexicons.orNull ?: layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/G1-glissement-${if (grid) "grid" else "results"}.md").get().asFile.path,
+            if (grid) "--grille" else null,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.glide.AnalyzeGlideMainKt")
+}

@@ -718,3 +718,20 @@ La revue faite après la fusion de la PR #118 n'a trouvé ni plantage ni erreur 
 
 Le coût par frappe (p95 d'environ 9 ms pour une faute sur la machine de revue, 3 ms sans décodeur, environ 1,4 Mo alloués) dépasse la cible de 2 ms. À mesurer sur le S25 avant #105.
 
+---
+
+## 2026-12-22 — Glissement : décodeur de position mesuré avant tout code clavier (#31, G1)
+
+### Contexte
+
+La saisie par glissement est un gros chantier. G1 mesure d'abord, sur de vrais tracés (jeu FUTO, MIT), un décodeur écrit pour le projet ([rapport](analysis/G1-glissement.md)).
+
+### Décision
+
+- Décodeur par la **position seule**, dans le trie du lexique. Pas de score de forme séparé : aucun gain dans la simulation préalable, et le brevet US7706616 (forme et position combinées) apparaît encore actif, sa date d'expiration restant à vérifier.
+- Le code reste dans `tools` : le critère (85 % en premier choix, 94 % dans les trois premiers) **n'est pas atteint** (anglais 83,6 % / 92,6 %, français AZERTY 77,0 % / 88,0 %).
+
+### Alternatives écartées
+
+- **Modèles et bibliothèque de FUTO** : licence à mention obligatoire et GPL.
+- **Abaisser le critère après la mesure** : il a été fixé avant.
