@@ -751,3 +751,15 @@ Le décodeur de position (G1) n'atteint pas le critère. Benoit a choisi d'entra
 
 - **Ajouter le coût géométrique de G1 au modèle** : 0,2 point de gain sur le jeu de développement, pour un second calcul à maintenir.
 - **Régler sur le français** : ces tracés servent à la mesure.
+
+## 2026-12-23 — Glissement : tracés français simulés, critère atteint (#31, G1c)
+
+### Contexte
+
+Le premier modèle (G1b) restait sous le critère en français. Benoit a choisi un second entraînement avec du français ([rapport](analysis/G1c-glissement-francais.md)).
+
+### Décision
+
+- Les vrais gestes anglais du jeu FUTO sont reportés sur des mots de notre liste française. Aucun tracé ni aucune phrase française du jeu ne sert à l'entraînement.
+- Critère **atteint** : AZERTY 87,3 % / 94,8 %, français QWERTY 88,1 % / 94,7 %, anglais 92,7 % / 97,7 %. Ces poids remplacent ceux de G1b.
+- Chaque nouvelle langue demandera ses propres tracés simulés.

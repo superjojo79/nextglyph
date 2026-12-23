@@ -1,14 +1,15 @@
 """Entraîne l'encodeur de glissement (CTC sur les touches) et l'exporte en int8 (docs/analysis/G1b-glissement-appris.md).
 
-Usage : python train.py [époques]. Sorties dans data/model/ : glide.pt, glide.nggm et check.json (témoin pour Kotlin).
+Usage : python train.py [--epochs N] [--synthetic] [--output dossier]. Sorties dans data/<dossier>/ (model par défaut) :
+glide.pt, glide.nggm et check.json (témoin pour Kotlin). --synthetic ajoute les tracés de simulate.py aux vrais.
 
 L'encodeur ne connaît pas les lettres : il reçoit le tracé (64 points) et, pour chaque point, donne à chaque touche une
 note calculée depuis la seule position de cette touche. Une nouvelle disposition ne demande donc pas d'entraînement.
 """
 
+import argparse
 import json
 import struct
-import sys
 import time
 from pathlib import Path
 
@@ -18,7 +19,6 @@ from torch import nn
 from torch.nn import functional as F
 
 DATA = Path(__file__).parent / "data"
-OUT = DATA / "model"
 SEED = 20261223
 WIDTH, HIDDEN, QUERY, KEY_HIDDEN = 128, 256, 48, 64
 KERNEL, DILATIONS = 7, (1, 2, 4, 8, 1, 2)
@@ -103,6 +103,10 @@ class Split:
             self.layouts = torch.from_numpy(data["layouts"]).to(device).long()
             self.centres = torch.from_numpy(data["centres"]).to(device)
             self.mask = torch.from_numpy(data["mask"]).to(device)
+
+    def add(self, other):
+        for name in ("traces", "targets", "layouts"):
+            setattr(self, name, torch.cat([getattr(self, name), getattr(other, name)]))
 
     def __len__(self):
         return len(self.traces)
@@ -207,11 +211,19 @@ def reference(model, split, path):
 
 
 def main():
-    epochs = int(sys.argv[1]) if len(sys.argv) > 1 else 30
-    OUT.mkdir(exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--synthetic", action="store_true")
+    parser.add_argument("--output", default="model")
+    arguments = parser.parse_args()
+    epochs, out = arguments.epochs, DATA / arguments.output
+    out.mkdir(exist_ok=True)
     torch.manual_seed(SEED)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     train, dev = Split("train.npz", device), Split("dev.npz", device)
+    other = Split("other.npz", device)
+    if arguments.synthetic:
+        train.add(Split("synthetic.npz", device))
     model = Model().to(device)
     average = torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(0.999), use_buffers=True)
     steps = len(train) // BATCH
@@ -236,12 +248,13 @@ def main():
             average.update_parameters(model)
             running += loss.detach()
         value, exact = validate(average.module, dev)
-        print(f"époque {epoch + 1}/{epochs} perte {running.item() / steps:.3f} validation {value:.3f} mots exacts {exact:.4f} ({time.time() - started:.0f} s)", flush=True)
-        torch.save(average.module.state_dict(), OUT / "glide.pt")
+        foreign, foreign_exact = validate(average.module, other)
+        print(f"époque {epoch + 1}/{epochs} perte {running.item() / steps:.3f} validation {value:.3f} mots exacts {exact:.4f} allemand et espagnol {foreign:.3f} {foreign_exact:.4f} ({time.time() - started:.0f} s)", flush=True)
+        torch.save(average.module.state_dict(), out / "glide.pt")
     average.module.eval()
-    export(average.module, OUT / "glide.nggm")
-    reference(average.module, dev, OUT / "check.json")
-    print("Modèle écrit dans data/model/glide.nggm", flush=True)
+    export(average.module, out / "glide.nggm")
+    reference(average.module, dev, out / "check.json")
+    print(f"Modèle écrit dans {out / 'glide.nggm'}", flush=True)
 
 
 if __name__ == "__main__":
