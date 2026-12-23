@@ -79,7 +79,7 @@ Ni le dump, ni les phrases extraites, ni les poids ne sont versionnés. Le modè
 |---|---|---|---|---|
 | swipe.futo.org (FUTO), révision `d71bf5fd7f45b3e7c2ed2d76a21b0dbd3b4ba566` | https://huggingface.co/datasets/futo-org/swipe.futo.org | MIT (fichier `LICENSE` et fiche du jeu) | Mesures G1 et G1b du décodeur de glissement ([`analysis/G1-glissement.md`](analysis/G1-glissement.md), [`analysis/G1b-glissement-appris.md`](analysis/G1b-glissement-appris.md)) ; entraînement du petit modèle (`tools/glide`) | 6,1 Go, dont 5,2 Go pour l'entraînement (`train.jsonl`) |
 
-Téléchargé à la main ou par `tools/glide/fetch.py` : ni versionné, ni distribué, ni dans `tools/data/sources.json`. Seuls nos poids entraînés (`tools/glide/model/glide.nggm`, 441 Ko) sont dans git ; ils ne sont pas dans l'APK. Les modèles de FUTO (licence propre, mention visible obligatoire) et sa bibliothèque (GPL) ne sont **pas** utilisés.
+Téléchargé à la main ou par `tools/glide/fetch.py` : ni versionné, ni distribué, ni dans `tools/data/sources.json`. Seuls nos poids entraînés (`tools/glide/model/glide.nggm`, 441 Ko) sont dans git ; ils ne sont pas dans l'APK. L'entraînement tire aussi des mots de notre liste française (Dicollecte et Lexique 4.10, ci-dessus) pour simuler des tracés ([`analysis/G1c-glissement-francais.md`](analysis/G1c-glissement-francais.md)). Les modèles de FUTO (licence propre, mention visible obligatoire) et sa bibliothèque (GPL) ne sont **pas** utilisés.
 
 ## Construction des listes de mots
 
