@@ -69,6 +69,14 @@ Espagnol et néerlandais (paquets de dictionnaire à télécharger, pas dans l'A
 
 Ni le dump, ni les phrases extraites, ni les poids ne sont versionnés. Le modèle `fr.nglm` (poids seuls) est distribué dans la release `modele-fr-2026-12-07`, listé avec son SHA-256 dans `tools/data/sources.json` et embarqué dans l'APK comme fichier de données séparé. **Classé OK** : le statut juridique de poids entraînés sur un texte CC BY-SA n'étant pas tranché, il est distribué sous **CC BY-SA 4.0** avec attribution à Wikipédia et à Tatoeba (`NOTICE`), ce qui satisfait les deux lectures.
 
+### Tracés de glissement (mesure seulement)
+
+| Source | URL | Licence | Usage | Taille |
+|---|---|---|---|---|
+| swipe.futo.org (FUTO), révision `d71bf5fd7f45b3e7c2ed2d76a21b0dbd3b4ba566` | https://huggingface.co/datasets/futo-org/swipe.futo.org | MIT (fichier `LICENSE` et fiche du jeu) | Mesure G1 du décodeur de glissement ([`analysis/G1-glissement.md`](analysis/G1-glissement.md)), par `:tools:analyzeGlide` | 270 Mo (`test.jsonl`) et 327 Mo (`swipe5.jsonl`) |
+
+Téléchargé à la main : ni versionné, ni distribué, ni dans `tools/data/sources.json`. Les modèles de FUTO (licence propre, mention visible obligatoire) et sa bibliothèque (GPL) ne sont **pas** utilisés.
+
 ## Construction des listes de mots
 
 `./gradlew :tools:buildWordLists` (dépend de `fetchData` ; code dans `nextglyph.tools.wordlists`, testé) produit, sous `tools/build/` (ignoré par git, jamais distribué) :
