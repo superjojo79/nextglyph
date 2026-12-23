@@ -1,5 +1,8 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideGeometry
+import nextglyph.engine.glide.GlideLayout
+import nextglyph.engine.glide.Point
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconBuilder
 import nextglyph.engine.lexicon.LexiconSet

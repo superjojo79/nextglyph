@@ -27,6 +27,8 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
+    // Lecture des sorties de référence du modèle de glissement (tiny.json).
+    testImplementation(libs.gson)
     // Fuzzing (Apache-2.0) : en test normal, seules les entrées de départ sont rejouées ; JAZZER_FUZZ=1 lance la recherche.
     testImplementation(libs.jazzer.junit)
     testRuntimeOnly(libs.junit.platform.launcher)

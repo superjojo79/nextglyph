@@ -763,3 +763,28 @@ Le premier modèle (G1b) restait sous le critère en français. Benoit a choisi 
 - Les vrais gestes anglais du jeu FUTO sont reportés sur des mots de notre liste française. Aucun tracé ni aucune phrase française du jeu ne sert à l'entraînement.
 - Critère **atteint** : AZERTY 87,3 % / 94,8 %, français QWERTY 88,1 % / 94,7 %, anglais 92,7 % / 97,7 %. Ces poids remplacent ceux de G1b.
 - Chaque nouvelle langue demandera ses propres tracés simulés.
+
+## 2026-12-23 — Glissement dans le clavier, option expérimentale (#31)
+
+### Contexte
+
+Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intégrer le glissement au clavier, désactivé par défaut, pour l'essayer sur son téléphone (spec §5.16).
+
+### Décision
+
+- **Une seule lecture, après le lever du doigt**, sur le tracé entier et sans horodatage : pas de mot proposé, annulé ni effacé pendant le geste.
+- **Modèle embarqué** dans l'APK (441 Ko), même code dans `engine` pour la mesure et pour le clavier.
+- **Trait vers le haut** : la majuscule reste, sauf sur `de`, `ce`, `se` et semblables, où le mot l'emporte et la majuscule passe dans la barre.
+- **Mode extrême** : disposition classique seulement, en début de mot ; la disposition alphabétique n'a pas été mesurée.
+- **Rien n'est appris ni compté** d'un mot glissé.
+
+### Brevets consultés (lecture technique, pas un avis juridique)
+
+- US 7,706,616 (IBM, aujourd'hui Cerence, déposé en 2004) : ses revendications indépendantes combinent plusieurs canaux (forme, position) ou le temps. Notre lecture n'a qu'un canal appris et n'utilise pas le temps. Son expiration n'est pas confirmée.
+- US 9,552,080 (Google), affiché actif jusqu'en 2033 : il met à jour des suites de lettres à chaque portion du geste et en tire un mot pour cette portion. Notre lecture se fait mot par mot sur le geste entier, une fois terminé ; c'est la raison de la première décision. Les autres brevets de la même famille n'ont pas été étudiés.
+- À revoir avec un juriste avant une diffusion large aux États-Unis, ou avant d'activer l'option par défaut.
+
+### Alternatives écartées
+
+- **Commencer le calcul pendant le geste** pour gagner du temps : trop proche du second brevet.
+- **Apprendre des mots glissés** : une lecture fausse acceptée par inattention entrerait dans le dictionnaire personnel.

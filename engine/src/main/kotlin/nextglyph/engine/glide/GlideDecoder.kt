@@ -1,4 +1,4 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import nextglyph.engine.lexicon.LexiconSet
 import kotlin.math.ln
@@ -14,24 +14,16 @@ class GlideCandidate(val key: String, val elision: String, val spatial: Double, 
 data class GlideResult(val key: String, val score: Double)
 
 /**
- * Décodeur de glissement par la position seule, mesuré par G1 : les mots du trie du lexique sont alignés sur le tracé
- * rééchantillonné par programmation dynamique. Pour chaque préfixe, `D[t]` est le coût minimal quand la dernière lettre
- * est atteinte au point `t`. Prolonger de la lettre `a` à la lettre `b` coûte la distance quadratique des points
- * parcourus au segment `a → b`, plus [GlideConfig.keyWeight] fois la distance quadratique du point d'arrivée à `b` :
- * `D'[t] = C[t] + min_{t' ≤ t}(D[t'] − C[t']) + keyWeight × kd_b[t] − keyBonus`, `C` étant les sommes cumulées du
- * segment. Sans [GlideConfig.keyBonus], chaque lettre ne peut que coûter et les mots courts sont favorisés à tort.
- * Une lettre répétée, une apostrophe et un trait d'union ne se tracent pas : la colonne est reprise telle quelle.
+ * Décodeur de glissement : les mots du trie du lexique sont alignés sur le tracé rééchantillonné, une colonne de coûts
+ * ([GlideColumns]) par préfixe. Une lettre répétée, une apostrophe et un trait d'union ne se tracent pas : la colonne
+ * est reprise telle quelle.
  *
- * Avec un [network], les colonnes viennent du modèle appris ([LearnedColumns]) ; la recherche et l'a priori sont les mêmes.
- *
- * Le décodeur garde un cache du trie et n'est pas utilisable depuis plusieurs fils.
+ * Le décodeur garde un cache du trie, qui survit d'un geste à l'autre, et n'est pas utilisable depuis plusieurs fils.
  */
 class GlideDecoder(
     private val lexicons: LexiconSet,
-    private val layout: GlideLayout,
-    private val config: GlideConfig = GlideConfig(),
+    private val config: GlideDecoding = GlideDecoding(),
     private val nodeLimit: Int = NODE_LIMIT,
-    private val network: GlideNetwork? = null,
 ) {
     init {
         require(nodeLimit >= 1) { "Le cache du trie garde au moins un nœud ($nodeLimit)." }
@@ -56,7 +48,7 @@ class GlideDecoder(
     /** Nombre de nœuds du trie en cache (pour les tests). */
     internal val cachedNodes: Int get() = nodes
 
-    /** Vrai si le dernier [decode] a épuisé [GlideConfig.budget]. */
+    /** Vrai si le dernier [decode] a épuisé [GlideDecoding.budget]. */
     var exhausted: Boolean = false
         private set
 
@@ -79,52 +71,7 @@ class GlideDecoder(
 
     private class Token(val node: Node, val column: DoubleArray, val logPrior: Double, val last: Int, val keys: Int, val elision: String, val bound: Double)
 
-    /** Données d'un tracé : distances aux touches et sommes cumulées des segments, calculées au besoin. */
-    internal inner class Trace(val points: List<Point>) : GlideColumns {
-        private val keys = arrayOfNulls<DoubleArray>(GlideLayout.LETTERS)
-
-        /** Le coût du trajet ne dépend pas du nombre de points : il est ramené à [GlideConfig.REFERENCE_POINTS]. */
-        private val scale = GlideConfig.REFERENCE_POINTS.toDouble() / points.size
-        private val segments = arrayOfNulls<DoubleArray>(GlideLayout.LETTERS * GlideLayout.LETTERS)
-
-        fun key(b: Int): DoubleArray = keys[b] ?: layout.centre(b).let { c ->
-            DoubleArray(points.size) { GlideGeometry.squaredToNeighbourhood(points, it, c) }
-        }.also { keys[b] = it }
-
-        fun segment(a: Int, b: Int): DoubleArray = segments[a * GlideLayout.LETTERS + b] ?: run {
-            var sum = 0.0
-            DoubleArray(points.size) {
-                sum += scale * GlideGeometry.squaredToSegment(points[it], layout.centre(a), layout.centre(b))
-                sum
-            }.also { segments[a * GlideLayout.LETTERS + b] = it }
-        }
-
-        /** Colonne de la première lettre [a] : elle est au premier point. */
-        override fun first(a: Int): DoubleArray = DoubleArray(points.size) { if (it == 0) config.keyWeight * key(a)[0] else Double.POSITIVE_INFINITY }
-
-        override fun extend(column: DoubleArray, a: Int, b: Int): DoubleArray {
-            if (a == b) return column
-            val sums = segment(a, b)
-            val kd = key(b)
-            var best = Double.POSITIVE_INFINITY
-            return DoubleArray(column.size) {
-                best = min(best, column[it] - sums[it])
-                sums[it] + best + config.keyWeight * kd[it] - config.keyBonus
-            }
-        }
-
-        override fun cost(column: DoubleArray): Double = column.last()
-
-        override fun floor(column: DoubleArray): Double = column.min()
-    }
-
-    private val centres = List(GlideLayout.LETTERS) { layout.centre(it) }
-
-    private fun columns(points: List<Point>): GlideColumns =
-        if (network == null) Trace(points) else LearnedColumns(network.logProbabilities(points, centres), config.keyBonus)
-
-    private inner class Search(points: List<Point>) {
-        val trace = columns(points)
+    private inner class Search(points: List<Point>, val trace: GlideColumns, private val layout: GlideLayout) {
         val found = HashMap<String, GlideCandidate>()
         var best = Double.NEGATIVE_INFINITY
         var extensions = 0
@@ -203,20 +150,23 @@ class GlideDecoder(
         }
     }
 
+    /** Vide le cache du trie. */
+    fun forget() {
+        root = Node("")
+        nodes = 1
+    }
+
     /**
-     * Les [GlideConfig.rescored] meilleurs mots pour [trace] (déjà rééchantillonné), sans contexte, par score
-     * décroissant puis clé. Les mots de moins de deux touches distinctes sont des appuis, jamais proposés.
+     * Les [GlideDecoding.rescored] meilleurs mots pour [trace] (déjà rééchantillonné), dont [columns] donne les coûts sur
+     * la disposition [layout], sans contexte, par score décroissant puis clé. Les mots de moins de deux touches distinctes sont des appuis, jamais proposés.
      *
      * @throws IllegalArgumentException si [trace] a moins de deux points.
      */
-    fun decode(trace: List<Point>): List<GlideCandidate> {
+    fun decode(trace: List<Point>, columns: GlideColumns, layout: GlideLayout): List<GlideCandidate> {
         require(trace.size >= 2) { "Le tracé compte au moins deux points (${trace.size})." }
-        if (nodes > nodeLimit) {
-            root = Node("")
-            nodes = 1
-        }
+        if (nodes > nodeLimit) forget()
         exhausted = false
-        val search = Search(trace)
+        val search = Search(trace, columns, layout)
         var layer = search.roots()
         while (layer.isNotEmpty()) {
             val next = ArrayList<Token>()

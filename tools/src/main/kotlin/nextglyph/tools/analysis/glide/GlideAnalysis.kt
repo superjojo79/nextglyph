@@ -1,5 +1,7 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideLayout
+import nextglyph.engine.glide.GlideNetwork
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
@@ -42,7 +44,7 @@ class GlideAnalysis(
         Resources(LexiconLanguage.assemble(language.code, members), if (Files.isRegularFile(ngram)) NgramModel.load(bytes(ngram)) else null)
     }
 
-    private fun layout(name: String): GlideLayout = GlideLayout.read(data.resolve("$name.json"), config)
+    private fun layout(name: String): GlideLayout = GlideFutoLayout.read(data.resolve("$name.json"), config)
 
     private fun load(sources: List<GlideSource>): List<GlideGroup> {
         val groups = sources.map { GlideGroup(it.name, it.language) }

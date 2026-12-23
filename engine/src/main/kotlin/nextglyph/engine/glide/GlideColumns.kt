@@ -1,10 +1,10 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import kotlin.math.exp
 import kotlin.math.ln
 
 /** Coût d'un préfixe du lexique le long d'un tracé : une colonne (une valeur par point) par préfixe. */
-internal interface GlideColumns {
+interface GlideColumns {
 
     /** Colonne de la première touche [a]. */
     fun first(a: Int): DoubleArray
@@ -25,7 +25,7 @@ internal interface GlideColumns {
  * (les lettres répétées sont fusionnées), donc aucun blanc n'est exigé entre elles. [keyBonus] est retiré du coût à
  * chaque touche après la première, comme dans le décodeur géométrique.
  */
-internal class LearnedColumns(logProbabilities: List<DoubleArray>, keyBonus: Double) : GlideColumns {
+class LearnedColumns(logProbabilities: List<DoubleArray>, keyBonus: Double) : GlideColumns {
 
     private val probabilities = logProbabilities.map { row -> DoubleArray(row.size) { exp(row[it]) } }
     private val bonus = exp(keyBonus)

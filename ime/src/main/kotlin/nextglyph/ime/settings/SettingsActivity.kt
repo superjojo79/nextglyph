@@ -321,6 +321,10 @@ class SettingsActivity : Activity() {
             root, R.string.pref_neural, R.string.pref_neural_summary, R.string.pref_neural_info,
             KeyboardSettings.KEY_NEURAL, current.neural,
         )
+        toggle(
+            root, R.string.pref_glide, R.string.pref_glide_summary, R.string.pref_glide_info,
+            KeyboardSettings.KEY_GLIDE, current.glide,
+        )
         choice(
             root, R.string.pref_prudence, R.string.pref_prudence_summary, R.string.pref_prudence_info,
             KeyboardSettings.KEY_PRUDENCE, storedName(current.prudence),
