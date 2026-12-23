@@ -12,8 +12,9 @@ import java.nio.file.Paths
  * `:tools:analyzeGlide` : mesure G1 du décodeur de glissement sur des tracés réels (jeu FUTO, non distribué et non
  * téléchargé par la construction, voir `docs/analysis/G1-glissement.md`).
  *
- * Arguments : `<dossier du jeu> <dossier lexicons> <fichier de sortie> [--grille]` ; avec `--grille`, la recherche des
- * hyperparamètres sur le jeu de développement, sans toucher aux groupes de test.
+ * Arguments : `<dossier du jeu> <dossier lexicons> <fichier de sortie> [--modele <fichier>] [--grille]` ; avec `--grille`, la recherche des
+ * hyperparamètres sur le jeu de développement, sans toucher aux groupes de test ; avec `--modele <fichier>`, le décodeur
+ * utilise l'encodeur appris (`tools/glide`, voir `docs/analysis/G1b-glissement-appris.md`) et ses propres réglages.
  */
 object AnalyzeGlideCli {
 
@@ -21,19 +22,30 @@ object AnalyzeGlideCli {
     const val EXIT_FAILURE = 1
     const val EXIT_USAGE = 2
     const val GRID_OPTION = "--grille"
+    const val MODEL_OPTION = "--modele"
 
-    fun run(arguments: Array<String>, out: PrintStream, err: PrintStream, config: GlideConfig = GlideConfig()): Int {
-        if (arguments.size !in 3..4 || (arguments.size == 4 && arguments[3] != GRID_OPTION)) {
-            err.println("Usage : analyzeGlide <dossier du jeu FUTO> <dossier lexicons> <fichier de sortie> [$GRID_OPTION]")
+    fun run(
+        arguments: Array<String>,
+        out: PrintStream,
+        err: PrintStream,
+        config: GlideConfig = GlideConfig(),
+        learned: GlideConfig = GlideConfig.learned(),
+    ): Int {
+        val grid = arguments.lastOrNull() == GRID_OPTION
+        val rest = if (grid) arguments.dropLast(1) else arguments.toList()
+        val withModel = rest.size == PATHS + 2 && rest[PATHS] == MODEL_OPTION
+        if (rest.size != PATHS && !withModel) {
+            err.println("Usage : analyzeGlide <dossier du jeu FUTO> <dossier lexicons> <fichier de sortie> [$MODEL_OPTION <fichier>] [$GRID_OPTION]")
             return EXIT_USAGE
         }
-        val output = Paths.get(arguments[2])
+        val output = Paths.get(rest[2])
         return try {
             val started = System.nanoTime()
-            val analysis = GlideAnalysis(Paths.get(arguments[0]), Paths.get(arguments[1]), config) { line ->
+            val network = if (withModel) GlideNetwork.load(Files.readAllBytes(Paths.get(rest.last()))) else null
+            val analysis = GlideAnalysis(Paths.get(rest[0]), Paths.get(rest[1]), if (withModel) learned else config, network) { line ->
                 out.println("[${(System.nanoTime() - started) / NANOS_PER_SECOND} s] $line")
             }
-            val report = if (arguments.size == 4) analysis.tune() else analysis.run()
+            val report = if (grid && withModel) analysis.tuneLearned() else if (grid) analysis.tune() else analysis.run()
             output.toAbsolutePath().parent?.let(Files::createDirectories)
             Files.writeString(output, report)
             out.println("Résultats écrits dans $output")
@@ -53,5 +65,6 @@ object AnalyzeGlideCli {
         }
     }
 
+    private const val PATHS = 3
     private const val NANOS_PER_SECOND = 1_000_000_000L
 }

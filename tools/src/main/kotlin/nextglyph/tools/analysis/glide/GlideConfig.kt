@@ -72,5 +72,11 @@ data class GlideConfig(
         /** Nombre de points auquel le coût du trajet est ramené, quel que soit [points]. */
         const val REFERENCE_POINTS: Int = 32
         private const val WIDER = 8
+
+        /**
+         * Réglages du décodeur avec l'encodeur appris, choisis sur le seul jeu de développement : le coût est déjà une
+         * log-probabilité, d'où `spatialScale = 1`.
+         */
+        fun learned(): GlideConfig = GlideConfig(keyBonus = 0.5, spatialScale = 1.0, priorWeight = 0.5, startRadius = 3.0, endRadius = 3.0)
     }
 }

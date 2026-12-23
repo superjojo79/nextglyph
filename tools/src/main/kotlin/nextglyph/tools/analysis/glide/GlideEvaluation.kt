@@ -27,7 +27,10 @@ class GlideEvaluation(
     private val layout: GlideLayout,
     private val model: NgramModel?,
     private val config: GlideConfig,
+    private val network: GlideNetwork? = null,
 ) {
+
+    private fun decoder() = GlideDecoder(lexicons, layout, config, network = network)
 
     private fun context() = model?.let { GlideContext(it, config.lambda) }
 
@@ -48,7 +51,7 @@ class GlideEvaluation(
             val size = (samples.size + config.threads - 1) / config.threads
             val tasks = samples.chunked(size).map { part ->
                 Callable {
-                    val decoder = GlideDecoder(lexicons, layout, config)
+                    val decoder = decoder()
                     val context = context()
                     part.map { outcome(decoder, context, it) }
                 }
@@ -66,7 +69,7 @@ class GlideEvaluation(
     fun latency(samples: List<GlideSample>, warmUp: Int = WARM_UP, measured: Int = MEASURED, clock: () -> Long = System::nanoTime): Latency {
         require(warmUp >= 0 && measured >= 1) { "Échauffement positif et au moins une mesure ($warmUp, $measured)." }
         if (samples.isEmpty()) return Latency(0.0, 0.0, 0)
-        val decoder = GlideDecoder(lexicons, layout, config)
+        val decoder = decoder()
         val context = context()
         for (i in 0 until warmUp) outcome(decoder, context, samples[i % samples.size])
         val times = DoubleArray(measured) { i ->

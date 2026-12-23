@@ -551,6 +551,7 @@ tasks.register<Jar>("lmBenchmarkJar") {
 // Décode des tracés réels du jeu FUTO, à télécharger à la main (jamais par la construction, jamais dans git : voir
 // docs/analysis/G1-glissement.md) : -PglideData=<dossier>, lexiques et bigrammes -PglideLexicons=<dossier> (par défaut
 // ceux de buildLexicons). Écrit build/analysis/G1-glissement-results.md. -PglideGrid : grille sur le jeu de développement.
+// -PglideModel=<glide.nggm> : avec l'encodeur appris de tools/glide (docs/analysis/G1b-glissement-appris.md).
 tasks.register<JavaExec>("analyzeGlide") {
     group = "data"
     description = "Mesure G1 : décodeur de glissement sur des tracés réels (-PglideData=<dossier>)."
@@ -561,11 +562,15 @@ tasks.register<JavaExec>("analyzeGlide") {
     mainClass.set("nextglyph.tools.analysis.glide.AnalyzeGlideMainKt")
     maxHeapSize = "8g"
     val grid = providers.gradleProperty("glideGrid").isPresent
+    val model = providers.gradleProperty("glideModel").orNull
+    val name = if (model == null) "G1-glissement" else "G1b-glissement-appris"
     args(
         listOfNotNull(
             data.orNull,
             lexicons.orNull ?: layout.buildDirectory.dir("lexicons").get().asFile.path,
-            layout.buildDirectory.file("analysis/G1-glissement-${if (grid) "grid" else "results"}.md").get().asFile.path,
+            layout.buildDirectory.file("analysis/$name-${if (grid) "grid" else "results"}.md").get().asFile.path,
+            model?.let { "--modele" },
+            model,
             if (grid) "--grille" else null,
         ),
     )

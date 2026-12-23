@@ -17,12 +17,13 @@ class GlideSource(val name: String, val file: String, val language: Language, va
 /**
  * La mesure G1 : lit le jeu de [data] (dossier des fichiers FUTO et des dispositions), les lexiques et bigrammes de
  * [lexicons] (ceux de l'application), évalue les groupes de test, ou cherche les hyperparamètres sur le seul jeu de
- * développement ([tune]).
+ * développement ([tune]). Avec un [network], le décodeur utilise le modèle appris (G1b).
  */
 class GlideAnalysis(
     private val data: Path,
     private val lexicons: Path,
     private val config: GlideConfig = GlideConfig(),
+    private val network: GlideNetwork? = null,
     private val progress: (String) -> Unit = {},
 ) {
 
@@ -61,7 +62,7 @@ class GlideAnalysis(
 
     private fun evaluation(source: GlideSource, config: GlideConfig): GlideEvaluation {
         val r = resources(source.language)
-        return GlideEvaluation(r.set, layout(source.layout), r.model, config)
+        return GlideEvaluation(r.set, layout(source.layout), r.model, config, network)
     }
 
     /** Évalue les groupes [sources] et rend le rapport Markdown, avec les confusions des groupes français. */
@@ -120,6 +121,9 @@ class GlideAnalysis(
         }
     }
 
+    /** La même grille pour le modèle appris : `keyWeight` n'y sert pas. */
+    fun tuneLearned(): String = tune(LEARNED_KEY_BONUSES, listOf(config.keyWeight), LEARNED_SPATIAL_SCALES, LEARNED_PRIOR_WEIGHTS)
+
     private fun top1(outcomes: List<GlideOutcome>): Double = GlideStatistics.share(outcomes) { it.contextRank == 1 }
 
     companion object {
@@ -135,6 +139,10 @@ class GlideAnalysis(
         val KEY_WEIGHTS = listOf(1.5, 2.0, 3.0)
         val SPATIAL_SCALES = listOf(0.3, 0.4, 0.6)
         val PRIOR_WEIGHTS = listOf(0.4, 0.5, 0.6)
+
+        val LEARNED_KEY_BONUSES = listOf(0.0, 0.5, 1.0)
+        val LEARNED_SPATIAL_SCALES = listOf(1.0)
+        val LEARNED_PRIOR_WEIGHTS = listOf(0.3, 0.5, 0.7, 1.0)
         private const val DEV_SAMPLE = 4_000
         private const val PRUNING_SAMPLE = 1_500
         private const val PERCENT = 100.0
