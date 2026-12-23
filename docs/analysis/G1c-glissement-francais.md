@@ -48,13 +48,24 @@ Le recul de G1b sur les mots courants disparaît. Restent plus faibles les mots 
 
 Même architecture et même taille que G1b (417 122 paramètres, 441 Ko). 24 époques en 1 h 56 sur une RTX 5070 Laptop, bridée à environ 30 W ce jour-là. Aucun tracé français réel n'a servi, ni à l'entraînement ni au réglage.
 
-L'allemand et l'espagnol de swipe-5 ont été mis de côté comme validation. Le modèle n'y lit que 32 % des mots sans lexique, contre 76 % en anglais. **Une langue sans tracés simulés reste donc mal servie** : l'espagnol et le néerlandais demanderont les leurs.
+## Témoin sans tracés simulés
+
+Un second modèle a été entraîné sur les mêmes vrais tracés, sans les simulés (30 époques, 1 h 08). Part des mots lus lettre à lettre sans faute ni lexique, à la dernière époque :
+
+| Validation | Témoin | Avec tracés simulés |
+|---|---|---|
+| Anglais | 79,9 % | 76,1 % |
+| Allemand et espagnol (jamais vus) | 25,9 % | 32,0 % |
+
+- Le témoin retrouve le niveau de G1b en anglais (79,9 %). Les données et la recette sont presque les mêmes : G1b sert donc de référence sans simulation, et l'écart entre G1b et G1c en français vient très probablement des tracés simulés. Le témoin lui-même n'a pas été mesuré sur le français.
+- Sur les langues jamais vues, le témoin se dégrade au fil des époques (29,2 % à la 4e, 25,9 % à la 30e) alors que l'anglais progresse : il apprend bien des enchaînements anglais, comme G1b le supposait.
+- Les tracés français simulés aident peu ces autres langues. **Une langue sans tracés simulés reste mal servie** : l'espagnol et le néerlandais demanderont les leurs.
 
 ## Réserves
 
 - Les groupes français avaient déjà été mesurés avec G1 et G1b, et c'est leur faiblesse qui a motivé cet essai. La recette de simulation a été figée avant cette mesure, faite une seule fois.
 - Les phrases du jeu viennent surtout de Wikipédia. Le français de tous les jours reste à mesurer.
-- Un entraînement témoin, sans tracés simulés, est en cours. Il dira quelle part du gain vient d'eux.
+- En anglais, le modèle lit un peu moins bien sans lexique (76,1 % au lieu de 79,9 %). Avec le lexique, l'écart n'est plus que de 0,3 point en premier choix.
 
 ## Coût
 
