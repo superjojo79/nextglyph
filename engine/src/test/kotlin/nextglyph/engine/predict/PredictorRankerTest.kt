@@ -30,6 +30,14 @@ class PredictorRankerTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `le seuil après second avis dépend de la langue de la phrase`() {
+            assertThat(Prudence.NORMAL.rankedMinProb("fr")).isEqualTo(0.95)
+            assertThat(Prudence.NORMAL.rankedMinProb("en")).isEqualTo(0.995)
+            assertThat(Prudence.NORMAL.rankedMinProb("es")).isEqualTo(0.98)
+            assertThat(Prudence.CAUTIOUS.rankedMinProb("es")).isEqualTo(0.98)
+        }
+
+        @Test
         fun `l'avis réordonne les candidats et la barre`() {
             val result = predict(reversed(0.99))
 

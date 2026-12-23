@@ -2,6 +2,7 @@ package nextglyph.engine.pack
 
 import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconFormat
+import nextglyph.engine.lm.tinyModel
 import nextglyph.engine.ngram.NgramFixtures
 import nextglyph.engine.ngram.NgramFormat
 import org.assertj.core.api.Assertions.assertThat
@@ -37,8 +38,33 @@ class PackSpecTest {
         return PackFixtures.zip(listOf(PackFormat.MANIFEST to manifest, PackFormat.SIGNATURE to signature) + files.toList())
     }
 
+    private val spanishModel = PackSpec.forNeuralModel("es")
+
+    private fun modelPack(model: ByteArray): ByteArray {
+        val files = mapOf("es.nglm" to model, PackFormat.NOTICE to "attributions".toByteArray())
+        val manifest = PackManifest(
+            1, LexiconFormat.VERSION, NgramFormat.VERSION,
+            files.map { (name, bytes) -> PackEntry(name, bytes.size.toLong(), PackFixtures.sha256(bytes)) },
+        ).serialize(spanishModel)
+        val signature = PackSignature.sign(manifest, key.private)
+        return PackFixtures.zip(listOf(PackFormat.MANIFEST to manifest, PackFormat.SIGNATURE to signature) + files.toList())
+    }
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `le modèle neuronal espagnol a son propre paquet, installé après chargement à l'essai`() {
+            assertThat(spanishModel.id).isEqualTo("es-lm")
+            assertThat(spanishModel.packedFiles).containsExactly("es.nglm", PackFormat.NOTICE)
+            assertThat(PackSpec.OPTIONAL_IDS).containsExactly("es", "nl", "es-lm")
+            assertThat(PackSpec.optional("es-lm")).isEqualTo(spanishModel)
+            assertThat(PackSpec.optional("es")).isEqualTo(spanish)
+
+            val installed = PackStore(dir, listOf(key.public), spec = spanishModel).install(ByteArrayInputStream(modelPack(tinyModel())))
+
+            assertThat(installed.file("es.nglm")).isFile()
+        }
+
         @Test
         fun `spécification du paquet de base - lexiques et modèles du français et de l'anglais`() {
             assertThat(PackSpec.BASE.id).isEqualTo("base")
@@ -109,6 +135,18 @@ class PackSpecTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `un modèle neuronal illisible ou d'une langue embarquée est refusé`() {
+            assertThatThrownBy { PackStore(dir, listOf(key.public), spec = spanishModel).install(ByteArrayInputStream(modelPack(byteArrayOf(1, 2, 3)))) }
+                .hasMessageContaining("ne se charge pas")
+            assertThatThrownBy {
+                PackStore(dir, listOf(key.public), spec = spanishModel)
+                    .install(ByteArrayInputStream(modelPack(ByteArray(PackFormat.MAX_NEURAL_BYTES.toInt() + 1))))
+            }.hasMessageContaining("dépasse")
+            assertThatThrownBy { PackSpec.forNeuralModel("en") }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy { PackSpec.optional("en-lm") }.isInstanceOf(IllegalArgumentException::class.java)
+        }
+
         @Test
         fun `un paquet de langue est refusé par le magasin du paquet de base`() {
             val store = PackStore(File(dir, "packs"), listOf(key.public))

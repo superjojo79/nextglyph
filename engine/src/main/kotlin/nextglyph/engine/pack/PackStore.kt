@@ -2,6 +2,7 @@ package nextglyph.engine.pack
 
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconFile
+import nextglyph.engine.lm.NeuralLm
 import nextglyph.engine.ngram.NgramModel
 import java.io.EOFException
 import java.io.File
@@ -189,6 +190,12 @@ class PackStore(
 
     private fun tryLoad(file: File) {
         try {
+            if (file.name.endsWith(PackFormat.NEURAL_EXTENSION)) {
+                // Lu entièrement en mémoire, contrairement aux autres fichiers projetés : borné avant lecture.
+                if (file.length() > PackFormat.MAX_NEURAL_BYTES) throw tooLarge("« ${file.name} » dépasse ${PackFormat.MAX_NEURAL_BYTES} octets")
+                NeuralLm.load(file.readBytes(), file.name.removeSuffix(PackFormat.NEURAL_EXTENSION))
+                return
+            }
             FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
                 val buffer = channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())
                 if (file.name.endsWith(LexiconFile.EXTENSION)) Lexicon.load(buffer) else NgramModel.load(buffer)

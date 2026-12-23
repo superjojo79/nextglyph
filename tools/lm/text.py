@@ -2,11 +2,11 @@
 
 import re
 
-ELISIONS = {"c", "d", "j", "l", "m", "n", "s", "t", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu"}
+from languages import LANGUAGES
+
 WORD = re.compile(r"[^\W\d_]+(?:['-][^\W\d_]+)*|\d+|[.!?…]+")
 LINK = re.compile(r"\[\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]\]")
-NAMESPACED_LINK = re.compile(r"\[\[\s*(?:Fichier|File|Image|Catégorie|Category|Utilisateur|Utilisatrice|User|Discussion[^:\]|]*|Spécial|[a-z]{2,3})\s*:[^\[\]]*(?:\[\[[^\[\]]*\]\][^\[\]]*)*\]\]", re.I)
-SIGNATURE_DATE = re.compile(r"\d{1,2} \w+ \d{4} à \d{1,2}:\d{2} \([A-Z]+\)")
+NAMESPACED_LINK = re.compile(r"\[\[\s*(?:Fichier|File|Image|Archivo|Catégorie|Categoría|Category|Utilisateur|Utilisatrice|Usuario|Usuaria|User[^:\]|]*|Discussion[^:\]|]*|Discusión[^:\]|]*|Talk|Spécial|Special|Especial|[a-z]{2,3})\s*:[^\[\]]*(?:\[\[[^\[\]]*\]\][^\[\]]*)*\]\]", re.I)
 REMOVE = [
     re.compile(r"<!--.*?-->", re.S),
     re.compile(r"<(ref|math|source|syntaxhighlight|gallery|timeline|code|pre|score)\b[^>]*?(?:/>|>.*?</\1>)", re.S | re.I),
@@ -15,7 +15,7 @@ REMOVE = [
 TEMPLATE = re.compile(r"\{\{[^{}]*\}\}")
 
 
-def tokens(sentence):
+def tokens(sentence, language=LANGUAGES["fr"]):
     """Mots en minuscules ; les élisions françaises sont séparées (`j'ai` -> `j'`, `ai`)."""
     out = []
     for match in WORD.finditer(sentence.lower().replace("’", "'")):
@@ -27,7 +27,7 @@ def tokens(sentence):
             continue
         while "'" in word:
             head, _, tail = word.partition("'")
-            if head not in ELISIONS:
+            if head not in language.elisions:
                 break
             out.append(head + "'")
             word = tail
@@ -35,15 +35,15 @@ def tokens(sentence):
     return out
 
 
-def sentences(text):
+def sentences(text, language=LANGUAGES["fr"]):
     for line in text.split("\n"):
         for sentence in re.split(r"(?<=[.!?…])\s+", line):
-            words = tokens(sentence)
+            words = tokens(sentence, language)
             if 3 <= len(words) <= 60:
                 yield words
 
 
-def clean(wikitext, talk):
+def clean(wikitext, talk, language=LANGUAGES["fr"]):
     text = wikitext
     for pattern in REMOVE:
         text = pattern.sub(" ", text)
@@ -59,10 +59,10 @@ def clean(wikitext, talk):
     kept = []
     for line in text.split("\n"):
         line = line.strip()
-        if not line or line.startswith(("=", "|", "!", "{", "}", "#REDIRECT", "#redirect")):
+        if not line or line.startswith(("=", "|", "!", "{", "}", "#REDIRECT", "#redirect", "#REDIRECCIÓN", "#redirección")):
             continue
         if talk:
-            line = SIGNATURE_DATE.split(line)[0]
+            line = language.signature_date.split(line)[0]
         line = line.lstrip("*#:; ")
         # Une ligne de prose : assez longue et terminée par une ponctuation (écarte listes et légendes).
         if len(line) >= 20 and (talk or line.rstrip(" )»\"").endswith((".", "!", "?", "…", ":"))):

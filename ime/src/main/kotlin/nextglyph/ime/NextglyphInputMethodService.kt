@@ -18,6 +18,9 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import nextglyph.engine.lm.NeuralLmFormatException
 import nextglyph.engine.lm.NeuralLm
+import nextglyph.engine.lm.NeuralSlots
+import nextglyph.engine.pack.PackFormat
+import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.lm.BackgroundRanker
 import nextglyph.engine.adapt.DistributionSource
 import nextglyph.engine.adapt.TapSpatialModel
@@ -106,7 +109,8 @@ class NextglyphInputMethodService : InputMethodService() {
 
     // Second avis neuronal (§5.5) : son fil n'existe que tant que le réglage est actif.
     private var neuralWorker: ExecutorService? = null
-    private var neuralInstalled = false
+    private var neuralSlots: NeuralSlots? = null
+    private val neuralInstalled = HashSet<String>()
 
     /** Génération de la dernière reconstruction demandée : un résultat plus ancien est ignoré. */
     private var stackGeneration = 0
@@ -228,6 +232,8 @@ class NextglyphInputMethodService : InputMethodService() {
         loader?.cancel()
         nextWordLoader?.cancel()
         loadDictionaries()
+        // Modèle neuronal installé ou retiré.
+        updateNeural()
     }
 
     override fun onDestroy() {
@@ -566,7 +572,9 @@ class NextglyphInputMethodService : InputMethodService() {
         executor.execute {
             val stack = PredictionStack.build(base, layout, personal, contacts, rejections = rejections)
             // Calculés ici plutôt qu'à la première espace, sur le fil principal.
-            if (neural) stack.base.frequentWords(LexiconLanguage.FRENCH, NextWordPredictor.NEURAL_FREQUENT)
+            if (neural) {
+                stack.languages.filter { it in NEURAL_LANGUAGES }.forEach { stack.base.frequentWords(it, NextWordPredictor.NEURAL_FREQUENT) }
+            }
             handler.post { if (generation == stackGeneration) installPredictors(stack) }
         }
     }
@@ -615,17 +623,54 @@ class NextglyphInputMethodService : InputMethodService() {
         applyExtremeLearning()
     }
 
-    /** Charge le modèle neuronal en arrière-plan si le réglage est actif, sinon le libère. */
+    /**
+     * Prépare le second avis si le réglage est actif, sinon le libère. Rien n'est chargé ici : chaque modèle l'est à la
+     * première phrase dans sa langue ([loadNeural]).
+     */
     private fun updateNeural() {
         stopNeural()
-        // Le modèle est français : sans cette langue, rien n'est chargé.
-        if (!settings.neural || LexiconLanguage.FRENCH !in settings.languages) return
+        val wanted = settings.languages.filter { it in NEURAL_LANGUAGES }
+        if (!settings.neural || wanted.isEmpty()) return
         val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "nextglyph-neural").apply { isDaemon = true } }
         neuralWorker = executor
         executor.execute {
+            // Un modèle à la demande non installé ne doit pas occuper une place (lecture hors du fil principal).
+            val available = wanted.filterTo(HashSet()) { it !in PackSpec.NEURAL_LANGUAGES || neuralPack(it) != null }
+            handler.post { startNeural(executor, available) }
+        }
+    }
+
+    private fun startNeural(executor: ExecutorService, available: Set<String>) {
+        if (neuralWorker !== executor || available.isEmpty()) return
+        neuralSlots = NeuralSlots(available)
+        // Appelé pendant un rafraîchissement de la session : le changement de modèle est remis à plus tard.
+        session.onNeuralLanguage = { language ->
+            val change = neuralSlots?.use(language)
+            if (change != null) handler.post { loadNeural(executor, change) }
+        }
+    }
+
+    /** Paquet installé du modèle neuronal à la demande de [language]. À appeler hors du fil principal. */
+    private fun neuralPack(language: String) = services.neuralPacks[PackSpec.neuralId(language)]?.current()
+
+    /** Octets du modèle de [language] : du paquet installé, sinon de l'APK. */
+    private fun neuralBytes(language: String): ByteArray {
+        val name = PackFormat.neuralFileName(language)
+        return neuralPack(language)?.file(name)?.readBytes() ?: assets.open(name).use { it.readBytes() }
+    }
+
+    /** Libère le modèle en trop puis charge en arrière-plan celui de la langue demandée. */
+    private fun loadNeural(executor: ExecutorService, change: NeuralSlots.Change) {
+        if (neuralWorker !== executor) return
+        change.evict?.let {
+            neuralInstalled.remove(it)
+            session.setNeuralRanker(null, it)
+        }
+        val language = change.load
+        executor.execute {
             // Modèle illisible ou mémoire insuffisante : le clavier continue sans second avis.
             val model = try {
-                assets.open(NEURAL_MODEL).use { NeuralLm.load(it.readBytes()) }
+                NeuralLm.load(neuralBytes(language), language)
             } catch (e: IOException) {
                 Log.w(LOG_TAG, "Modèle neuronal illisible", e)
                 null
@@ -635,19 +680,25 @@ class NextglyphInputMethodService : InputMethodService() {
             } catch (e: OutOfMemoryError) {
                 Log.w(LOG_TAG, "Mémoire insuffisante pour le modèle neuronal", e)
                 null
-            } ?: return@execute
+            }
+            if (model == null) {
+                handler.post { if (neuralWorker === executor) neuralSlots?.fail(language) }
+                return@execute
+            }
             handler.post {
-                // Réglage coupé ou rechargé entre-temps : ce modèle est abandonné.
-                if (neuralWorker !== executor) return@post
-                session.setNeuralRanker(BackgroundRanker.neural(model, executor) { deliverOpinion(executor, it) })
-                neuralInstalled = true
+                // Réglage coupé, rechargé, ou modèle déjà évincé entre-temps : il est abandonné.
+                if (neuralWorker !== executor || neuralSlots?.holds(language) != true) return@post
+                session.setNeuralRanker(BackgroundRanker.neural(model, executor) { deliverOpinion(executor, it) }, language)
+                neuralInstalled.add(language)
             }
         }
     }
 
     private fun stopNeural() {
-        if (neuralInstalled) session.setNeuralRanker(null)
-        neuralInstalled = false
+        session.onNeuralLanguage = null
+        neuralInstalled.forEach { session.setNeuralRanker(null, it) }
+        neuralInstalled.clear()
+        neuralSlots = null
         neuralWorker?.shutdownNow()
         neuralWorker = null
     }
@@ -698,7 +749,9 @@ class NextglyphInputMethodService : InputMethodService() {
     private companion object {
         const val LANGUAGE_SEPARATOR = "+"
         const val LOG_TAG = "Nextglyph"
-        const val NEURAL_MODEL = "fr.nglm"
+
+        /** Langues qui ont un modèle neuronal : embarqué (fr, en) ou à la demande (`PackSpec.NEURAL_LANGUAGES`). */
+        val NEURAL_LANGUAGES = setOf(LexiconLanguage.FRENCH, LexiconLanguage.ENGLISH, LexiconLanguage.SPANISH)
         const val OPINION_RETRY_MS = 50L
         const val OPINION_RETRIES = 40
 

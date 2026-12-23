@@ -27,20 +27,25 @@ private const val WIKI_NGRAM_WORDS = 60_000_000L
 private val WEIGHTS = listOf(0.2, 0.4, 0.6, 0.8, 1.0, 1.3)
 private val THRESHOLDS = listOf(0.7, 0.8, 0.9, 0.95, 0.98, 0.995)
 
-/** Arguments : dossier wordlists, dossier corpus, dossier lexicons, dossier `tools/lm/data`, fichier de sortie. */
+/**
+ * Arguments : dossier wordlists, dossier corpus, dossier des n-grammes de la langue, dossier `tools/lm/data` de la langue,
+ * fichier de sortie, puis le code de la langue (`fr`, `en`, `es`) et, facultatif, la trace de saisie à écrire.
+ */
 fun main(args: Array<String>) {
-    require(args.size in 5..6) { "Usage : analyzeLm <wordlists> <corpus> <lexicons> <données lm> <sortie> [trace]" }
+    require(args.size in 6..7) { "Usage : analyzeLm <wordlists> <corpus> <lexicons> <données lm> <sortie> <langue> [trace]" }
     val (wordLists, corpus, lexicons, data) = args.take(4).map { Paths.get(it) }
+    val language = Language.entries.first { it.code == args[5] }
+    val code = language.code
     val model = data.resolve("model")
-    val neural = NeuralLm.load(Files.readAllBytes(model.resolve("fr.nglm")))
+    val neural = NeuralLm.load(Files.readAllBytes(model.resolve("$code.nglm")), code)
     check(neural, model.resolve("check.txt"))
-    val input = AnalyzeCorpusCli.input(Language.FR, KeyboardLayout.AZERTY, wordLists, corpus, System.out, split = true)
-    val ngram = NgramModel.load(ByteBuffer.wrap(Files.readAllBytes(lexicons.resolve("fr.ngrm"))))
-    val frequent = words(wordLists, FREQUENT_WORDS)
-    val trace = args.getOrNull(5)?.let(Paths::get)
-    val wikiNgram = if (trace == null) wikiNgram(data) else ngram
-    val analysis = RerankAnalysis(input.set, ngram, neural, frequent, wikiNgram)
-    val tokenizer = Tokenizer(Language.FR)
+    val input = AnalyzeCorpusCli.input(language, if (language == Language.FR) KeyboardLayout.AZERTY else KeyboardLayout.QWERTY, wordLists, corpus, System.out, split = true)
+    val ngram = NgramModel.load(ByteBuffer.wrap(Files.readAllBytes(lexicons.resolve("$code.ngrm"))))
+    val frequent = words(wordLists, code, FREQUENT_WORDS)
+    val trace = args.getOrNull(6)?.let(Paths::get)
+    val wikiNgram = if (trace == null) wikiNgram(data, code) else ngram
+    val analysis = RerankAnalysis(input.set, ngram, neural, frequent, wikiNgram, language = language)
+    val tokenizer = Tokenizer(language)
     val sets = linkedMapOf(
         "Tatoeba (test)" to sample(input.test) { tokenizer.tokens(it).map { w -> w.lowercase(Locale.ROOT) } },
         "Discussions Wikipédia (pages jamais vues)" to sample(unseen(data, lines(data, "talk"))) { it.split(' ') },
@@ -52,7 +57,7 @@ fun main(args: Array<String>) {
         println("Trace de saisie écrite dans $trace")
         return
     }
-    val report = StringBuilder("# Résultats bruts de l'évaluation du modèle neuronal\n\n")
+    val report = StringBuilder("# Résultats bruts de l'évaluation du modèle neuronal ($code)\n\n")
     report.append("Poids du reclassement réglés sur la première moitié de chaque échantillon, mesures sur la seconde.\n\n")
     for ((name, sentences) in sets) {
         println("$name : ${sentences.size} phrases")
@@ -79,7 +84,7 @@ fun main(args: Array<String>) {
         }
         report.append('\n')
     }
-    report.append("## Coût (PC, un seul fil, Kotlin pur)\n\n- Taille du modèle : ${Files.size(model.resolve("fr.nglm"))} octets\n")
+    report.append("## Coût (PC, un seul fil, Kotlin pur)\n\n- Taille du modèle : ${Files.size(model.resolve("$code.nglm"))} octets\n")
     val benchmarked = sets.values.first().take(LATENCY_SENTENCES)
     for (top in listOf(Int.MAX_VALUE) + TOPS) {
         val (starts, letters) = analysis.benchmark(benchmarked, Ranker(Ranker.Kind.NEURAL, 1.3, top = top))
@@ -108,8 +113,8 @@ fun main(args: Array<String>) {
  * N-gramme construit sur le même corpus que le modèle neuronal (une part, pour tenir en mémoire), élagué plus
  * largement que le modèle embarqué : sépare l'apport du corpus de celui du réseau.
  */
-private fun wikiNgram(data: Path): NgramModel {
-    val builder = NgramModelBuilder("fr", NgramPruning(maxBigramFollowers = 64, maxTrigramFollowers = 16, maxVocabulary = 60_000))
+private fun wikiNgram(data: Path, code: String): NgramModel {
+    val builder = NgramModelBuilder(code, NgramPruning(maxBigramFollowers = 64, maxTrigramFollowers = 16, maxVocabulary = 60_000))
     val files = Files.list(data).use { all -> all.filter { it.fileName.toString().matches(Regex("train-\\d+\\.txt")) }.sorted().toList() }
     val perFile = WIKI_NGRAM_WORDS / files.size
     for (file in files) {
@@ -128,9 +133,9 @@ private fun wikiNgram(data: Path): NgramModel {
     return NgramModel.load(ByteBuffer.wrap(bytes))
 }
 
-/** Les [count] mots les plus fréquents de la liste française. */
-private fun words(wordLists: Path, count: Int): List<String> =
-    Files.readAllLines(wordLists.resolve("fr.tsv")).take(count).map { it.substringBefore('\t').lowercase(Locale.ROOT) }
+/** Les [count] mots les plus fréquents de la liste de la langue [code]. */
+private fun words(wordLists: Path, code: String, count: Int): List<String> =
+    Files.readAllLines(wordLists.resolve("$code.tsv")).take(count).map { it.substringBefore('\t').lowercase(Locale.ROOT) }
 
 internal fun lines(data: Path, kind: String): List<String> =
     Files.list(data).use { files -> files.filter { it.fileName.toString().matches(Regex("test-\\d+-$kind\\.txt")) }.sorted().toList() }

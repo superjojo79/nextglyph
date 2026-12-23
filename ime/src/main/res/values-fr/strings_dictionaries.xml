@@ -39,4 +39,9 @@
     <string name="dictionaries_error_too_large">Paquet trop volumineux.</string>
     <string name="dictionaries_error_io">Impossible de lire ou d\'enregistrer le paquet.</string>
     <string name="dictionaries_error_network">Réseau indisponible.</string>
+    <string name="dictionaries_neural_title">%1$s (modèle neuronal)</string>
+    <string name="dictionaries_neural_download">Chercher et télécharger ce modèle</string>
+    <string name="dictionaries_neural_remove">Supprimer ce modèle</string>
+    <string name="dictionaries_neural_remove_confirm">Le modèle sera supprimé. La langue reste disponible, sans prédiction neuronale.</string>
+    <string name="dictionaries_neural_removed">Modèle neuronal supprimé.</string>
 </resources>

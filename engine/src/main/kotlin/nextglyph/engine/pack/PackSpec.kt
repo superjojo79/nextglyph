@@ -35,6 +35,30 @@ class PackSpec private constructor(val id: String, val dataFiles: List<String>) 
             return PackSpec(language, LexiconLanguage.files(language).map { it.name } + PackFormat.nextWordFileName(language))
         }
 
+        /** Langues dont le modèle neuronal n'est pas embarqué : il se télécharge ou s'importe à part (§5.5). */
+        val NEURAL_LANGUAGES: List<String> = listOf(LexiconLanguage.SPANISH)
+
+        /**
+         * Paquet du modèle neuronal de [language] (`es-lm`). Distinct du paquet de langue : les versions antérieures du
+         * clavier refusent tout paquet dont la liste de fichiers change.
+         *
+         * @throws IllegalArgumentException si [language] n'est pas dans [NEURAL_LANGUAGES].
+         */
+        fun forNeuralModel(language: String): PackSpec {
+            require(language in NEURAL_LANGUAGES) { "Langue sans paquet de modèle neuronal : « $language »." }
+            return PackSpec(neuralId(language), listOf(PackFormat.neuralFileName(language)))
+        }
+
+        /** Identifiant du paquet de modèle neuronal de [language]. */
+        fun neuralId(language: String): String = "$language-lm"
+
+        /** Identifiants des paquets optionnels : langues puis modèles neuronaux. */
+        val OPTIONAL_IDS: List<String> = LexiconLanguage.OPTIONAL + NEURAL_LANGUAGES.map(::neuralId)
+
+        /** Paquet optionnel d'identifiant [id] (`es`, `es-lm`). */
+        fun optional(id: String): PackSpec =
+            NEURAL_LANGUAGES.firstOrNull { neuralId(it) == id }?.let(::forNeuralModel) ?: forLanguage(id)
+
         /** Spécifications des paquets de langue, dans l'ordre de [LexiconLanguage.OPTIONAL]. */
         val LANGUAGES: List<PackSpec> = LexiconLanguage.OPTIONAL.map(::forLanguage)
     }

@@ -39,4 +39,9 @@
     <string name="dictionaries_error_too_large">Pack too large.</string>
     <string name="dictionaries_error_io">Could not read or save the pack.</string>
     <string name="dictionaries_error_network">Network unavailable.</string>
+    <string name="dictionaries_neural_title">%1$s (neural model)</string>
+    <string name="dictionaries_neural_download">Check for and download this model</string>
+    <string name="dictionaries_neural_remove">Remove this model</string>
+    <string name="dictionaries_neural_remove_confirm">The model will be removed. The language stays available, without neural prediction.</string>
+    <string name="dictionaries_neural_removed">Neural model removed.</string>
 </resources>
