@@ -12,7 +12,7 @@ NextGlyph is an adaptive, open source Android keyboard. It keeps a compact AZERT
 
 - Goal: gain speed and screen space without sacrificing comfort.
 - Languages: French and English, active together; Spanish and Dutch as downloadable or importable dictionary packs (up to 3 active languages).
-- Neural prediction (beta, optional, French): a small 2.6 MB on-device model reorders suggestions (+3 to +7 points of keystrokes saved in simulation).
+- Neural prediction (beta, optional; French and English, Spanish as a download): a small 2.6 MB on-device model per language reorders suggestions (+3 to +7 points of keystrokes saved in simulation, measured in French) and helps decide corrections.
 - Extreme mode (experimental, optional): letters that cannot continue the word are disabled and the remaining letters get a larger tap zone.
 - Glide typing (experimental, optional, French and English): connect the letters of a word without lifting your finger; everything is read on the device and nothing is learned from it.
 - Privacy: everything stays on the device; the F-Droid variant has no network permission. The Google Play variant uses INTERNET only for optional dictionary updates requested by the user.
@@ -35,7 +35,7 @@ Animated preview above; full version in [MP4 (English)](docs/media/nextglyph-pro
 
 | Channel | Status |
 | --- | --- |
-| [GitHub Releases](https://github.com/superjojo79/nextglyph/releases) | Available: version 0.3.0, signed APK |
+| [GitHub Releases](https://github.com/superjojo79/nextglyph/releases) | Available: version 0.4.0, signed APK |
 | F-Droid | Inclusion under review |
 | Google Play | Closed testing in preparation |
 

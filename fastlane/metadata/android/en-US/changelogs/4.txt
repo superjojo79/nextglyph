@@ -1,0 +1,4 @@
+• More careful auto-correction: fewer words wrongly changed.
+• Glide typing (experimental, off by default), designed for French and English.
+• Neural prediction (beta, off by default): English added, Spanish as a download; it also helps with corrections.
+• Extreme mode: the keyboard learns your taps for each layout.

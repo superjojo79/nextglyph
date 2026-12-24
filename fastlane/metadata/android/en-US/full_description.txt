@@ -4,6 +4,8 @@ NextGlyph is an adaptive, free and open source Android keyboard. It keeps an AZE
 <ul>
 <li>The keyboard fits in three rows, suggestion bar included, leaving more room on screen.</li>
 <li>Taps are decoded with the likely letters in mind, so you make fewer typos.</li>
+<li>Glide typing, experimental and optional: connect the letters of a word without lifting your finger (French and English).</li>
+<li>Optional neural prediction (beta), computed on the phone: French and English, Spanish as a download.</li>
 <li>The space bar shows the word it will insert; a tap on Delete undoes any correction.</li>
 </ul>
 
@@ -23,11 +25,11 @@ NextGlyph is an adaptive, free and open source Android keyboard. It keeps an AZE
 
 <b>Your privacy</b>
 <ul>
-<li>Nothing you type ever leaves your phone: no network permission in the F-Droid version; the Google Play version uses it only for an optional, on-demand check for new dictionaries.</li>
+<li>Nothing you type ever leaves your phone: no network permission in the F-Droid version; the Google Play version uses it only for an optional, on-demand check for new dictionaries or prediction models.</li>
 <li>The keyboard learns your words and the way you type, on the device only; everything can be erased in one tap.</li>
 <li>Your contacts' names can be suggested if you allow it (optional permission).</li>
 <li>Dictionaries can be updated without reinstalling the app, from a signed file that is verified before use.</li>
 <li>No ads, no analytics, no proprietary library.</li>
 </ul>
 
-Source code under the Apache 2.0 license. The dictionaries keep their own license (Lexique, Grammalecte, SCOWL, Tatoeba): see the NOTICE file in the repository.
+Source code under the Apache 2.0 license. The dictionaries keep their own license (Lexique, Grammalecte, SCOWL, Tatoeba); the prediction and glide models are under CC BY-SA 4.0: see the NOTICE file in the repository.
