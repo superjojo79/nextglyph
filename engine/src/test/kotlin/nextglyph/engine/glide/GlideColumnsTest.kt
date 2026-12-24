@@ -1,4 +1,4 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -76,11 +76,11 @@ class GlideColumnsTest {
             val set = GlideFixtures.set("en", "as" to 10L, "hello" to 10L, "help" to 10L)
             val network = GlideNetwork.load(GlideFixtures.tinyModel())
             val trace = GlideFixtures.ideal("help")
-            val decoder = GlideDecoder(set, GlideFixtures.layout, GlideConfig(startRadius = 20.0, endRadius = 20.0, margin = 1e3), network = network)
+            val config = GlideDecoding(startRadius = 20.0, endRadius = 20.0, margin = 1e3)
+            val columns = LearnedColumns(network.logProbabilities(trace, GlideFixtures.layout.letterCentres), config.keyBonus)
 
-            val found = decoder.decode(trace).associateBy { it.key }
+            val found = GlideDecoder(set, config).decode(trace, columns, GlideFixtures.layout).associateBy { it.key }
 
-            val columns = LearnedColumns(network.logProbabilities(trace, List(26) { GlideFixtures.layout.centre(it) }), GlideConfig().keyBonus)
             val expected = columns.cost(columns.extend(columns.first(0), 0, 's' - 'a'))
             assertThat(found.getValue("as").spatial).isCloseTo(expected, offset(1e-9))
         }

@@ -1,5 +1,13 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideColumns
+import nextglyph.engine.glide.GlideContext
+import nextglyph.engine.glide.GlideDecoder
+import nextglyph.engine.glide.GlideLayout
+import nextglyph.engine.glide.GlideNetwork
+import nextglyph.engine.glide.GlideResult
+import nextglyph.engine.glide.LearnedColumns
+import nextglyph.engine.glide.Point
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.ngram.NgramModel
 import java.util.concurrent.Callable
@@ -21,6 +29,14 @@ data class Proportion(val value: Double, val low: Double, val high: Double, val 
 /** Latence d'un décodage (avec reclassement), en millisecondes. */
 data class Latency(val median: Double, val p95: Double, val count: Int)
 
+/** Colonnes de [trace] : celles du [network] appris, sinon les colonnes géométriques de G1. */
+internal fun glideColumns(trace: List<Point>, layout: GlideLayout, config: GlideConfig, network: GlideNetwork?): GlideColumns =
+    if (network == null) {
+        GeometricColumns(trace, layout, config)
+    } else {
+        LearnedColumns(network.logProbabilities(trace, layout.letterCentres), config.keyBonus)
+    }
+
 /** Exécute le décodeur sur des saisies et résume les résultats. */
 class GlideEvaluation(
     private val lexicons: LexiconSet,
@@ -30,12 +46,12 @@ class GlideEvaluation(
     private val network: GlideNetwork? = null,
 ) {
 
-    private fun decoder() = GlideDecoder(lexicons, layout, config, network = network)
+    private fun decoder() = GlideDecoder(lexicons, config.decoding())
 
     private fun context() = model?.let { GlideContext(it, config.lambda) }
 
     private fun outcome(decoder: GlideDecoder, context: GlideContext?, sample: GlideSample): GlideOutcome {
-        val candidates = decoder.decode(sample.trace)
+        val candidates = decoder.decode(sample.trace, glideColumns(sample.trace, layout, config, network), layout)
         val plain = decoder.rank(candidates)
         val ranked = decoder.rank(candidates, sample.previous, context)
         return GlideOutcome(sample, rankOf(plain, sample.target), rankOf(ranked, sample.target), ranked.firstOrNull()?.key, decoder.exhausted)

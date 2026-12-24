@@ -1,0 +1,4 @@
+• Corrections automatiques plus prudentes : moins de mots changés à tort.
+• Saisie par glissement (expérimentale, désactivée par défaut), pensée pour le français et l'anglais.
+• Prédiction neuronale (bêta, désactivée par défaut) : ajout de l'anglais, espagnol à télécharger ; elle aide aussi à corriger.
+• Mode extrême : le clavier apprend vos frappes pour chaque disposition.

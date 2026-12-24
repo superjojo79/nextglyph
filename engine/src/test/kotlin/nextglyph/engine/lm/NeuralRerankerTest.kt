@@ -36,6 +36,17 @@ class NeuralRerankerTest {
         }
 
         @Test
+        fun `le juge reçoit la probabilité de chaque texte après le contexte`() {
+            val (pa, pab) = reranker().contextProbabilities(listOf("a", "ab"))
+
+            // Les deux mots ne diffèrent que du biais : le rapport vaut e³.
+            assertThat(pab / pa).isCloseTo(exp(3.0), offset(1e-2))
+            assertThat(pab).isGreaterThan(pa).isLessThanOrEqualTo(1.0)
+            assertThat(reranker().contextProbabilities(listOf("!?")).single()).isCloseTo(1e-7, offset(1e-12))
+            assertThat(reranker().contextProbabilities(emptyList())).isEmpty()
+        }
+
+        @Test
         fun `les mots sont découpés comme à l'entraînement`() {
             assertThat(LmWords.split("J’ai vu l'arbre, 12 fois ; aujourd'hui !"))
                 .containsExactly("j'", "ai", "vu", "l'", "arbre", BpeEncoder.NUMBER_TOKEN, "fois", "aujourd'hui")

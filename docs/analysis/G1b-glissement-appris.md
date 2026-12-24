@@ -2,6 +2,8 @@
 
 Issue #31, 23 décembre 2026. Suite de [G1](G1-glissement.md). Code : `tools/glide` (entraînement) et `nextglyph.tools.analysis.glide` (mesure). Rien n'est changé dans le clavier.
 
+> Les poids de `tools/glide/model` sont depuis ceux de [G1c](G1c-glissement-francais.md). Ceux de cette mesure sont dans le commit `b4db8fc`.
+
 ## Question
 
 Un petit modèle entraîné sur les vrais tracés du jeu FUTO (licence MIT) fait-il passer le critère de G1 ? Le critère n'a pas changé : le bon mot premier dans au moins **85 %** des cas et parmi les trois premiers dans au moins **94 %**, avec le mot précédent comme contexte.

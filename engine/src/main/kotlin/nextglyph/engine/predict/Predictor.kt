@@ -1,5 +1,7 @@
 package nextglyph.engine.predict
 
+import nextglyph.engine.edit.ShiftState
+import nextglyph.engine.glide.GlideWord
 import nextglyph.engine.input.EditOperation
 import nextglyph.engine.input.TextEdit
 import nextglyph.engine.layout.KeyboardLayout
@@ -9,6 +11,7 @@ import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.noisy.NoisyCorrector
+import nextglyph.engine.predict.noisy.NoisyVerdict
 import nextglyph.engine.text.TextNormalizer
 import nextglyph.engine.text.WordPrefix
 import java.util.Locale
@@ -53,6 +56,9 @@ class Predictor(
     cacheSize: Int = 0,
     private val blockedAutocommit: (String) -> Boolean = { false },
 ) {
+    /** Lexiques reçus, par code de langue, sans les inversions ajoutées (lus par la saisie par glissement). */
+    val lexicons: Map<String, LexiconSet> = LinkedHashMap(lexicons)
+
     /** Codes des langues actives. */
     val languages: List<String> = lexicons.keys.toList()
 
@@ -239,9 +245,12 @@ class Predictor(
         } else {
             null
         }
+        // Juge neuronal (issue #105) : l'a priori des mots de la langue de la phrase est repris d'après la phrase. Sans
+        // avis (pas de modèle, ou pas encore calculé), le décodeur décide seul.
+        val weighed = judged?.let { inContext(it, ranker, raw, sentenceSet, active, activeWeights) }
         // Une élision sans apostrophe (`simportant`) n'est pas une lettre en trop : le décodeur s'abstient et le
         // moteur ne l'ampute pas non plus.
-        val verdict = judged?.takeUnless { isElided(key, it.word, weights) }
+        val verdict = weighed?.takeUnless { isElided(key, it.word, weights) }
         val noisyFix = verdict?.takeIf { it.posterior >= settings.prudence.noisyThreshold && !blockedAutocommit(it.word) }
             ?.let { Candidate(it.word, display.forCandidate(raw, it.word, active, sentenceSet, activeWeights), it.posterior) }
             ?.takeIf { !isRejected(raw, it.text) }
@@ -295,6 +304,28 @@ class Predictor(
         // Faute probable laissée telle quelle (correction retenue ou sous le seuil) : à ne pas apprendre aussitôt.
         val held = case == SpaceCase.LITERAL && verdict != null && (dominant || verdict.posterior >= HELD_POSTERIOR)
         return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span, held)
+    }
+
+    /**
+     * [verdict] repris par le juge neuronal. Seuls les mots connus de la langue de la phrase lui sont soumis : le modèle
+     * ignore les autres langues et les pénaliserait à tort. Le texte tapé [raw] l'est aussi : le modèle peut attendre un
+     * mot que le lexique n'a pas.
+     */
+    private fun inContext(
+        verdict: NoisyVerdict,
+        ranker: CandidateRanker?,
+        raw: String,
+        sentenceSet: LexiconSet,
+        active: List<LexiconSet>,
+        activeWeights: List<Double>,
+    ): NoisyVerdict {
+        if (ranker == null) return verdict
+        val words = verdict.ranked.map { it.word }.filter(sentenceSet::containsKey)
+        if (words.isEmpty()) return verdict
+        val probabilities = ranker.contextProbabilities(words.map { display.forCandidate(raw, it, active, sentenceSet, activeWeights) } + raw)
+        // Avis incomplet ou incohérent : ignoré.
+        if (probabilities == null || probabilities.size != words.size + 1 || probabilities.any { !(it >= 0.0 && it <= 1.0) }) return verdict
+        return verdict.withContext(words.zip(probabilities).toMap(), config.noisy.judgeWeight, probabilities.last())
     }
 
     /** [key] est [word] précédé d'une élision française à laquelle manque l'apostrophe. */
@@ -376,7 +407,11 @@ class Predictor(
      */
     private fun contextWord(text: CharSequence?, raw: String): String? {
         if (text == null || raw.isEmpty() || !text.endsWith(raw)) return null
-        val space = text.length - raw.length - 1
+        return wordBeforeSpace(text, text.length - raw.length - 1)
+    }
+
+    /** Le mot qui précède l'espace ordinaire à l'indice [space] de [text], aux conditions de [contextWord]. */
+    private fun wordBeforeSpace(text: CharSequence, space: Int): String? {
         if (space < 1 || text[space] != ' ') return null
         var start = space
         while (start > 0 && text[start - 1].isLetter()) start--
@@ -389,6 +424,38 @@ class Predictor(
             if (joiner in APOSTROPHES && !endsWithElision(text, start - 1)) return null
         }
         return word.takeUnless { Confusions.isTechnical(text.subSequence(0, space), it) }
+    }
+
+    /**
+     * Mot précédent d'un glissement, en minuscules, pour le curseur qui suit [text] : le mot qui précède l'unique espace
+     * finale, ou une élision collée (`l'`) que [knows] reconnaît ; `null` sinon.
+     */
+    internal fun glidePrevious(text: CharSequence?, knows: (String) -> Boolean): String? {
+        if (text.isNullOrEmpty()) return null
+        if (text.last() == ' ') return wordBeforeSpace(text, text.length - 1)?.lowercase(Locale.ROOT)
+        val last = text.length - 1
+        if (text[last] !in APOSTROPHES || !endsWithElision(text, last)) return null
+        var start = last
+        while (start > 0 && text[start - 1].isLetter()) start--
+        return (text.substring(start, last).lowercase(Locale.ROOT) + "'").takeIf(knows)
+    }
+
+    /**
+     * Forme affichée du mot glissé [word], comme une suggestion ; [shift] : initiale majuscule pour
+     * [ShiftState.ONCE], tout en capitales pour [ShiftState.LOCKED].
+     */
+    fun glideText(word: GlideWord, language: LanguageState, shift: ShiftState): String {
+        requireLanguages(language)
+        val weights = languageWeights(language)
+        val active = sets.filterIndexed { i, _ -> weights[i] > 0.0 }
+        val sentenceSet = sets[languages.indexOf(language.sentenceLanguage)]
+        val rest = word.key.removePrefix(word.elision)
+        val text = word.elision + display.forCandidate("", rest, active, sentenceSet, weights.filter { it > 0.0 })
+        return when (shift) {
+            ShiftState.OFF -> text
+            ShiftState.ONCE -> text.replaceFirstChar { it.titlecase(Locale.ROOT) }
+            ShiftState.LOCKED -> text.uppercase(Locale.ROOT)
+        }
     }
 
     /** Vrai si les lettres qui précèdent l'apostrophe en [apostrophe] sont une élision (`qu'`, `l'`). */

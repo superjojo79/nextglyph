@@ -1,5 +1,6 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideDecoding
 import nextglyph.engine.predict.PredictionConfig
 import nextglyph.tools.analysis.noisy.ContextPrior
 
@@ -62,6 +63,10 @@ data class GlideConfig(
         require(replicates >= 1) { "Au moins un tirage est nécessaire ($replicates)." }
         require(threads >= 1) { "Au moins un fil est nécessaire ($threads)." }
     }
+
+    /** Les réglages du décodage seuls, pour le décodeur du moteur. */
+    fun decoding(): GlideDecoding =
+        GlideDecoding(points, keyBonus, spatialScale, priorWeight, startRadius, endRadius, beam, margin, budget, rescored, lambda, engine)
 
     /** Réglage témoin : élagage beaucoup plus large, pour mesurer ce que coûte celui de [this]. */
     fun wide(): GlideConfig = copy(beam = beam * WIDER, margin = margin * 2, budget = budget * WIDER * 2, startRadius = startRadius * 2, endRadius = endRadius * 2)

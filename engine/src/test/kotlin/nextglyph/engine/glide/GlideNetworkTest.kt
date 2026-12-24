@@ -1,8 +1,7 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
-import nextglyph.tools.analysis.AnalysisException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.data.Offset.offset
@@ -27,7 +26,7 @@ class GlideNetworkTest {
         bytes.copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(5 + 4 * index, value) }
 
     private fun refused(bytes: ByteArray, reason: String) {
-        assertThatThrownBy { GlideNetwork.load(bytes) }.isInstanceOf(AnalysisException::class.java).hasMessageContaining(reason)
+        assertThatThrownBy { GlideNetwork.load(bytes) }.isInstanceOf(GlideFormatException::class.java).hasMessageContaining(reason)
     }
 
     @Nested

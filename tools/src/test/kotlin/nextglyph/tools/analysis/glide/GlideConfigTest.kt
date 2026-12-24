@@ -1,5 +1,6 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideDecoding
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
@@ -21,6 +22,15 @@ class GlideConfigTest {
             assertThat(wide.startRadius).isEqualTo(config.startRadius * 2)
             assertThat(wide.endRadius).isEqualTo(config.endRadius * 2)
             assertThat(wide.keyWeight).isEqualTo(config.keyWeight)
+        }
+
+        @Test
+        fun `les réglages du décodage sont repris tels quels`() {
+            val config = GlideConfig.learned()
+
+            assertThat(config.decoding()).isEqualTo(GlideDecoding())
+            assertThat(GlideConfig(points = 5, beam = 7, budget = 8, rescored = 9, lambda = 0.1, margin = 2.0).decoding())
+                .isEqualTo(GlideDecoding(5, 0.7, 0.4, 0.5, 2.0, 2.0, 7, 2.0, 8, 9, 0.1))
         }
 
         @Test

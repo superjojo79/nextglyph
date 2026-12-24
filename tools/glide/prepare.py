@@ -1,6 +1,7 @@
 """Convertit les tracés FUTO en tableaux compacts : 64 points par tracé, en unités de touche, et touches à atteindre.
 
-Usage : python prepare.py. Sorties : data/train.npz et data/dev.npz.
+Usage : python prepare.py. Sorties : data/train.npz, data/dev.npz (anglais) et data/other.npz (allemand et espagnol,
+jamais vus à l'entraînement : ils disent si le modèle sort de l'anglais sans regarder le français de la mesure).
 
 Aucun tracé de mesure n'entre dans l'entraînement : ni test.jsonl, ni le français de swipe5, ni aucune autre saisie des
 sessions qu'on y trouve. L'anglais QWERTY de swipe5 reste au réglage du décodeur (Kotlin).
@@ -19,6 +20,7 @@ POINTS, MAX_LABELS, MAX_KEYS = 64, 24, 64
 SCALE = np.array([10.0, 3 * 1.2])  # mêmes unités que GlideConfig (10 colonnes, 3 rangées de hauteur 1,2)
 SENTINEL = 1000  # le jeu marque d'une distance d'environ 100 000 les tracés sans rapport avec le mot
 CHUNK = 4000
+OTHER_LANGUAGES = ("de", "es")
 
 
 def load_layouts():
@@ -56,12 +58,13 @@ def resample(path, count=POINTS):
     return np.stack([np.interp(wanted, lengths, path[:, axis]) for axis in (0, 1)], axis=1)
 
 
-def convert(lines, names, layouts, excluded):
+def convert(lines, names, layouts, excluded, languages):
     traces, targets, ids, skipped = [], [], [], 0
     for line in lines:
         row = json.loads(line)
         layout = row.get("layout", "qwerty")
-        held_out = "layout" in row and layout == "qwerty" and row["language"] == "en"
+        language = row.get("language", "en")
+        held_out = ("layout" in row and layout == "qwerty" and language == "en") or (languages and language not in languages)
         if row["session"] in excluded or held_out or row.get("dual_finger") or row["distance"] > SENTINEL:
             skipped += 1
             continue
@@ -80,17 +83,20 @@ def convert(lines, names, layouts, excluded):
 
 
 def held_out_sessions():
-    sessions = set()
+    """Sessions de la mesure, puis sessions du jeu de validation allemand et espagnol."""
+    sessions, validation = set(), set()
     for name in ("test.jsonl", "swipe5.jsonl"):
         with (DATA / name).open(encoding="utf-8") as stream:
             for line in stream:
                 row = json.loads(line)
                 if name == "test.jsonl" or row["language"] == "fr":
                     sessions.add(row["session"])
-    return sessions
+                elif row["language"] in OTHER_LANGUAGES:
+                    validation.add(row["session"])
+    return sessions, validation
 
 
-def build(files, output, layouts, excluded):
+def build(files, output, layouts, excluded, languages=()):
     names = list(layouts)
     traces, targets, ids, skipped = [], [], [], 0
     with ProcessPoolExecutor() as pool:
@@ -100,7 +106,7 @@ def build(files, output, layouts, excluded):
                 while True:
                     lines = list(islice(stream, CHUNK))
                     if lines:
-                        pending.append(pool.submit(convert, lines, names, layouts, excluded))
+                        pending.append(pool.submit(convert, lines, names, layouts, excluded, languages))
                     # File d'attente bornée : le fichier de 5 Go ne tient pas en mémoire.
                     while pending and (len(pending) > 16 or not lines):
                         part = pending.pop(0).result()
@@ -124,8 +130,9 @@ def build(files, output, layouts, excluded):
 
 def main():
     layouts = load_layouts()
-    excluded = held_out_sessions()
-    build(["train.jsonl", "swipe5.jsonl"], "train.npz", layouts, excluded)
+    excluded, validation = held_out_sessions()
+    build(["train.jsonl", "swipe5.jsonl"], "train.npz", layouts, excluded | validation)
+    build(["swipe5.jsonl"], "other.npz", layouts, excluded, OTHER_LANGUAGES)
     build(["dev.jsonl"], "dev.npz", layouts, excluded)
 
 

@@ -1,5 +1,7 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideFormatException
+import nextglyph.engine.glide.GlideNetwork
 import nextglyph.engine.lexicon.LexiconFormatException
 import nextglyph.engine.ngram.NgramFormatException
 import nextglyph.tools.analysis.AnalysisException
@@ -51,6 +53,9 @@ object AnalyzeGlideCli {
             out.println("Résultats écrits dans $output")
             EXIT_OK
         } catch (e: AnalysisException) {
+            err.println(e.message)
+            EXIT_FAILURE
+        } catch (e: GlideFormatException) {
             err.println(e.message)
             EXIT_FAILURE
         } catch (e: LexiconFormatException) {

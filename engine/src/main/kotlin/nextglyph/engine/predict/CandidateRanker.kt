@@ -10,4 +10,11 @@ fun interface CandidateRanker {
      * décide alors seul. Ne doit pas bloquer le fil de saisie.
      */
     fun rank(candidates: List<Candidate>): List<Candidate>?
+
+    /**
+     * Juge de la correction automatique (issue #105) : `P(texte | phrase)` de chacun des [texts], dans l'ordre, ou
+     * `null` s'il n'est pas disponible : le décodeur à canal bruité décide alors seul. Ne doit pas bloquer le fil de
+     * saisie.
+     */
+    fun contextProbabilities(texts: List<String>): List<Double>? = null
 }

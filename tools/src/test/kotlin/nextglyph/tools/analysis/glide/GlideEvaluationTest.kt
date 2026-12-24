@@ -1,5 +1,6 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.Point
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested

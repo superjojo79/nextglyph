@@ -35,6 +35,14 @@ class KeyboardSettingsTest {
         }
 
         @Test
+        fun `la saisie par glissement est désactivée par défaut et s'active`() {
+            assertThat(KeyboardSettings().glide).isFalse()
+            assertThat(read().glide).isFalse()
+            assertThat(read(KeyboardSettings.KEY_GLIDE to true).glide).isTrue()
+            assertThat(read(KeyboardSettings.KEY_GLIDE to "oui").glide).isFalse()
+        }
+
+        @Test
         fun `la disposition alphabétique du mode extrême est lue`() {
             val settings = read(KeyboardSettings.KEY_EXTREME_LAYOUT to "alphabetic")
 
@@ -112,7 +120,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(18).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(19).doesNotHaveDuplicates()
         }
 
         @Test
