@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -33,10 +34,13 @@ import nextglyph.engine.extreme.ExtremeCells
 import nextglyph.engine.extreme.ExtremeConfig
 import nextglyph.engine.extreme.ExtremeDecoding
 import nextglyph.engine.extreme.ExtremeKeyboard
+import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.extreme.ExtremeLayouts
 import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.extreme.ProtectedLetters
+import nextglyph.engine.glide.GlideGesture
+import nextglyph.engine.glide.GlideTrace
 import nextglyph.engine.input.DragSteps
 import nextglyph.engine.input.NavKey
 import nextglyph.engine.input.NavLayout
@@ -79,6 +83,7 @@ import kotlin.math.min
  * - **Gestes** (§5.9) : glisser vers le haut sur une lettre → majuscule ; appui long → menu (accents,
  *   ponctuation rapide sur `?123`, langues sur l'espace, symboles voisins, `⇪` sur `ABC`), choix en
  *   glissant puis en levant le doigt.
+ * - **Glissement** (§5.16, facultatif) : le tracé est suivi et dessiné ici, lu par le service une fois le doigt levé.
  * - **Accessibilité** (§13) : avec TalkBack, disposition au repos ; animations selon `ANIMATOR_DURATION_SCALE`.
  * - **Dessin** : aucune allocation dans [onDraw] (libellés, tailles et peintures préparés hors du dessin).
  */
@@ -125,6 +130,12 @@ class KeyboardView(context: Context) : View(context) {
 
         /** Glisser vers la gauche depuis ⌫ (§5.9) : effacer le mot précédent, une fois par pas. */
         fun onDeleteWord()
+
+        /**
+         * Glissement terminé (§5.16) : [trace] est le tracé du doigt levé, [upKey] la lettre de départ si c'est un trait vers
+         * le haut, qui peut vouloir dire sa majuscule.
+         */
+        fun onGlide(trace: GlideTrace, upKey: Key?)
     }
 
     var listener: Listener? = null
@@ -139,6 +150,14 @@ class KeyboardView(context: Context) : View(context) {
             field = value
             applyRestOnly()
             invalidate()
+        }
+
+    /** Saisie par glissement (§5.16) permise : réglage actif, modèle chargé et champ qui compose des mots. */
+    var glideAllowed: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) cancelGlide()
         }
 
     /** Langues actives (menu de l'espace). */
@@ -279,6 +298,14 @@ class KeyboardView(context: Context) : View(context) {
         color = focusColor
     }
     private val focusRect = android.graphics.Rect()
+    private val glidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = GLIDE_STROKE_DP * resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = focusColor
+        alpha = GLIDE_ALPHA
+    }
 
     // Libellés préparés hors du dessin : minuscules et majuscules, par rangée puis par touche.
     private var lowerLabels: Array<Array<String>> = emptyArray()
@@ -310,6 +337,15 @@ class KeyboardView(context: Context) : View(context) {
     private var barPointer = NONE
     private var barPressed = NONE
     private var barLongPressed = false
+
+    /**
+     * Glissement suivi (§5.16) : le tracé, en mémoire seulement jusqu'au lever du doigt, son pointeur et son dessin.
+     * [ignoredPointers] : doigts posés pendant un glissement ou dont le glissement a été abandonné ; ils ne tapent rien.
+     */
+    private val glide = GlideGesture()
+    private val glidePath = Path()
+    private var glidePointer = NONE
+    private var ignoredPointers = 0
 
     /** Un doigt est posé sur le clavier : ce qu'il vise ne doit pas changer sous lui. */
     var isTouched = false
@@ -587,6 +623,7 @@ class KeyboardView(context: Context) : View(context) {
         letters.reset()
         extreme?.reset()
         free = FreeMode.MAGIC
+        cancelGlide()
         closePopup()
         pressedRow.fill(NONE)
         pressedKey.fill(NONE)
@@ -797,6 +834,10 @@ class KeyboardView(context: Context) : View(context) {
         if (gridPanel === clipPanel) return
         closePopup()
         cancelPendingPopup()
+        cancelGlide()
+        // Ouvert par un appui long sur `>` : son lever ira au panneau.
+        buttonPointer = NONE
+        buttonId = NONE
         cancelPointers(now())
         clipPanel.recents = clipTexts
         clipPanel.emptyText = context.getString(R.string.clipboard_empty)
@@ -813,6 +854,7 @@ class KeyboardView(context: Context) : View(context) {
         if (shown) {
             closePopup()
             cancelPendingPopup()
+            cancelGlide()
             cancelPointers(now())
             val panel = emojiPanel ?: EmojiPanel(loadEmoji()).also { emojiPanel = it }
             panel.recents = recentEmojis
@@ -1084,6 +1126,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         isTouched = false
+        cancelGlide()
         context.getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(explorationListener)
         cancelPointers(now())
         removeCallbacks(longPress)
@@ -1141,6 +1184,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun keysHeightPx(rows: Int): Float = rows * rowHeightPx + (rows - 1) * rowGapPx
 
     private fun rebuildGeometry() {
+        cancelGlide()
         pressedRow.fill(NONE)
         pressedKey.fill(NONE)
         displayedGeometry = null
@@ -1188,6 +1232,7 @@ class KeyboardView(context: Context) : View(context) {
                 drawKey(canvas, keys[k], r, k, left, top, right, frame.opacity(r, k), frame.labelScale(r, k))
             }
         }
+        if (glide.active) canvas.drawPath(glidePath, glidePaint)
         drawPopup(canvas)
         drawAccessibilityFocus(canvas)
         // Le dessin suivant n'est utile que si l'image peut changer (pas pendant le gel).
@@ -1504,6 +1549,18 @@ class KeyboardView(context: Context) : View(context) {
                 val id = event.getPointerId(index)
                 val x = event.getX(index)
                 val y = event.getY(index)
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    // Premier doigt : rien ne reste d'un geste dont le lever n'a pas été reçu (panneau ouvert entre-temps).
+                    ignoredPointers = 0
+                    clearGlide()
+                }
+                // Pendant un glissement, un autre doigt (paume, pouce) est ignoré jusqu'à son lever.
+                if (glide.active) {
+                    ignorePointer(id)
+                    return true
+                }
+                // Deux doigts posés : c'est de la frappe, pas un glissement.
+                cancelGlide()
                 if (y < barPx && popupItems.isEmpty() && fieldKeyboard.showsBar) {
                     val onToggle = x < drawerButtonPx
                     val onChip = !drawerOpen && chipPx > 0f && x >= width - chipPx
@@ -1556,6 +1613,10 @@ class KeyboardView(context: Context) : View(context) {
                     }
                 }
                 scheduleLongPress(id, decoded?.key, x, y)
+                if (keyboard.pointersDown == 1 && canGlideFrom(decoded?.key)) {
+                    glidePointer = id
+                    glide.start(x, y, width / KeyboardLayout.ROW_UNITS, rowHeightPx + rowGapPx)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 for (index in 0 until event.pointerCount) {
@@ -1572,6 +1633,7 @@ class KeyboardView(context: Context) : View(context) {
                         }
                         continue
                     }
+                    if (id == glidePointer && onGlideMove(event, index, id)) continue
                     if (id < MAX_POINTERS && onDrag(id, event.getX(index), event.getY(index))) continue
                     if (id == longPressPointer && movedTooFar(event.getX(index), event.getY(index))) cancelPendingPopup()
                     if (id < MAX_POINTERS && pressedRow[id] != NONE) {
@@ -1582,6 +1644,17 @@ class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val index = event.actionIndex
                 val id = event.getPointerId(index)
+                if (ignoredPointers and pointerBit(id) != 0) {
+                    ignoredPointers = ignoredPointers and pointerBit(id).inv()
+                    return true
+                }
+                if (id == glidePointer) {
+                    if (onGlideMove(event, index, id)) {
+                        finishGlide(id, now)
+                        return true
+                    }
+                    cancelGlide()
+                }
                 if (id == buttonPointer) {
                     val button = buttonId
                     val longPressed = buttonLongPressed
@@ -1659,6 +1732,8 @@ class KeyboardView(context: Context) : View(context) {
                 if (target != null) dispatch(target, swipeUp, if (swipeUp) null else offset)
             }
             MotionEvent.ACTION_CANCEL -> {
+                cancelGlide()
+                ignoredPointers = 0
                 pressedRow.fill(NONE)
                 pressedKey.fill(NONE)
                 downKey.fill(null)
@@ -1716,6 +1791,73 @@ class KeyboardView(context: Context) : View(context) {
         }
         return true
     }
+
+    /**
+     * Vrai si un glissement peut partir de [key] (§5.16) : une lettre du clavier affiché, sans TalkBack. En mode extrême, sur
+     * la seule disposition classique et tant que toutes les lettres sont là : en début de mot, ou `✦` verrouillé.
+     */
+    private fun canGlideFrom(key: Key?): Boolean {
+        if (!glideAllowed || touchExploration || symbolsShown || key?.kind != KeyKind.LETTER) return false
+        val extreme = extreme ?: return true
+        return fieldKeyboard.extremeKind == ExtremeLayoutKind.CLASSIC && (extreme.isWordStart || extreme.free == FreeMode.LOCKED)
+    }
+
+    /** Ajoute au tracé les positions reçues ; vrai si le geste est un glissement : la touche de départ n'est alors plus tapée. */
+    private fun onGlideMove(event: MotionEvent, index: Int, id: Int): Boolean {
+        val wasActive = glide.active
+        val known = if (wasActive) glide.count else 0
+        // Le lever du doigt répète la dernière position connue ; il n'a pas d'historique.
+        for (h in 0 until event.historySize) glide.add(event.getHistoricalX(index, h), event.getHistoricalY(index, h))
+        glide.add(event.getX(index), event.getY(index))
+        if (!glide.active) return false
+        if (!wasActive) {
+            cancelPendingPopup()
+            press(id, NONE, NONE)
+            glidePath.moveTo(glide.x(0), glide.y(0))
+        }
+        for (i in known until glide.count) glidePath.lineTo(glide.x(i), glide.y(i))
+        invalidate()
+        return true
+    }
+
+    /** Doigt [id] levé à la fin d'un glissement : le tracé est transmis, puis oublié par la vue. */
+    private fun finishGlide(id: Int, now: Long) {
+        // Les touches visées sont celles affichées, figées depuis l'appui ; en mode extrême, elles ne bougent pas.
+        val geometry = if (activeExtreme() != null) restGeometry else displayedGeometry
+        val trace = geometry?.let { glide.trace(it, layerTopPx) }
+        val upKey = if (glide.isUpStroke) downKey.getOrNull(id) else null
+        clearGlide()
+        if (id < MAX_POINTERS) {
+            downKey[id] = null
+            drags[id] = null
+        }
+        pointerUp(now)
+        invalidate()
+        if (trace != null) listener?.onGlide(trace, upKey)
+    }
+
+    /** Abandonne le glissement en cours ; s'il était commencé, son doigt ne tapera rien en se levant. */
+    private fun cancelGlide() {
+        if (glide.active) {
+            ignorePointer(glidePointer)
+            pointerUp(now())
+            invalidate()
+        }
+        clearGlide()
+    }
+
+    private fun clearGlide() {
+        glidePointer = NONE
+        glide.clear()
+        glidePath.reset()
+    }
+
+    private fun ignorePointer(id: Int) {
+        ignoredPointers = ignoredPointers or pointerBit(id)
+    }
+
+    /** Bit de l'identifiant de pointeur [id] (au plus 31 sous Android). */
+    private fun pointerBit(id: Int): Int = 1 shl id
 
     /**
      * Annonce à l'écouteur la frappe de lettre ([x], [y]) du mode extrême (§5.15, issue #106) : décodée comme [decoded], dans la
@@ -1805,6 +1947,7 @@ class KeyboardView(context: Context) : View(context) {
         val key = longPressKey ?: return
         val items = popupFor(key)
         if (items.isEmpty()) return
+        cancelGlide()
         popupItems = items
         popupPointer = longPressPointer
         val wide = items.any { it.label.length > 2 }
@@ -1925,5 +2068,9 @@ class KeyboardView(context: Context) : View(context) {
         /** Touches qui réagissent au glissement vers le haut. */
         private val SWIPE_UP_KINDS = setOf(KeyKind.LETTER, KeyKind.SPACE)
         private const val FOCUS_STROKE_DP = 3f
+
+        /** Trait du glissement (§5.16). */
+        private const val GLIDE_STROKE_DP = 5f
+        private const val GLIDE_ALPHA = 150
     }
 }

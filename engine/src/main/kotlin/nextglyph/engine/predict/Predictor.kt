@@ -1,5 +1,7 @@
 package nextglyph.engine.predict
 
+import nextglyph.engine.edit.ShiftState
+import nextglyph.engine.glide.GlideWord
 import nextglyph.engine.input.EditOperation
 import nextglyph.engine.input.TextEdit
 import nextglyph.engine.layout.KeyboardLayout
@@ -54,6 +56,9 @@ class Predictor(
     cacheSize: Int = 0,
     private val blockedAutocommit: (String) -> Boolean = { false },
 ) {
+    /** Lexiques reçus, par code de langue, sans les inversions ajoutées (lus par la saisie par glissement). */
+    val lexicons: Map<String, LexiconSet> = LinkedHashMap(lexicons)
+
     /** Codes des langues actives. */
     val languages: List<String> = lexicons.keys.toList()
 
@@ -402,7 +407,11 @@ class Predictor(
      */
     private fun contextWord(text: CharSequence?, raw: String): String? {
         if (text == null || raw.isEmpty() || !text.endsWith(raw)) return null
-        val space = text.length - raw.length - 1
+        return wordBeforeSpace(text, text.length - raw.length - 1)
+    }
+
+    /** Le mot qui précède l'espace ordinaire à l'indice [space] de [text], aux conditions de [contextWord]. */
+    private fun wordBeforeSpace(text: CharSequence, space: Int): String? {
         if (space < 1 || text[space] != ' ') return null
         var start = space
         while (start > 0 && text[start - 1].isLetter()) start--
@@ -415,6 +424,38 @@ class Predictor(
             if (joiner in APOSTROPHES && !endsWithElision(text, start - 1)) return null
         }
         return word.takeUnless { Confusions.isTechnical(text.subSequence(0, space), it) }
+    }
+
+    /**
+     * Mot précédent d'un glissement, en minuscules, pour le curseur qui suit [text] : le mot qui précède l'unique espace
+     * finale, ou une élision collée (`l'`) que [knows] reconnaît ; `null` sinon.
+     */
+    internal fun glidePrevious(text: CharSequence?, knows: (String) -> Boolean): String? {
+        if (text.isNullOrEmpty()) return null
+        if (text.last() == ' ') return wordBeforeSpace(text, text.length - 1)?.lowercase(Locale.ROOT)
+        val last = text.length - 1
+        if (text[last] !in APOSTROPHES || !endsWithElision(text, last)) return null
+        var start = last
+        while (start > 0 && text[start - 1].isLetter()) start--
+        return (text.substring(start, last).lowercase(Locale.ROOT) + "'").takeIf(knows)
+    }
+
+    /**
+     * Forme affichée du mot glissé [word], comme une suggestion ; [shift] : initiale majuscule pour
+     * [ShiftState.ONCE], tout en capitales pour [ShiftState.LOCKED].
+     */
+    fun glideText(word: GlideWord, language: LanguageState, shift: ShiftState): String {
+        requireLanguages(language)
+        val weights = languageWeights(language)
+        val active = sets.filterIndexed { i, _ -> weights[i] > 0.0 }
+        val sentenceSet = sets[languages.indexOf(language.sentenceLanguage)]
+        val rest = word.key.removePrefix(word.elision)
+        val text = word.elision + display.forCandidate("", rest, active, sentenceSet, weights.filter { it > 0.0 })
+        return when (shift) {
+            ShiftState.OFF -> text
+            ShiftState.ONCE -> text.replaceFirstChar { it.titlecase(Locale.ROOT) }
+            ShiftState.LOCKED -> text.uppercase(Locale.ROOT)
+        }
     }
 
     /** Vrai si les lettres qui précèdent l'apostrophe en [apostrophe] sont une élision (`qu'`, `l'`). */

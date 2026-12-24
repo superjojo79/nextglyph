@@ -1,5 +1,11 @@
 package nextglyph.tools.analysis.glide
 
+import nextglyph.engine.glide.GlideCandidate
+import nextglyph.engine.glide.GlideContext
+import nextglyph.engine.glide.GlideDecoder
+import nextglyph.engine.glide.GlideGeometry
+import nextglyph.engine.glide.GlideLayout
+import nextglyph.engine.glide.Point
 import nextglyph.engine.lexicon.LexiconSet
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -15,14 +21,24 @@ class GlideDecoderTest {
         const val S = 32.0 / 3
     }
 
-    private fun decoder(set: LexiconSet, config: GlideConfig = GlideConfig(), nodeLimit: Int = 1_000) =
-        GlideDecoder(set, GlideFixtures.layout, config, nodeLimit)
+    /** Le décodeur du moteur sur les colonnes géométriques de G1. */
+    private class Geometric(val set: LexiconSet, val layout: GlideLayout, val config: GlideConfig) {
+        val engine = GlideDecoder(set, config.decoding())
+        val exhausted get() = engine.exhausted
+
+        fun decode(trace: List<Point>) = engine.decode(trace, GeometricColumns(trace, layout, config), layout)
+
+        fun rank(candidates: List<GlideCandidate>, previous: String? = null, context: GlideContext? = null) =
+            engine.rank(candidates, previous, context)
+    }
+
+    private fun decoder(set: LexiconSet, config: GlideConfig = GlideConfig()) = Geometric(set, GlideFixtures.layout, config)
 
     private val english = GlideFixtures.set("en", "hello" to 100L, "help" to 50L, "hero" to 20L, "he" to 500L, "a" to 900L)
 
     private val french = GlideFixtures.set("fr", "l'" to 1_000L, "amie" to 100L, "tu" to 100L, "c'est" to 500L, "cet" to 100L, "lamie" to 1L)
 
-    private fun GlideDecoder.keys(word: String) = decode(GlideFixtures.ideal(word)).map { it.key }
+    private fun Geometric.keys(word: String) = decode(GlideFixtures.ideal(word)).map { it.key }
 
     /** Disposition réduite à trois touches utiles : a (0,0), b (2,0), c (2,2). */
     private val triangle = GlideLayout(
@@ -42,7 +58,7 @@ class GlideDecoderTest {
     inner class HappyPath {
         @Test
         fun `la récurrence des colonnes suit le calcul à la main`() {
-            val trace = GlideDecoder(english, triangle, GlideConfig(keyWeight = 2.0, keyBonus = 0.0)).Trace(corner)
+            val trace = GeometricColumns(corner, triangle, GlideConfig(keyWeight = 2.0, keyBonus = 0.0))
 
             val first = trace.first(0)
             val second = trace.extend(first, 0, 1)
@@ -81,8 +97,6 @@ class GlideDecoderTest {
 
             val elided = found.getValue("l'amie")
             assertThat(elided.elision).isEqualTo("l'")
-            val weight = 0.5 * 1_000 / 100.0
-            assertThat(decoder.elisions.single().second).isCloseTo(ln(minOf(1.0, weight)), offset(1e-9))
             assertThat(elided.logUnigram).isCloseTo(ln(100.0 / 1_801), offset(0.01))
             assertThat(elided.spatial).isCloseTo(found.getValue("lamie").spatial, offset(1e-9))
             assertThat(found.keys.first()).isEqualTo("l'amie")
@@ -117,7 +131,7 @@ class GlideDecoderTest {
         fun `le bonus de touche favorise le mot le plus long quand les deux passent`() {
             val set = GlideFixtures.set("en", "ab" to 10L, "acb" to 10L)
             val trace = GlideGeometry.resample(listOf(Point(0.0, 0.0), Point(4.0, 0.0)), 32)
-            val keys = { bonus: Double -> GlideDecoder(set, bend, GlideConfig(keyBonus = bonus)).decode(trace).map { it.key } }
+            val keys = { bonus: Double -> Geometric(set, bend, GlideConfig(keyBonus = bonus)).decode(trace).map { it.key } }
 
             assertThat(keys(0.0)).containsExactly("ab", "acb")
             assertThat(keys(0.7)).containsExactly("acb", "ab")
@@ -135,7 +149,7 @@ class GlideDecoderTest {
         fun `le coût du trajet ne dépend pas du nombre de points`() {
             val cost = { n: Int ->
                 val trace = GlideGeometry.resample(listOf(Point(0.0, 1.0), Point(2.0, 1.0)), n)
-                GlideDecoder(english, triangle).Trace(trace).segment(0, 1).last()
+                GeometricColumns(trace, triangle, GlideConfig()).segment(0, 1).last()
             }
 
             for (n in listOf(5, 32, 64)) assertThat(cost(n)).isCloseTo(32.0, offset(1e-9))
@@ -145,7 +159,7 @@ class GlideDecoderTest {
         fun `une touche franchie entre deux points n'est pas manquée`() {
             val trace = listOf(Point(1.0, 0.0), Point(3.0, 0.0), Point(5.0, 0.0))
 
-            val kd = GlideDecoder(english, bend).Trace(trace).key(2)
+            val kd = GeometricColumns(trace, bend, GlideConfig()).key(2)
 
             // c (2 ; 0,2) : le demi-segment 1→2 du premier point passe dessous.
             assertThat(kd.toList()).usingElementComparator(close).containsExactly(0.04, 0.04, 4.04)
@@ -161,13 +175,6 @@ class GlideDecoderTest {
             assertThat(best(10_000).elision).isEmpty()
             assertThat(best(10_000).logUnigram).isCloseTo(ln(10_000.0 / 10_200), offset(0.01))
             assertThat(best(1).elision).isEqualTo("l'")
-        }
-
-        @Test
-        fun `le poids d'une élision rare est sa part des initiales admises`() {
-            val set = GlideFixtures.set("fr", "l'" to 10L, "amie" to 100L, "tu" to 300L)
-
-            assertThat(decoder(set).elisions.single().second).isCloseTo(ln(0.1), offset(0.01))
         }
 
         @Test
@@ -187,7 +194,7 @@ class GlideDecoderTest {
 
         @Test
         fun `chaque segment a ses propres sommes`() {
-            val trace = GlideDecoder(english, triangle).Trace(corner)
+            val trace = GeometricColumns(corner, triangle, GlideConfig())
 
             val direct = trace.segment(0, 1).toList()
 
@@ -210,19 +217,7 @@ class GlideDecoderTest {
             val set = GlideFixtures.set("en", "ab" to 10L)
             val trace = listOf(Point(-2.0, 0.0), Point(1.0, 0.0), Point(4.0, 0.0))
 
-            assertThat(GlideDecoder(set, triangle).decode(trace).map { it.key }).containsExactly("ab")
-        }
-
-        @Test
-        fun `un cache juste à sa limite n'est pas vidé`() {
-            val probe = decoder(english)
-            probe.keys("hello")
-            val decoder = decoder(english, nodeLimit = probe.cachedNodes)
-            decoder.keys("hello")
-
-            decoder.keys("a")
-
-            assertThat(decoder.cachedNodes).isGreaterThanOrEqualTo(probe.cachedNodes)
+            assertThat(Geometric(set, triangle, GlideConfig()).decode(trace).map { it.key }).containsExactly("ab")
         }
 
         @Test
@@ -238,11 +233,6 @@ class GlideDecoderTest {
         @Test
         fun `refuse un tracé d'un seul point`() {
             assertThatThrownBy { decoder(english).decode(listOf(Point(0.0, 0.0))) }.hasMessageContaining("deux points")
-        }
-
-        @Test
-        fun `refuse un cache sans nœud`() {
-            assertThatThrownBy { decoder(english, nodeLimit = 0) }.hasMessageContaining("nœud")
         }
 
         @Test
@@ -296,13 +286,6 @@ class GlideDecoderTest {
         }
 
         @Test
-        fun `sans élision dans la langue ni dans le lexique aucune n'est ajoutée`() {
-            assertThat(decoder(english).elisions).isEmpty()
-            assertThat(decoder(GlideFixtures.set("fr", "ami" to 10L)).elisions).isEmpty()
-            assertThat(decoder(GlideFixtures.set("fr", "tu" to 10L, "d'" to 1L)).elisions).isEmpty()
-        }
-
-        @Test
         fun `le faisceau, la marge, le budget et le reclassement bornent la recherche`() {
             val all = decoder(english).keys("help")
 
@@ -324,29 +307,6 @@ class GlideDecoderTest {
             val enough = decoder(english)
             enough.keys("help")
             assertThat(enough.exhausted).isFalse()
-        }
-
-        @Test
-        fun `le cache du trie est vidé au delà de sa limite`() {
-            val small = decoder(english, nodeLimit = 3)
-            small.keys("hello")
-            val filled = small.cachedNodes
-
-            val again = small.keys("hello")
-
-            assertThat(filled).isGreaterThan(3)
-            assertThat(small.cachedNodes).isEqualTo(filled)
-            assertThat(again.first()).isEqualTo("hello")
-        }
-
-        @Test
-        fun `le cache du trie est gardé sous sa limite`() {
-            val decoder = decoder(english)
-            decoder.keys("hello")
-            val filled = decoder.cachedNodes
-            decoder.keys("hero")
-
-            assertThat(decoder.cachedNodes).isGreaterThanOrEqualTo(filled)
         }
     }
 }

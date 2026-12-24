@@ -1,4 +1,4 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -9,7 +9,7 @@ import kotlin.math.ln
 
 class GlideContextTest {
 
-    private val model = GlideFixtures.model("de l' amie", "de l' amie", "de la mer")
+    private val model = GlideFixtures.model("de l' amie", "de la mer")
     private val unigram = ln(0.01)
     private val elided = GlideCandidate("l'amie", "l'", 0.0, unigram)
 

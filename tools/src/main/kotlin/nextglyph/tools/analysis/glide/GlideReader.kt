@@ -2,6 +2,7 @@ package nextglyph.tools.analysis.glide
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import nextglyph.engine.glide.Point
 import nextglyph.tools.analysis.AnalysisException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -67,7 +68,7 @@ object GlideReader {
         require(!data.isEmpty) { "tracé vide" }
         return data.map { element ->
             val p = element.asJsonObject
-            GlideLayout.scaled(field(p, "x").asDouble, field(p, "y").asDouble, config)
+            GlideFutoLayout.scaled(field(p, "x").asDouble, field(p, "y").asDouble, config)
         }
     }
 }

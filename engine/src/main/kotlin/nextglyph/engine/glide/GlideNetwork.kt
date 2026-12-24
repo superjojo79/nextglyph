@@ -1,7 +1,6 @@
-package nextglyph.tools.analysis.glide
+package nextglyph.engine.glide
 
 import nextglyph.engine.lm.QuantizedMatrix
-import nextglyph.tools.analysis.AnalysisException
 import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -101,7 +100,7 @@ class GlideNetwork private constructor(
             }
         }
 
-        /** @throws AnalysisException si [bytes] n'est pas un modèle valide. */
+        /** @throws GlideFormatException si [bytes] n'est pas un modèle valide. */
         fun load(bytes: ByteArray): GlideNetwork {
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             try {
@@ -129,7 +128,7 @@ class GlideNetwork private constructor(
             }
         }
 
-        private fun invalid(reason: String) = AnalysisException("Modèle de glissement invalide : $reason.")
+        private fun invalid(reason: String) = GlideFormatException("Modèle de glissement invalide : $reason.")
 
         private fun size(buffer: ByteBuffer): Int = buffer.int.also { if (it !in 1..MAX_SIZE) throw invalid("taille $it") }
 

@@ -14,6 +14,8 @@ import nextglyph.engine.edit.TextEditor
 import nextglyph.engine.extreme.ExtremeTapInfo
 import nextglyph.engine.extreme.FreeMode
 import nextglyph.engine.extreme.FreeModeState
+import nextglyph.engine.glide.GlideRequest
+import nextglyph.engine.glide.GlideWord
 import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.input.EditOperation
 import nextglyph.engine.input.EnterBehavior
@@ -183,6 +185,16 @@ class InputSession(
     private val wordTaps = ArrayList<TypedTap?>()
     private var editState = EditState.INITIAL
     private var undo: PendingUndo? = null
+
+    // Dernier mot glissé : affiché dans la barre et effacé par ⌫ tant que rien d'autre n'est fait.
+    private var glide: PendingGlide? = null
+
+    /**
+     * Vrai entre [beginGlide] et [onGlide] : un mot est attendu à l'endroit du curseur. Un déplacement du curseur, une
+     * sélection ou un autre champ y met fin : le mot écrirait ailleurs, ou par-dessus la sélection.
+     */
+    var awaitsGlide: Boolean = false
+        private set
     private var manualShift = ShiftState.OFF
     private var languageVersion = 0
     private var lastShiftTapMs: Long? = null
@@ -196,6 +208,24 @@ class InputSession(
     private val pending = ArrayDeque<Int>()
 
     private class PendingUndo(val token: UndoToken, val language: LanguageState)
+
+    /**
+     * @property lead espace ajoutée avant le mot (vide sinon) ; [word] le mot inséré, [trail] l'espace automatique.
+     * @property others les autres mots proposés, à gauche puis à droite.
+     * @property capital la lettre d'un trait vers le haut, en majuscule, à la place du mot de droite.
+     * @property language état de langue d'avant le glissement ; [edit] : état d'édition d'avant (espace automatique).
+     */
+    private class PendingGlide(
+        val lead: String,
+        val word: String,
+        val trail: String,
+        val others: List<String>,
+        val capital: String?,
+        val language: LanguageState,
+        val edit: EditState,
+    ) {
+        val inserted: String get() = lead + word + trail
+    }
 
     /**
      * Installe le prédicteur ; l'état de langue repart de [preferred] (§10.6), sauf s'il porte
@@ -286,9 +316,10 @@ class InputSession(
         this.field = field
         neural.values.forEach { it.clear() }
         finished = false
+        awaitsGlide = false
         composing = ""
         editState = EditState.INITIAL
-        undo = null
+        forgetUndo()
         shortcutUndo = null
         manualShift = ShiftState.OFF
         lastShiftTapMs = null
@@ -304,11 +335,12 @@ class InputSession(
         forgetTyped()
         neural.values.forEach { it.clear() }
         finished = true
+        awaitsGlide = false
         learning?.onWordAbandoned()
         forgetHeat()
         if (composing.isNotEmpty()) target.finishComposingText()
         composing = ""
-        undo = null
+        forgetUndo()
         pending.clear()
     }
 
@@ -332,6 +364,7 @@ class InputSession(
             }
         }
         pending.clear()
+        awaitsGlide = false
         learning?.onWordAbandoned()
         forgetHeat()
         cursor = if (selStart >= 0 && selEnd >= 0) minOf(selStart, selEnd) else UNKNOWN
@@ -340,7 +373,7 @@ class InputSession(
             target.finishComposingText()
             composing = ""
         }
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         free.endWord()
         refresh()
@@ -414,7 +447,7 @@ class InputSession(
      */
     fun onLetter(letter: String, upper: Boolean = false, offset: TapOffset? = null) {
         require(letter.isNotEmpty()) { "Une lettre ne peut pas être vide." }
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         val auto = !upper && state.shift == ShiftState.ONCE && manualShift == ShiftState.OFF
         val capital = upper || state.shift != ShiftState.OFF
@@ -454,7 +487,7 @@ class InputSession(
         when {
             !field.readsText || sign == null || sign.isDigit() -> plain(text, validate = false)
             sign in JOINERS && composing.isNotEmpty() -> {
-                undo = null
+                forgetUndo()
                 editState = EditState.INITIAL
                 addTap(null)
                 batch { typeIntoWord(text) }
@@ -491,7 +524,7 @@ class InputSession(
     /** Touche espace : validation par espace (§5.5), double espace (§5.6). */
     fun onSpace() {
         noteInsert()
-        undo = null
+        forgetUndo()
         measuring?.onKey()
         if (!field.readsText) {
             plain(" ", validate = false)
@@ -542,6 +575,129 @@ class InputSession(
     }
 
     /**
+     * À appeler quand un geste devient un glissement : rend ce que le décodage doit savoir, après avoir validé le mot en
+     * cours comme la touche espace ; `null` si le champ n'accepte pas le glissement (pas de prédicteur, pas de mot en
+     * composition, raccourcis de champ), ou pour un trait vers le haut ([upStroke]) alors qu'un mot est en cours.
+     */
+    fun beginGlide(upStroke: Boolean = false): GlideRequest? {
+        if (predictor == null || !field.composes || field.shortcuts.isNotEmpty()) return null
+        // Une élision tapée (`l'`) n'est pas un mot en cours : le mot glissé s'y colle.
+        if (!currentPrediction()?.word.isNullOrEmpty()) {
+            if (upStroke) return null
+            onSpace()
+        }
+        val predictor = predictor ?: return null
+        val language = language ?: return null
+        val previous = predictor.glidePrevious(target.textBeforeCursor(LOOKBACK)) { elision ->
+            ngramModels.values.any { it.contains(elision) }
+        }
+        awaitsGlide = true
+        return GlideRequest(previous, language.languages.zip(language.weights.toList()).toMap())
+    }
+
+    /**
+     * Insère le premier des [words] lus dans le tracé, suivi d'une espace automatique ; la barre propose les suivants,
+     * ou [capital] (lettre d'un trait vers le haut) à droite. Sans mot, ou si le mot n'est plus attendu ([awaitsGlide]), rien ne change. Rien n'est appris.
+     */
+    fun onGlide(words: List<GlideWord>, capital: String? = null) {
+        val predictor = predictor ?: return
+        val language = language ?: return
+        val awaited = awaitsGlide
+        awaitsGlide = false
+        if (!awaited || words.isEmpty()) return
+        val texts = words.map { predictor.glideText(it, language, state.shift) }.distinct()
+        val word = texts.first()
+        val before = target.textBeforeCursor(1)
+        val lead = if (!before.isNullOrEmpty() && (before.last().isLetterOrDigit() || before.last() in GLIDE_SPACE_AFTER)) " " else ""
+        val trail = if (word.last() in JOINERS) "" else " "
+        forgetUndo()
+        shortcutUndo = null
+        wordTaps.clear()
+        endedWord = ""
+        endedTaps.clear()
+        forgetHeat()
+        free.endWord()
+        learning?.onWordEnded()
+        if (manualShift == ShiftState.ONCE) manualShift = ShiftState.OFF
+        val edit = editState
+        batch {
+            commit(lead + word + trail)
+            editState = afterGlideWord(trail)
+        }
+        setLanguage(predictor.observe(language, word, field.prediction))
+        glide = PendingGlide(lead, word, trail, texts.drop(1).take(2), capital?.uppercase(Locale.ROOT), language, edit)
+        refresh()
+    }
+
+    private fun afterGlideWord(trail: String): EditState = when {
+        trail.isEmpty() -> EditState.INITIAL
+        atEnd() -> EditState(SpaceOrigin.AUTO)
+        else -> EditState(SpaceOrigin.TYPED)
+    }
+
+    private fun glideBar(pending: PendingGlide): Bar = Bar(
+        BarMode.WORDS,
+        listOf(
+            pending.others.getOrNull(0)?.let { BarItem(it) },
+            BarItem(pending.word, highlighted = true),
+            (pending.capital ?: pending.others.getOrNull(1))?.let { BarItem(it) },
+        ),
+    )
+
+    /** Tap sur la case [index] de la barre d'un mot glissé. */
+    private fun pickGlide(pending: PendingGlide, index: Int) {
+        forgetUndo()
+        val text = state.bar.items.getOrNull(index)?.text
+        val capital = pending.capital?.takeIf { index > CENTER_ITEM }
+        val before = target.textBeforeCursor(pending.inserted.length)
+        if (index == CENTER_ITEM || text == null || before?.toString() != pending.inserted) {
+            refresh()
+            return
+        }
+        if (capital != null) {
+            removeGlide(pending)
+            onLetter(capital.lowercase(Locale.ROOT), upper = true)
+            return
+        }
+        val predictor = predictor ?: return
+        val trail = if (text.last() in JOINERS) "" else " "
+        val replaced = pending.word.length + pending.trail.length
+        batch {
+            target.deleteBefore(replaced)
+            move(-replaced)
+            commit(text + trail)
+            editState = afterGlideWord(trail)
+        }
+        setLanguage(predictor.observe(pending.language, text, field.prediction))
+        refresh()
+    }
+
+    /** Efface tout ce que le glissement a inséré et rétablit la langue d'avant. */
+    private fun removeGlide(pending: PendingGlide) {
+        batch {
+            target.deleteBefore(pending.inserted.length)
+            move(-pending.inserted.length)
+            reopenComposing()
+        }
+        editState = pending.edit
+        setLanguage(pending.language)
+    }
+
+    /** ⌫ juste après un glissement. Faux si le texte a changé depuis (rien n'est alors modifié). */
+    private fun undoGlide(pending: PendingGlide): Boolean {
+        if (target.textBeforeCursor(pending.inserted.length)?.toString() != pending.inserted) return false
+        forgetHeat()
+        removeGlide(pending)
+        refresh()
+        return true
+    }
+
+    private fun forgetUndo() {
+        undo = null
+        glide = null
+    }
+
+    /**
      * ⌫ : annulation d'une validation automatique (§5.5), sinon effacement d'un caractère. Dans un champ
      * qui ne lit pas le texte (mot de passe, pavés, §7.2), la touche Retour arrière est envoyée telle
      * quelle, sans rien lire du champ.
@@ -549,9 +705,11 @@ class InputSession(
     fun onBackspace() {
         val pendingUndo = undo
         val pendingShortcut = shortcutUndo
-        undo = null
+        val pendingGlide = glide
+        forgetUndo()
         shortcutUndo = null
         editState = EditState.INITIAL
+        if (field.readsText && pendingGlide != null && undoGlide(pendingGlide)) return
         if (field.readsText && pendingShortcut != null && undoShortcut(pendingShortcut)) return
         if (!field.readsText) {
             measuring?.onBackspace()
@@ -625,7 +783,7 @@ class InputSession(
      */
     fun onDeleteWord() {
         measuring?.onBackspace()
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         learning?.onWordAbandoned()
         forgetHeat()
@@ -655,7 +813,7 @@ class InputSession(
 
     /** Touche Entrée selon le champ : saut de ligne, action de l'éditeur ou touche Entrée. */
     fun onEnter() {
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         learnFreeWordBeforeEnter()
         free.endWord()
@@ -689,6 +847,10 @@ class InputSession(
     fun onBarItem(index: Int) {
         val bar = state.bar
         val item = bar.items.getOrNull(index) ?: return
+        glide?.let {
+            pickGlide(it, index)
+            return
+        }
         offeredShortcut?.let {
             if (bar.mode == BarMode.SHORTCUTS) {
                 expandShortcut(it)
@@ -711,7 +873,12 @@ class InputSession(
     fun onSpaceSwipeUp() {
         val bar = state.bar
         val center = bar.items.getOrNull(CENTER_ITEM)
-        if (bar.mode == BarMode.WORDS && center != null) pickBarWord(center) else onSpace()
+        val pending = glide
+        when {
+            pending != null -> pickGlide(pending, CENTER_ITEM)
+            bar.mode == BarMode.WORDS && center != null -> pickBarWord(center)
+            else -> onSpace()
+        }
     }
 
     /** Menu de l'espace : verrouille [code], ou revient au mode automatique si `null` (§10.6). */
@@ -757,7 +924,7 @@ class InputSession(
      * @return le caractère inséré, ou `null` si le champ a refusé les deux.
      */
     fun onDecimalSeparator(policy: DecimalSeparatorPolicy, fieldKey: FieldKey): Char? {
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         // Pavé numérique : jamais de mot en composition, rien à valider avant.
         val inserted = policy.insert(
@@ -836,7 +1003,7 @@ class InputSession(
 
     /** Remplace l'abréviation [match], qui précède le curseur, par son texte ; ⌫ la rétablira. */
     private fun expandShortcut(match: TextShortcuts.Match) {
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         forgetHeat()
         batch {
@@ -874,7 +1041,7 @@ class InputSession(
     private fun pickNextWord(item: BarItem) {
         val predictor = predictor ?: return
         val language = language ?: return
-        undo = null
+        forgetUndo()
         forgetHeat()
         free.endWord()
         batch {
@@ -895,7 +1062,7 @@ class InputSession(
     private fun pickSuggestion(item: BarItem) {
         val predictor = predictor ?: return
         val language = language ?: return
-        undo = null
+        forgetUndo()
         forgetHeat()
         free.endWord()
         batch {
@@ -917,7 +1084,7 @@ class InputSession(
     }
 
     private fun onPunctuation(sign: Char) {
-        undo = null
+        forgetUndo()
         batch {
             validateWord()
             val result = editor.onPunctuation(context(), sign)
@@ -930,7 +1097,7 @@ class InputSession(
 
     /** Insère [text] ; si [validate], valide d'abord le mot en cours (§5.6). */
     private fun plain(text: String, validate: Boolean) {
-        undo = null
+        forgetUndo()
         editState = EditState.INITIAL
         batch {
             if (validate) validateWord()
@@ -1158,11 +1325,16 @@ class InputSession(
             }
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
             val prefix = if (field.adaptation && lang != null) WordPrefix.of(before, selectionLength, elisionLanguage()) else null
-            val following = if (p?.word.isNullOrEmpty()) nextWordSuggestions(lang, shift != ShiftState.OFF) else emptyList()
+            val glided = glide
+            val following = if (glided == null && p?.word.isNullOrEmpty()) nextWordSuggestions(lang, shift != ShiftState.OFF) else emptyList()
             nextWordBar = following.isNotEmpty() && field.shortcuts.isEmpty() && (p == null || p.bar.isEmpty)
-            val offered = offerShortcut(before)
+            val offered = if (glided == null) offerShortcut(before) else null
             offeredShortcut = offered
-            val bar = if (offered != null) shortcutBar(offered) else bar(p, following)
+            val bar = when {
+                glided != null -> glideBar(glided)
+                offered != null -> shortcutBar(offered)
+                else -> bar(p, following)
+            }
             if (offered != null) nextWordBar = false
             val sign = if (predictor != null && p != null) predictor.contextSign(p.word, before, lang!!) else KeyboardState.DEFAULT_SIGN
             KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign, contextSigns())
@@ -1255,6 +1427,9 @@ class InputSession(
         private const val MAX_PENDING = 32
         private const val MAX_TAPS = 64
         private const val JOINERS = "'’-‑"
+
+        // Signes après lesquels un mot glissé est précédé d'une espace, comme après une lettre ou un chiffre.
+        private const val GLIDE_SPACE_AFTER = ".,!?;:…)»"
         private const val ELISION_ENDS = "'’"
         private const val SENTENCE_END = ".?!…"
     }
