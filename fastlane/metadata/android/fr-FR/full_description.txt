@@ -4,6 +4,8 @@ NextGlyph est un clavier Android adaptatif, libre et open source. Il garde une d
 <ul>
 <li>Le clavier tient sur trois rangées, barre de suggestions comprise : il laisse plus de place à l'écran.</li>
 <li>Le décodage des appuis tient compte des lettres probables : moins de fautes de frappe.</li>
+<li>Saisie par glissement, expérimentale et facultative : reliez les lettres d'un mot sans lever le doigt (français et anglais).</li>
+<li>Prédiction neuronale facultative (bêta), calculée sur le téléphone : français et anglais, espagnol à télécharger.</li>
 <li>La touche espace affiche le mot qu'elle va insérer ; un appui sur Effacer annule toute correction.</li>
 </ul>
 
@@ -23,11 +25,11 @@ NextGlyph est un clavier Android adaptatif, libre et open source. Il garde une d
 
 <b>Votre vie privée</b>
 <ul>
-<li>Rien de ce que vous tapez ne quitte votre téléphone : aucune permission réseau dans la version F-Droid ; la version Google Play ne l'utilise que pour une recherche facultative, à la demande, de nouveaux dictionnaires.</li>
+<li>Rien de ce que vous tapez ne quitte votre téléphone : aucune permission réseau dans la version F-Droid ; la version Google Play ne l'utilise que pour une recherche facultative, à la demande, de nouveaux dictionnaires ou modèles de prédiction.</li>
 <li>Le clavier apprend vos mots et votre façon de taper, sur l'appareil seulement ; tout s'efface en un geste.</li>
 <li>Les noms de vos contacts peuvent être proposés si vous l'autorisez (permission facultative).</li>
 <li>Les dictionnaires peuvent être mis à jour sans réinstaller l'application, par un fichier signé vérifié avant usage.</li>
 <li>Ni publicité, ni statistiques, ni bibliothèque propriétaire.</li>
 </ul>
 
-Code source sous licence Apache 2.0. Les dictionnaires gardent leur propre licence (Lexique, Grammalecte, SCOWL, Tatoeba) : voir le fichier NOTICE du dépôt.
+Code source sous licence Apache 2.0. Les dictionnaires gardent leur propre licence (Lexique, Grammalecte, SCOWL, Tatoeba) ; les modèles de prédiction et de glissement sont sous CC BY-SA 4.0 : voir le fichier NOTICE du dépôt.

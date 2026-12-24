@@ -93,7 +93,7 @@ Justification, à garder pour un éventuel échange avec Google :
 
 - Texte saisi, dictionnaire personnel, corrections refusées, modèle d'appuis, carte de frappe, compteurs de saisie, noms des contacts (permission facultative) : traités et stockés **uniquement sur l'appareil**, exclus des sauvegardes Android, effaçables depuis les réglages.
 - Historique du presse-papiers : en mémoire uniquement, jamais écrit sur le disque.
-- Seul accès réseau (variante `play`) : sur action de l'utilisateur, après activation d'un réglage désactivé par défaut, téléchargement HTTPS de fichiers publics depuis `github.com` (manifeste, signature, paquet de dictionnaires). La requête ne contient aucune donnée de l'utilisateur ni identifiant (`User-Agent: Nextglyph`, ni cookie, ni version) ; l'adresse IP inhérente à la connexion n'est ni reçue ni conservée par le développeur.
+- Seul accès réseau (variante `play`) : sur action de l'utilisateur, après activation d'un réglage désactivé par défaut, téléchargement HTTPS de fichiers publics depuis `github.com` (manifeste, signature, paquet de dictionnaires ou de modèle de prédiction). La requête ne contient aucune donnée de l'utilisateur ni identifiant (`User-Agent: Nextglyph`, ni cookie, ni version) ; l'adresse IP inhérente à la connexion n'est ni reçue ni conservée par le développeur.
 - Ni publicité, ni statistiques, ni rapport de plantage, ni SDK tiers.
 
 La question « Les données sont-elles chiffrées en transit ? » et la demande de suppression des données ne s'affichent pas après un « Non ».
