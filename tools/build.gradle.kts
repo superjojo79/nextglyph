@@ -618,3 +618,27 @@ tasks.register<JavaExec>("analyzeGlide") {
 pitest {
     excludedClasses.add("nextglyph.tools.analysis.glide.AnalyzeGlideMainKt")
 }
+
+// Juge neuronal de la correction automatique (issue #105) : -PjudgeSentences=<N> (défaut 3 000).
+tasks.register<JavaExec>("analyzeLmJudge") {
+    group = "data"
+    description = "Mesure le juge neuronal sur les hypothèses du décodeur à canal bruité."
+    dependsOn("buildLexicons", "buildLanguageLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.lm.JudgeAnalysisKt")
+    maxHeapSize = "8g"
+    args(
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.buildDirectory.dir("corpus").get().asFile.path,
+        layout.buildDirectory.dir("lexicons").get().asFile.path,
+        layout.buildDirectory.dir("language-lexicons").get().asFile.path,
+        layout.buildDirectory.file("analysis/LM4-results.md").get().asFile.path,
+        providers.gradleProperty("judgeSentences").getOrElse("3000"),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    // Outil de mesure hors ligne (rapport LM4), non livré.
+    excludedClasses.addAll("nextglyph.tools.lm.JudgeAnalysis*", "nextglyph.tools.lm.Counts*", "nextglyph.tools.lm.Measures*")
+}

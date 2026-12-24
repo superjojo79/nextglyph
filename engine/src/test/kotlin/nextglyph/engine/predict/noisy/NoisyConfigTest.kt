@@ -25,6 +25,7 @@ class NoisyConfigTest {
             assertThat(config.transpositionCost).isEqualTo(ln(0.004))
             assertThat(config.oovPrior).isEqualTo(0.03)
             assertThat(config.contextWeight).isEqualTo(0.7)
+            assertThat(config.judgeWeight).isEqualTo(0.5)
         }
     }
 
@@ -33,6 +34,8 @@ class NoisyConfigTest {
         @Test
         fun `les valeurs hors domaine sont refusées`() {
             refused { NoisyConfig(maxErrors = -1) }
+            refused { NoisyConfig(judgeWeight = -0.1) }
+            refused { NoisyConfig(judgeWeight = 1.1) }
             refused { NoisyConfig(sigma = 0.0) }
             refused { NoisyConfig(sigma = Double.NaN) }
             refused { NoisyConfig(omissionCost = 0.0) }

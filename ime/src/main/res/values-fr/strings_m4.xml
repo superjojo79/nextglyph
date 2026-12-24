@@ -47,7 +47,7 @@
     <string name="pref_next_word">Prédiction du mot suivant</string>
     <string name="pref_next_word_summary">Après une espace, la barre propose trois mots probables.</string>
     <string name="pref_neural">Prédiction neuronale (bêta)</string>
-    <string name="pref_neural_summary">Un petit modèle réordonne les mots proposés (français, anglais, espagnol)</string>
+    <string name="pref_neural_summary">Un petit modèle relit la phrase pour classer les mots et corriger les fautes (français, anglais, espagnol)</string>
     <string name="pref_glide">Saisie par glissement (expérimental)</string>
     <string name="pref_glide_summary">Écrire un mot sans lever le doigt, d\'une lettre à l\'autre</string>
     <string name="pref_prudence">Prudence de la validation</string>

@@ -43,6 +43,8 @@ class NeuralReranker(private val model: NeuralLm, context: CharSequence = "", pr
 
     override fun rank(candidates: List<Candidate>): List<Candidate> = rerank(candidates)
 
+    override fun contextProbabilities(texts: List<String>): List<Double> = texts.map { exp(score(it)) }
+
     private fun score(text: String): Double = scores.getOrPut(text) {
         val words = LmWords.split(text, model.language)
         if (words.isEmpty()) ln(FLOOR) else scorer.logProb(*words.toTypedArray())

@@ -764,6 +764,24 @@ Le premier modèle (G1b) restait sous le critère en français. Benoit a choisi 
 - Critère **atteint** : AZERTY 87,3 % / 94,8 %, français QWERTY 88,1 % / 94,7 %, anglais 92,7 % / 97,7 %. Ces poids remplacent ceux de G1b.
 - Chaque nouvelle langue demandera ses propres tracés simulés.
 
+## 2026-12-23 — Juge neuronal de la correction automatique (#105)
+
+### Contexte
+
+Le décodeur à canal bruité (#104) départage les mots avec un a priori bigramme. L'issue #105 proposait de confier ce jugement au modèle neuronal, mesure d'abord (`docs/analysis/LM4-juge-neuronal.md`).
+
+### Décision
+
+- L'a priori des mots du décodeur devient `0,5 · P(mot) + 0,5 · P(mot | phrase)`. Les seuils de la prudence ne changent pas.
+- « Voulu tel quel » ne peut que monter, d'après `P(texte tapé | phrase)` : sans cela le juge américanisait les graphies britanniques (`favourite` → `favorite`), trouvé par la revue adversariale.
+- Seuls les mots de la langue de la phrase sont jugés.
+- Le juge dépend du réglage « Prédiction neuronale (bêta) » ; pas de nouveau réglage.
+
+### Alternatives écartées
+
+- Reclasser les hypothèses à masse constante, comme pour la barre : gain de moins d'un point, car la confiance face à « voulu tel quel » ne peut pas monter.
+- Le modèle seul (α = 1) : un peu plus de corrections, mais il abandonne la fréquence du lexique, seul garde-fou si le modèle se trompe.
+- Mélanger aussi « voulu tel quel » à parts égales : plus de corrections, mais surtout parce que son a priori est divisé par deux, ce qui revient à baisser la prudence.
 ## 2026-12-23 — Glissement dans le clavier, option expérimentale (#31)
 
 ### Contexte
