@@ -185,6 +185,9 @@ class Predictor(
         val scores = LinkedHashMap<String, ScoredKey>()
         val readers = if (ranker == null) sources else wideSources
         val cached = if (ranker == null) caches else wideCaches
+        // Langue dominante et ses candidats : la barre leur réserve ses cases (§5.4).
+        val dominantIndex = languages.indexOf(language.dominant)
+        var dominantKeys = emptySet<String>()
         for (i in sets.indices) {
             val pi = weights[i]
             if (pi <= 0.0) continue
@@ -193,6 +196,7 @@ class Predictor(
             } else {
                 cached?.get(i)?.getOrPut(key) { readers[i].lookup(key) } ?: readers[i].lookup(key)
             }
+            if (i == dominantIndex) dominantKeys = found.top.mapTo(HashSet()) { it.key }
             isWord = isWord || found.isWord
             total += pi * found.total
             for (c in found.top) {
@@ -300,7 +304,10 @@ class Predictor(
             result = "$fixed $inserted"
             case = SpaceCase.DOMINANT
         }
-        val bar = bar(raw, span, key, case, result, shown, active, activeWeights, offered, elided)
+        val words = barWords(key, shown, scores.values, editsByKey.keys, dominantIndex, dominantKeys) {
+            display(raw, it, active, activeWeights, sentenceSet)
+        }
+        val bar = bar(raw, span, key, case, result, words, active, activeWeights, offered, elided)
         // Faute probable laissée telle quelle (correction retenue ou sous le seuil) : à ne pas apprendre aussitôt.
         val held = case == SpaceCase.LITERAL && verdict != null && (dominant || verdict.posterior >= HELD_POSTERIOR)
         return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span, held)
@@ -733,7 +740,7 @@ class Predictor(
         key: String,
         case: SpaceCase,
         inserted: String,
-        ranked: List<Candidate>,
+        words: List<BarWord>,
         active: List<LexiconSet>,
         activeWeights: List<Double>,
         offered: List<String>,
@@ -761,8 +768,46 @@ class Predictor(
         }
         // La forme élidée (`j'`, `qu'`) vient avant les complétions : elle se tape ainsi d'un seul appui.
         if (elided != null) add(Suggestion(elided))
-        for (candidate in ranked) if (candidate.key != key) add(Suggestion(candidate.text))
+        // Au plus `foreignSlots` candidats hors de la langue dominante ; les autres ne reprennent que des cases restées vides.
+        var foreign = 0
+        val deferred = ArrayList<BarWord>()
+        for (word in words) {
+            if (word.foreign && foreign >= config.foreignSlots) {
+                deferred += word
+                continue
+            }
+            val size = list.size
+            add(Suggestion(word.text))
+            if (word.foreign && list.size > size) foreign++
+        }
+        for (word in deferred) add(Suggestion(word.text))
         return SuggestionBar.of(list)
+    }
+
+    /** Candidat de la barre : son texte, et s'il est hors de la langue dominante. */
+    private class BarWord(val text: String, val foreign: Boolean)
+
+    /**
+     * Candidats offerts à la barre pour le mot de clé [key] : ceux de [shown], dans leur ordre, puis les autres
+     * candidats de la langue dominante, qu'une langue secondaire a pu chasser du classement commun.
+     */
+    private fun barWords(
+        key: String,
+        shown: List<Candidate>,
+        scores: Collection<ScoredKey>,
+        edits: Set<String>,
+        dominantIndex: Int,
+        dominantKeys: Set<String>,
+        text: (ScoredKey) -> String,
+    ): List<BarWord> {
+        // Une correction d'espace n'appartient à aucune langue : elle ne compte pas comme étrangère.
+        fun foreign(candidate: String) = candidate !in edits && candidate !in dominantKeys && !sets[dominantIndex].containsKey(candidate)
+        val words = shown.filter { it.key != key }.map { BarWord(it.text, foreign(it.key)) }
+        val kept = shown.mapTo(HashSet()) { it.key }
+        val others = scores.filter { it.key != key && it.key in dominantKeys && it.key !in kept }
+            .sortedWith(CandidateSource.SCORE_ORDER)
+            .map { BarWord(text(it), false) }
+        return words + others
     }
 
     /**
