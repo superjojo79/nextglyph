@@ -642,3 +642,25 @@ pitest {
     // Outil de mesure hors ligne (rapport LM4), non livré.
     excludedClasses.addAll("nextglyph.tools.lm.JudgeAnalysis*", "nextglyph.tools.lm.Counts*", "nextglyph.tools.lm.Measures*")
 }
+
+// ---------------------------------------------------------------------------
+// Découpage de PIT en deux lots pour la CI (-PpitShard=analyses|reste), chacun sur sa machine. Sans la propriété,
+// PIT mute tout le module et applique ses seuils. Avec elle, les seuils ne sont pas vérifiés par lot : la CI les
+// applique à la somme des deux lots (scripts/check-pitest-shards.sh).
+// ---------------------------------------------------------------------------
+val pitShard: String? = providers.gradleProperty("pitShard").orNull
+if (pitShard != null) {
+    require(pitShard == "analyses" || pitShard == "reste") { "pitShard doit valoir « analyses » ou « reste » : « $pitShard »." }
+    val shardPackages = listOf(
+        "nextglyph.tools.analysis.extreme.*",
+        "nextglyph.tools.analysis.nc2.*",
+        "nextglyph.tools.analysis.noisy.*",
+    )
+    pitest {
+        // Sans cela, PIT ne lancerait que les tests des paquets du lot.
+        targetTests.set(listOf("nextglyph.tools.*"))
+        if (pitShard == "analyses") targetClasses.set(shardPackages) else excludedClasses.addAll(shardPackages)
+        mutationThreshold.set(0)
+        coverageThreshold.set(0)
+    }
+}
