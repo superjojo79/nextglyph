@@ -15,21 +15,21 @@ class ExtremeConfigTest {
         fun `les valeurs par défaut sont celles du prototype`() {
             val config = ExtremeConfig()
 
-            assertThat(config.epsilonCautious).isEqualTo(0.001)
-            assertThat(config.epsilonNormal).isEqualTo(0.002)
-            assertThat(config.epsilonBold).isEqualTo(0.005)
+            assertThat(config.epsilonCautious).isEqualTo(0.0001)
+            assertThat(config.epsilonNormal).isEqualTo(0.0002)
+            assertThat(config.epsilonBold).isEqualTo(0.0005)
             assertThat(config.labelGrowthBase).isEqualTo(0.3f)
             assertThat(config.labelGrowthSlope).isEqualTo(0.4f)
             assertThat(config.inactiveLabelScale).isEqualTo(0.9f)
         }
 
         @Test
-        fun `les ε par défaut valent 0,001, 0,002 et 0,005`() {
+        fun `les ε par défaut valent 0,0001, 0,0002 et 0,0005`() {
             val config = ExtremeConfig()
 
-            assertThat(config.epsilon(Prudence.CAUTIOUS)).isEqualTo(0.001)
-            assertThat(config.epsilon(Prudence.NORMAL)).isEqualTo(0.002)
-            assertThat(config.epsilon(Prudence.BOLD)).isEqualTo(0.005)
+            assertThat(config.epsilon(Prudence.CAUTIOUS)).isEqualTo(0.0001)
+            assertThat(config.epsilon(Prudence.NORMAL)).isEqualTo(0.0002)
+            assertThat(config.epsilon(Prudence.BOLD)).isEqualTo(0.0005)
         }
 
         @Test
