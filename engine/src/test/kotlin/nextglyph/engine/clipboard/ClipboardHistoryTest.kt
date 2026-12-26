@@ -28,6 +28,17 @@ class ClipboardHistoryTest {
             assertThat(history.add("un")).isTrue()
             assertThat(history.list).containsExactly("un", "deux")
         }
+
+        @Test
+        fun `un texte effacé quitte l'historique, les autres restent`() {
+            val history = ClipboardHistory()
+            history.add("un")
+            history.add("secret")
+            history.add("deux")
+
+            assertThat(history.remove("secret")).isTrue()
+            assertThat(history.list).containsExactly("deux", "un")
+        }
     }
 
     @Nested
@@ -40,6 +51,15 @@ class ClipboardHistoryTest {
             assertThat(history.add("  \n")).isFalse()
             assertThat(history.add("123456")).isFalse()
             assertThat(history.list).isEmpty()
+        }
+
+        @Test
+        fun `effacer un texte absent ne change rien`() {
+            val history = ClipboardHistory()
+            history.add("un")
+
+            assertThat(history.remove("autre")).isFalse()
+            assertThat(history.list).containsExactly("un")
         }
 
         @Test

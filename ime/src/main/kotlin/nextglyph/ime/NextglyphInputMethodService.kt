@@ -1,11 +1,13 @@
 package nextglyph.ime
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Resources
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -321,6 +323,8 @@ class NextglyphInputMethodService : InputMethodService() {
 
             override fun onClipText(text: String) = settled { session.onClipText(text) }
 
+            override fun onClipDelete(text: String) = deleteClip(text)
+
             override fun onCursorSteps(steps: Int) = settled { moveCursor(steps) }
 
             override fun onDeleteWord() = settled { session.onDeleteWord() }
@@ -354,6 +358,34 @@ class NextglyphInputMethodService : InputMethodService() {
         if (added) keyboardView?.clipTexts = clipHistory.list
         updateClipChip()
     }
+
+    /**
+     * Effacement demandé par l'utilisateur (§5.13) : [text] quitte l'historique, la puce, et le presse-papiers
+     * d'Android s'il s'y trouve encore. Les historiques d'autres applications (Samsung) restent hors de portée :
+     * le message ne doit pas laisser croire le contraire.
+     */
+    private fun deleteClip(text: String) {
+        clipHistory.remove(text)
+        recentClip.forget(text)
+        keyboardView?.clipTexts = clipHistory.list
+        updateClipChip()
+        val message = when (clearSystemClipboard(text)) {
+            true -> R.string.clipboard_removed_system
+            false -> R.string.clipboard_removed_keyboard
+            null -> R.string.clipboard_removed_failed
+        }
+        Toast.makeText(this, getString(message), Toast.LENGTH_LONG).show()
+    }
+
+    /** Vide le presse-papiers d'Android s'il contient [text] : vrai si vidé, faux s'il contient autre chose, `null` en cas d'échec. */
+    private fun clearSystemClipboard(text: String): Boolean? = runCatching {
+        val manager = clipboard ?: return null
+        val current = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (current != text) return false
+        // `clearPrimaryClip` n'existe qu'à partir d'Android 9 : avant, un texte vide remplace le contenu.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) manager.clearPrimaryClip() else manager.setPrimaryClip(ClipData.newPlainText("", ""))
+        true
+    }.getOrNull()
 
     /** Texte récent à proposer, ou `null` : rien de copié depuis moins de deux minutes, ou champ en incognito. */
     private fun currentRecentClip(): String? =

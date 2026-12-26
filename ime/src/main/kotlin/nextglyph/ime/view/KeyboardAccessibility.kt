@@ -34,6 +34,11 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
 
         fun click(id: Int): Boolean
 
+        /** Libellé de l'appui long du nœud [id] (« Effacer »), ou `null` s'il n'en a pas. */
+        fun longClickLabel(id: Int): String? = null
+
+        fun longClick(id: Int): Boolean = false
+
         /** Faux pour une touche désactivée (lettre inactive du mode extrême, §5.15) : décrite « inactive », non activable. */
         fun isEnabled(id: Int): Boolean = true
 
@@ -77,6 +82,10 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
         info.isClickable = host.clickable && enabled
         info.isFocusable = true
         if (host.clickable && enabled) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+        host.longClickLabel(virtualViewId)?.let { label ->
+            info.isLongClickable = true
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, label))
+        }
         if (focused == virtualViewId) {
             info.isAccessibilityFocused = true
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
@@ -106,6 +115,11 @@ internal class KeyboardAccessibility(private val view: View, private val host: H
                 if (!host.isEnabled(virtualViewId)) return false
                 val done = host.click(virtualViewId)
                 if (done) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                done
+            }
+            AccessibilityNodeInfo.ACTION_LONG_CLICK -> {
+                val done = host.longClick(virtualViewId)
+                if (done) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
                 done
             }
             else -> false

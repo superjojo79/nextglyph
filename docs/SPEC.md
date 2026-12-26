@@ -368,6 +368,7 @@ Exemple : `bonjour␣` puis `,` → `bonjour, `. Coût : 2 taps, comme la séque
 | Appui long sur `↵` | Panneau des émojis (§5.11), dans les profils qui affichent la barre de suggestions |
 | Tap sur `>` | Ouvre le tiroir de fonctions (§5.4) ; `<` le referme |
 | Appui long sur `>` | Panneau du presse-papiers (§5.13), sans tiroir |
+| Appui long sur la puce `📋` ou sur un texte du presse-papiers | Effacer ce texte (§5.13) |
 
 ### 5.10 Panneau des touches PC
 
@@ -416,6 +417,7 @@ Issue #35. Tant qu'il est le clavier actif, NextGlyph écoute les changements du
 - Non alimenté en incognito, dans un champ qui ne lit pas le texte (mot de passe, pavés) ni pour un contenu marqué sensible (`ClipDescription.EXTRA_IS_SENSITIVE`).
 - Ouvert par la case `📋` du tiroir `>` (§5.4) ou par un appui long sur `>` : même panneau que les émojis (§5.11), onglets `ABC`, `📋`, `⌫`, grille de 2 × 3 textes sur une ligne, raccourcis avec `…`. Un tap insère le texte au curseur, après validation du mot en cours tel quel.
 - **Puce `📋`** (issue #70) : tiroir fermé, la 4ᵉ case de la barre, à droite des 3 suggestions, affiche `📋 ` et le début du texte le plus récent de l'historique (une ligne, tronqué avec `…`, 34 % de la largeur au plus) s'il a été copié il y a **moins de 2 minutes**. Un tap l'insère au curseur, comme dans le panneau. Sans texte récent, la puce n'existe pas et les 3 suggestions reprennent toute la largeur. L'horodatage de l'entrée la plus récente reste **en mémoire seulement** (jamais sur disque) ; la puce suit les règles de confidentialité ci-dessus (historique vide, incognito et contenu sensible : aucune puce) et disparaît à l'expiration des 2 minutes.
+- **Effacement à la demande** (mots de passe et autres secrets) : un appui long sur la puce `📋`, ou sur un texte du panneau, le retire de l'historique et de la puce ; s'il est encore le contenu du presse-papiers d'Android, celui-ci est aussi vidé (`clearPrimaryClip` ; texte vide avant Android 9). Un message dit ce qui a été fait. **Limite** : NextGlyph ne peut pas effacer les copies gardées ailleurs (historique du presse-papiers Samsung, synchronisation entre appareils, autres applications) ; le message et l'aide le disent et ne doivent jamais annoncer un effacement complet. TalkBack : action d'appui long « Effacer ».
 
 ### 5.14 Raccourcis texte
 
