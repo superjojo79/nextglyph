@@ -23,18 +23,18 @@ import nextglyph.engine.predict.Prudence
  *
  * @property adaptation réglages de l'adaptation dont le mode reprend le profil de Calme renforcé, l'animation, le
  *   plafond « faible » de débordement et le décodeur.
- * @property epsilonCautious ε de la Prudence « Prudente » : masse de probabilité que l'on accepte de désactiver. **0,1 %.**
- * @property epsilonNormal ε de la Prudence « Normale ». **0,2 %.**
- * @property epsilonBold ε de la Prudence « Audacieuse ». **0,5 %.**
+ * @property epsilonCautious ε de la Prudence « Prudente » : masse de probabilité que l'on accepte de désactiver. **0,01 %.**
+ * @property epsilonNormal ε de la Prudence « Normale ». **0,02 %.**
+ * @property epsilonBold ε de la Prudence « Audacieuse ». **0,05 %.**
  * @property labelGrowthBase croissance du libellé d'une lettre active de poids nul. **Valeur du prototype : 0,3.**
  * @property labelGrowthSlope croissance supplémentaire de la lettre la plus probable. **Valeur du prototype : 0,4.**
  * @property inactiveLabelScale échelle du libellé d'une lettre inactive. **Valeur du prototype : 0,9.**
  */
 data class ExtremeConfig(
     val adaptation: AdaptationConfig = AdaptationConfig(),
-    val epsilonCautious: Double = 0.001,
-    val epsilonNormal: Double = 0.002,
-    val epsilonBold: Double = 0.005,
+    val epsilonCautious: Double = 0.0001,
+    val epsilonNormal: Double = 0.0002,
+    val epsilonBold: Double = 0.0005,
     val labelGrowthBase: Float = 0.3f,
     val labelGrowthSlope: Float = 0.4f,
     val inactiveLabelScale: Float = 0.9f,
@@ -60,7 +60,7 @@ data class ExtremeConfig(
     /** Croissance maximale du libellé (celle d'une lettre de poids 1 à pleine intensité), pour normaliser le débordement. */
     val maxLabelGrowth: Float get() = profile.labelStrength * (labelGrowthBase + labelGrowthSlope)
 
-    /** ε lié à la Prudence de la validation (§5.15) : 0,1 %, 0,2 % ou 0,5 %. */
+    /** ε lié à la Prudence de la validation (§5.15) : 0,01 %, 0,02 % ou 0,05 %. */
     fun epsilon(prudence: Prudence): Double = when (prudence) {
         Prudence.CAUTIOUS -> epsilonCautious
         Prudence.NORMAL -> epsilonNormal
