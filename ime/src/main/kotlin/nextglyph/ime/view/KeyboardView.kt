@@ -1574,6 +1574,8 @@ class KeyboardView(context: Context) : View(context) {
                     removeCallbacks(clipCellLongPress)
                     panel.cancel()
                 }
+                // Un autre doigt se pose ou se lève : dans le doute, rien n'est effacé.
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> removeCallbacks(clipCellLongPress)
                 else -> Unit
             }
             return true
