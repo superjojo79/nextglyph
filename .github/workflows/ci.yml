@@ -56,7 +56,8 @@ jobs:
     name: Tests de mutation (PIT, ${{ matrix.module }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Au-delà de l'étape PIT (60 min) : préparation et publication du rapport.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +77,8 @@ jobs:
       - uses: ./.github/actions/android-sdk
 
       - name: Lancer PIT (échoue sous les seuils de mutation et de couverture)
+        # Limite posée sur l'étape : un dépassement donne un échec, alors que celle du job donne une annulation.
+        timeout-minutes: 60
         run: ./gradlew :${{ matrix.module }}:pitest --console=plain
 
       - name: Publier le rapport PIT
