@@ -47,7 +47,7 @@ Si une unité n'a vraiment aucun cas d'erreur possible (fonction totale), le gro
    - moins de **85 %** des mutants sont tués ;
    - moins de **90 %** des lignes sont couvertes.
 
-   Le rapport HTML est dans `engine/build/reports/pitest/index.html`, et en CI dans les artefacts `rapport-pitest-engine` et `rapport-pitest-tools` (un job par module).
+   Le rapport HTML est dans `engine/build/reports/pitest/index.html`, et en CI dans les artefacts `rapport-pitest-engine`, `rapport-pitest-tools-analyses` et `rapport-pitest-tools-reste`. En CI, `tools` est découpé en deux lots parallèles (`-PpitShard`) : les seuils s'appliquent à la somme des deux (`scripts/check-pitest-shards.sh`, job « Tests de mutation (PIT, tools) »). En local, sans la propriété, PIT traite tout le module d'un coup.
 
 ## Tests de fuzzing
 
