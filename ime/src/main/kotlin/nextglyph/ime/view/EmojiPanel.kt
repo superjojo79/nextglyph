@@ -39,6 +39,11 @@ class EmojiPanel(
 
     /** Récents, du plus récent au plus ancien (fournis par le service). */
     var recents: List<String> = emptyList()
+        set(value) {
+            field = value
+            // Un texte effacé peut vider la dernière page : revenir à la précédente.
+            if (tab == 0) page = page.coerceIn(0, maxOf(0, pageCount() - 1))
+        }
 
     /** Texte affiché au centre de la grille quand la page est vide (presse-papiers sans texte). */
     var emptyText: String = ""
@@ -56,6 +61,7 @@ class EmojiPanel(
     private var gridHeight = 0f
     private var downX = 0f
     private var downY = 0f
+    private var pressed = false
 
     /** Libellés des onglets, `ABC` et `⌫` compris. */
     val tabLabels: List<String> = listOf(LETTERS_LABEL, recentsLabel) + catalog.groups.map { it.emojis.first().text } + BACKSPACE_LABEL
@@ -64,6 +70,7 @@ class EmojiPanel(
     fun open() {
         tab = if (recents.isNotEmpty() || catalog.groups.isEmpty()) 0 else 1
         page = 0
+        pressed = false
     }
 
     fun layout(width: Float, tabsHeight: Float, gridHeight: Float) {
@@ -109,10 +116,19 @@ class EmojiPanel(
     fun down(x: Float, y: Float) {
         downX = x
         downY = y
+        pressed = true
+    }
+
+    /** Appui abandonné (appui long traité, geste annulé) : son relâchement ne fera rien. */
+    fun cancel() {
+        pressed = false
     }
 
     /** Relâchement en `(x, y)` : change d'onglet ou de page, ou renvoie l'action à exécuter. */
     fun up(x: Float, y: Float): Action? {
+        // Relâchement d'un appui commencé avant l'ouverture du panneau (appui long sur `>`) : rien à faire.
+        if (!pressed) return null
+        pressed = false
         val dx = x - downX
         if (downY >= tabsHeight && abs(dx) > width * SWIPE_FRACTION && abs(dx) > abs(y - downY)) {
             page = (page + if (dx < 0) 1 else -1).coerceIn(0, pageCount() - 1)

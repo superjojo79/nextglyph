@@ -30,6 +30,9 @@ class ClipboardHistory(private val capacity: Int = DEFAULT_CAPACITY, private val
         return true
     }
 
+    /** Retire [text] à la demande de l'utilisateur (spec §5.13). Vrai si l'historique le contenait. */
+    fun remove(text: String): Boolean = items.remove(text)
+
     fun clear() = items.clear()
 
     companion object {

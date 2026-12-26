@@ -90,6 +90,21 @@ class EmojiPanelTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `relâchement sans appui sur le panneau - aucune action (appui long qui l'a ouvert)`() {
+            assertThat(panel().up(10f, 50f)).isNull()
+        }
+
+        @Test
+        fun `appui abandonné - son relâchement ne fait rien`() {
+            val panel = panel()
+            panel.down(10f, 50f)
+
+            panel.cancel()
+
+            assertThat(panel.up(10f, 50f)).isNull()
+        }
+
+        @Test
         fun `texte raccourci - largeur trop petite, rien`() {
             assertThat(EmojiPanel.fit("abc", 5f) { it.length * 10f }).isEmpty()
         }
@@ -132,6 +147,23 @@ class EmojiPanelTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `dernière page vidée par un effacement - retour à la précédente`() {
+            val panel = EmojiPanel(EmojiCatalog(emptyList()), 1, 1, "📋", fitText = true).apply {
+                recents = listOf("un", "deux")
+                open()
+                layout(400f, 40f, 120f)
+            }
+            panel.down(300f, 80f)
+            panel.up(100f, 80f)
+            assertThat(panel.page).isEqualTo(1)
+
+            panel.recents = listOf("un")
+
+            assertThat(panel.page).isEqualTo(0)
+            assertThat(panel.pageItems()).containsExactly("un")
+        }
+
         @Test
         fun `texte raccourci - jamais au milieu d'un émoji, largeur exacte acceptée`() {
             val measure = { t: String -> t.length * 10f }

@@ -13,6 +13,26 @@ class RecentClipTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `un texte effacé n'est plus proposé`() {
+            val recent = RecentClip({ 0L })
+            recent.onCopied("secret")
+
+            recent.forget("secret")
+
+            assertThat(recent.current("secret")).isNull()
+        }
+
+        @Test
+        fun `effacer un autre texte garde le texte noté`() {
+            val recent = RecentClip({ 0L })
+            recent.onCopied("récent")
+
+            recent.forget("ancien")
+
+            assertThat(recent.current("récent")).isEqualTo("récent")
+        }
+
+        @Test
         fun `un texte juste copié et en tête de l'historique est proposé`() {
             recent.onCopied("bonjour")
 

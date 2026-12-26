@@ -125,6 +125,9 @@ class KeyboardView(context: Context) : View(context) {
         /** Texte choisi dans l'historique du presse-papiers (issue #35). */
         fun onClipText(text: String)
 
+        /** Appui long sur la puce `📋` ou sur un texte du panneau : effacer [text] (§5.13). */
+        fun onClipDelete(text: String)
+
         /** Glisser horizontalement sur l'espace (§5.9) : déplacer le curseur de [steps] caractères (négatif : à gauche). */
         fun onCursorSteps(steps: Int)
 
@@ -378,6 +381,11 @@ class KeyboardView(context: Context) : View(context) {
     private var buttonPointer = NONE
     private var buttonId = NONE
     private var buttonLongPressed = false
+
+    /** Texte visé par l'appui en cours sur la puce ou sur une case du panneau : celui que l'appui long efface. */
+    private var pressedClip: String? = null
+    private var panelDownX = 0f
+    private var panelDownY = 0f
     private var clipChipLabel: String? = null
     private var clipChipPx = 0f
 
@@ -1075,6 +1083,21 @@ class KeyboardView(context: Context) : View(context) {
             return id + rect.keyIndex
         }
 
+        /** Texte que porte le nœud [id] (puce ou case du panneau du presse-papiers), ou `null`. */
+        private fun clipAt(id: Int): String? {
+            val panel = emoji ?: return if (id == chipId && !drawerOpen) recentClipText else null
+            return if (panel === clipPanel) panel.pageItems().getOrNull(id - panel.tabLabels.size) else null
+        }
+
+        override fun longClickLabel(id: Int): String? =
+            if (clipAt(id) == null) null else context.getString(R.string.a11y_clip_delete)
+
+        override fun longClick(id: Int): Boolean {
+            pressedClip = clipAt(id) ?: return false
+            deletePressedClip()
+            return true
+        }
+
         override fun click(id: Int): Boolean {
             emoji?.let { return emojiClick(it, id) }
             if (id < 0 || id >= count) return false
@@ -1131,6 +1154,8 @@ class KeyboardView(context: Context) : View(context) {
         cancelPointers(now())
         removeCallbacks(longPress)
         removeCallbacks(toggleLongPress)
+        removeCallbacks(clipCellLongPress)
+        pressedClip = null
         super.onDetachedFromWindow()
     }
 
@@ -1534,9 +1559,23 @@ class KeyboardView(context: Context) : View(context) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     panel.down(event.x, event.y)
+                    scheduleClipCellDelete(panel, event.x, event.y)
                     hapticTap()
                 }
-                MotionEvent.ACTION_UP -> onEmojiAction(panel.up(event.x, event.y))
+                MotionEvent.ACTION_MOVE ->
+                    if (kotlin.math.abs(event.x - panelDownX) > touchSlop * 2 || kotlin.math.abs(event.y - panelDownY) > touchSlop * 2) {
+                        removeCallbacks(clipCellLongPress)
+                    }
+                MotionEvent.ACTION_UP -> {
+                    removeCallbacks(clipCellLongPress)
+                    onEmojiAction(panel.up(event.x, event.y))
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(clipCellLongPress)
+                    panel.cancel()
+                }
+                // Un autre doigt se pose ou se lève : dans le doute, rien n'est effacé.
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> removeCallbacks(clipCellLongPress)
                 else -> Unit
             }
             return true
@@ -1569,7 +1608,8 @@ class KeyboardView(context: Context) : View(context) {
                         buttonPointer = id
                         buttonId = if (onToggle) BUTTON_TOGGLE else BUTTON_CHIP
                         buttonLongPressed = false
-                        if (onToggle && !drawerOpen) postDelayed(toggleLongPress, longPressMs)
+                        pressedClip = if (onChip) recentClipText else null
+                        if (!drawerOpen) postDelayed(toggleLongPress, longPressMs)
                         hapticTap()
                         invalidate()
                         return true
@@ -1621,6 +1661,12 @@ class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 for (index in 0 until event.pointerCount) {
                     val id = event.getPointerId(index)
+                    // Doigt parti de la puce : l'appui long n'efface plus rien.
+                    if (id == buttonPointer && buttonId == BUTTON_CHIP &&
+                        (event.getY(index) >= barPx + rowGapPx || event.getX(index) < width - chipPx)
+                    ) {
+                        removeCallbacks(toggleLongPress)
+                    }
                     if (id == drawerPointer) {
                         onDrawerMove(event.getX(index))
                         continue
@@ -1900,12 +1946,37 @@ class KeyboardView(context: Context) : View(context) {
         performHapticFeedback(constant)
     }
 
-    /** Appui long sur `>` (tiroir fermé) : ouvre directement le panneau du presse-papiers, sans tiroir. */
+    /** Appui long sur `>` (tiroir fermé) : ouvre le panneau du presse-papiers ; sur la puce `📋` : efface son texte. */
     private val toggleLongPress = Runnable {
-        if (buttonPointer == NONE || buttonId != BUTTON_TOGGLE || drawerOpen) return@Runnable
+        if (buttonPointer == NONE || drawerOpen) return@Runnable
         buttonLongPressed = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        showClipboard()
+        if (buttonId == BUTTON_TOGGLE) showClipboard() else deletePressedClip()
+    }
+
+    /** Appui long sur un texte du panneau du presse-papiers : l'efface ; le relâchement ne colle rien. */
+    private val clipCellLongPress = Runnable {
+        if (gridPanel !== clipPanel) return@Runnable
+        clipPanel.cancel()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        deletePressedClip()
+    }
+
+    private fun scheduleClipCellDelete(panel: EmojiPanel, x: Float, y: Float) {
+        removeCallbacks(clipCellLongPress)
+        if (panel !== clipPanel) return
+        pressedClip = panel.pageItems().getOrNull(panel.cellAt(x, y)) ?: return
+        panelDownX = x
+        panelDownY = y
+        postDelayed(clipCellLongPress, longPressMs)
+    }
+
+    private fun deletePressedClip() {
+        val text = pressedClip ?: return
+        pressedClip = null
+        listener?.onClipDelete(text)
+        accessibility.invalidateNodes()
+        invalidate()
     }
 
     private val barLongPress = Runnable {

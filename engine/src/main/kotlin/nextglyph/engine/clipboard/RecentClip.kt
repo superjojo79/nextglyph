@@ -38,6 +38,11 @@ class RecentClip(private val clock: () -> Long, private val maxAgeMs: Long = DEF
     fun remainingMs(latest: String?): Long =
         if (current(latest) == null) 0L else maxOf(1L, maxAgeMs - (clock() - copiedAt))
 
+    /** Oublie le texte noté s'il est [text] (effacé par l'utilisateur) : il n'est plus gardé en mémoire ici. */
+    fun forget(text: String) {
+        if (this.text == text) this.text = null
+    }
+
     fun clear() {
         text = null
     }
