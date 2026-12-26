@@ -16,8 +16,8 @@ class ExtremeKeyboardTest {
     private val layout = ExtremeLayouts.of(ExtremeLayoutKind.ALPHABETIC, LayoutKind.AZERTY)
     private val geometry = KeyboardGeometry.compute(layout, 360f, 38f, 0f)
 
-    /** Après `a`, seul `b` (996) ou `c` (4) est possible ; après `d`, `e` (999) ou `z` (1). */
-    private val lexicon = LexiconFixtures.lexicon(listOf("ab" to 996L, "ac" to 4L, "de" to 999L, "dz" to 1L, "f" to 5L))
+    /** Après `a`, seul `b` (9996) ou `c` (4) est possible ; après `d`, `e` (9999) ou `z` (1). */
+    private val lexicon = LexiconFixtures.lexicon(listOf("ab" to 9_996L, "ac" to 4L, "de" to 9_999L, "dz" to 1L, "f" to 50L))
     private val source = DistributionSource { lexicon.distribution(it) }
 
     private fun keyboard() = ExtremeKeyboard(layout).also { it.setSource(source, 0L) }
@@ -31,6 +31,21 @@ class ExtremeKeyboardTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `une lettre rare mais attendue reste active à toutes les prudences, comme le s d'attestation`() {
+            // Proportions mesurées en français seul : après `atte`, le `s` pèse 0,19 % de la masse.
+            val french = LexiconFixtures.lexicon(listOf("attends" to 9_981L, "attestation" to 19L))
+            for (prudence in Prudence.entries) {
+                val keyboard = ExtremeKeyboard(layout)
+                keyboard.setSource(DistributionSource { french.distribution(it) }, 0L)
+                keyboard.setPrudence(prudence, 0L)
+
+                keyboard.onPrefix("atte", 0L)
+
+                assertThat(keyboard.activeMask and mask("s")).describedAs("%s", prudence).isNotZero()
+            }
+        }
+
         @Test
         fun `le modèle spatial installé est utilisé par le décodage`() {
             val keyboard = ExtremeKeyboard(layout)
@@ -116,7 +131,7 @@ class ExtremeKeyboardTest {
             val keyboard = keyboard()
             val config = keyboard.config
             val a = config.adaptation
-            val s = kotlin.math.sqrt(4.0 / 996.0).toFloat()
+            val s = kotlin.math.sqrt(4.0 / 9996.0).toFloat()
 
             keyboard.onPrefix("a", 1000L)
             keyboard.settle()

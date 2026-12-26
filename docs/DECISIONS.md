@@ -806,3 +806,15 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 
 - **Commencer le calcul pendant le geste** pour gagner du temps : trop proche du second brevet.
 - **Apprendre des mots glissés** : une lecture fausse acceptée par inattention entrerait dans le dictionnaire personnel.
+
+## Mode extrême : seuil de l'ensemble actif divisé par 10 (2026-12-26)
+
+**Constat.** Des mots courants étaient intapables sans `✦` : en français seul (ou verrouillé), le `s` d'`attestation` pèse 0,19 % après `atte`, sous le seuil Normale de 0,2 % ; `ajouter`, `rythme` et `avril` sont touchés de même. En français et anglais non verrouillés, l'anglais (`attest`) remontait le `s` et masquait le défaut.
+
+**Décision.** ε = 0,01 / 0,02 / 0,05 % selon la Prudence (au lieu de 0,1 / 0,2 / 0,5 %).
+
+**Mesure.** Mots du lexique dans le corpus de test français (Tatoeba, 517 876 occurrences), Prudence Normale, sans dictionnaire personnel : en français seul, mots bloqués 0,43 % → 0,07 %, lettres actives moyennes 7,4 → 9,2 ; en français et anglais après quatre mots français, 0,24 % → 0,03 % et 8,4 → 10,8. Simulation ponctuelle, non versionnée ; pas de mesure de vitesse ni de fautes de frappe.
+
+**Limites.** Des mots rares restent bloqués (`✦`). Un mot connu débloqué par `✦` n'est pas protégé ensuite. Le prototype web et les simulations `tools` (`analyzeExtreme`, rapports X1 et NC1) gardent les anciens ε : ils décrivent l'état mesuré à leur date.
+
+**Alternative écartée.** Seuil divisé par 10 plus un plancher gardant active toute lettre d'un mot courant (au moins 0,2 occurrence par million) : moins de blocages, mais plus de lettres actives et plus de code.
