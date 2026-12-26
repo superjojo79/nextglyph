@@ -222,6 +222,8 @@ data class ConfusionConfig(
  * @property accentDominance part minimale des occurrences d'une clé que doit représenter une
  *   orthographe pour être restituée sans ambiguïté (§5.8) : 0,95.
  * @property noisy décodeur à canal bruité de la correction automatique sûre (issue #104).
+ * @property foreignSlots nombre maximal de candidats de la barre pris hors de la langue dominante tant qu'elle en a
+ *   d'autres à proposer (§5.4) : 1, soit au moins deux des trois cases pour la langue dominante.
  */
 data class PredictionConfig(
     val correction: CorrectionWeights = CorrectionWeights(),
@@ -239,12 +241,14 @@ data class PredictionConfig(
     val elisionInitials: String = "aeiouyh",
     val accentDominance: Double = 0.95,
     val noisy: NoisyConfig = NoisyConfig(),
+    val foreignSlots: Int = 1,
 ) {
     init {
         require(neighborDistance > 0.0) { "La distance de voisinage doit être strictement positive ($neighborDistance)." }
         require(formsPerPrefix >= 1) { "Au moins une forme par préfixe ($formsPerPrefix)." }
         require(spatialSigma > 0.0) { "spatialSigma doit être strictement positif ($spatialSigma)." }
         require(spatialScale > 0.0 && spatialScale <= 1.0) { "spatialScale doit être dans ]0 ; 1] ($spatialScale)." }
+        require(foreignSlots >= 0) { "foreignSlots doit être positif ou nul ($foreignSlots)." }
         require(rejectLimit >= 1) { "rejectLimit doit être au moins 1 ($rejectLimit)." }
         require(languageWindow >= 1) { "La fenêtre de langue doit contenir au moins un mot ($languageWindow)." }
         require(languagePrior > 0.0) { "Le poids de la langue de départ doit être strictement positif ($languagePrior)." }

@@ -818,3 +818,22 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 **Limites.** Des mots rares restent bloqués (`✦`). Un mot connu débloqué par `✦` n'est pas protégé ensuite. Le prototype web et les simulations `tools` (`analyzeExtreme`, rapports X1 et NC1) gardent les anciens ε : ils décrivent l'état mesuré à leur date.
 
 **Alternative écartée.** Seuil divisé par 10 plus un plancher gardant active toute lettre d'un mot courant (au moins 0,2 occurrence par million) : moins de blocages, mais plus de lettres actives et plus de code.
+## Barre de suggestions : au moins deux cases pour la langue dominante (2026-12-26)
+
+**Constat.** En début de saisie, l'anglais pèse encore 25 % et ses flexions (`attest`, `attested`, `attesting`) occupent les trois cases : `attestation` n'apparaissait qu'à `attesta`.
+
+**Décision.** Au plus un candidat hors de la langue dominante (`PredictionConfig.foreignSlots`), tant qu'elle en a d'autres.
+
+**Mesure** (2 000 phrases Tatoeba par corpus, mots d'au moins 3 lettres, FR + EN, sans dictionnaire personnel ni modèle neuronal ; « proposés » = mot présent dans la barre avant sa dernière lettre). L'effet global est très faible :
+
+| Corpus | Proposés avant → après | Caractères économisés avant → après |
+|---|---|---|
+| français (FR préféré) | 70,17 → 70,19 % | 32,69 → 32,75 % |
+| anglais (EN préféré) | 87,30 → 87,30 % | 42,39 → 42,42 % |
+| anglais (FR préféré) | 86,12 → 86,11 % | 41,45 → 41,50 % |
+| mixte (FR préféré) | 78,75 → 78,60 % | 36,98 → 36,85 % |
+| début de saisie EN, FR préféré | 85,16 → 85,05 % | 40,23 → 39,98 % |
+
+La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle coûte un peu aux textes mélangés.
+
+**Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
