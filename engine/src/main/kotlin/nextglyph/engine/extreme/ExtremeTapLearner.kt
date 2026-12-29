@@ -27,7 +27,7 @@ import nextglyph.engine.predict.PredictionSettings
  */
 class ExtremeTapLearner {
 
-    private class Tap(val cells: ExtremeCells, val x: Float, val y: Float, val decoded: Char, val informative: Boolean)
+    private class Tap(val cells: TapCells, val x: Float, val y: Float, val decoded: Char, val informative: Boolean)
 
     private val staged = ArrayDeque<Tap>()
     private var overflowed = false
@@ -40,7 +40,7 @@ class ExtremeTapLearner {
      * voir la description de la classe. Chaque frappe de lettre du mot doit être mise en attente, informative ou non,
      * pour que les positions restent alignées sur celles du mot validé.
      */
-    fun stage(cells: ExtremeCells, x: Float, y: Float, decoded: Char, informative: Boolean) {
+    fun stage(cells: TapCells, x: Float, y: Float, decoded: Char, informative: Boolean) {
         if (!x.isFinite() || !y.isFinite()) {
             // Un point invalide ne peut pas être exprimé en case : la position reste occupée mais ne sera pas apprise.
             staged.addLast(Tap(cells, 0f, 0f, decoded, false))
@@ -64,9 +64,10 @@ class ExtremeTapLearner {
 
     /**
      * Intègre dans [model] les frappes du mot validé [word] (mot validé sans annulation) ; renvoie le nombre
-     * d'échantillons retenus. Les frappes en attente sont vidées dans tous les cas.
+     * d'échantillons retenus. Les frappes en attente sont vidées dans tous les cas. [maxSamples] : une lettre dont le
+     * modèle compte déjà autant de frappes n'en reçoit plus (calibration de l'entraînement, issue #107).
      */
-    fun confirm(word: String, model: SpatialModel, settings: PredictionSettings): Int {
+    fun confirm(word: String, model: SpatialModel, settings: PredictionSettings, maxSamples: Int = Int.MAX_VALUE): Int {
         val taps = staged.toList()
         val skip = overflowed
         discardStaged()
@@ -76,12 +77,18 @@ class ExtremeTapLearner {
         for (i in taps.indices) if (lower[i] != taps[i].decoded) mismatches++
         if (mismatches > MAX_MISMATCHES) return 0
         var kept = 0
+        // Frappes déjà mises en attente pour chaque lettre : le modèle ne les compte qu'à sa confirmation.
+        val added = IntArray(26)
         for (i in taps.indices) {
             val tap = taps[i]
             val letter = lower[i]
             if (!tap.informative || letter !in 'a'..'z') continue
+            if (model.sampleCount(letter) + added[letter - 'a'] >= maxSamples) continue
             val offset = tap.cells.offsetOf(letter, tap.x, tap.y) ?: continue
-            if (model.stage(letter, offset.dx, offset.dy, settings)) kept++
+            if (model.stage(letter, offset.dx, offset.dy, settings)) {
+                kept++
+                added[letter - 'a']++
+            }
         }
         model.confirm()
         return kept

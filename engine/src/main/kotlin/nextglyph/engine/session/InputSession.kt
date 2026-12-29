@@ -881,6 +881,9 @@ class InputSession(
         }
     }
 
+    /** Langue verrouillée, ou `null` en mode automatique ou sans prédicteur. */
+    val lockedLanguage: String? get() = language?.locked
+
     /** Menu de l'espace : verrouille [code], ou revient au mode automatique si `null` (§10.6). */
     fun lockLanguage(code: String?) {
         val current = language ?: return

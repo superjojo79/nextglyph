@@ -1,0 +1,217 @@
+package nextglyph.engine.training
+
+import nextglyph.engine.extreme.ExtremeTapInfo
+import nextglyph.engine.extreme.TapCells
+import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.KeyboardGeometry
+import nextglyph.engine.session.TapOffset
+
+/**
+ * Une frappe de lettre publiée par le clavier dans un champ d'entraînement : position, lettre **réellement décodée** et,
+ * en mode extrême, si elle est informative (règles d'apprentissage du §5.15). Elle ne vit qu'en mémoire, le temps de
+ * la phrase.
+ */
+class TrainingTap(val cells: TapCells, val x: Float, val y: Float, val decoded: Char, val informative: Boolean) {
+    companion object {
+        /** Frappe du mode extrême. */
+        fun extreme(tap: ExtremeTapInfo): TrainingTap = TrainingTap(tap.cells, tap.x, tap.y, tap.decoded, tap.informative)
+
+        /** Frappe sur le clavier normal : toutes les frappes de lettres renseignent. */
+        fun normal(cells: KeyCells, x: Float, y: Float, decoded: Char): TrainingTap = TrainingTap(cells, x, y, decoded, true)
+    }
+}
+
+/** Cases des lettres du clavier normal dans la géométrie au repos [geometry]. */
+class KeyCells(val geometry: KeyboardGeometry) : TapCells {
+    override fun offsetOf(letter: Char, x: Float, y: Float): TapOffset? {
+        val rect = geometry.rows.asSequence().flatten()
+            .firstOrNull { it.key.kind == KeyKind.LETTER && it.key.label.singleOrNull() == letter } ?: return null
+        return TapOffset.of(x, y, rect)
+    }
+}
+
+/** Mot attendu (forme comparée) et frappes du mot tapé à la même longueur, `null` pour une lettre sans frappe. */
+class CalibrationWord(val expected: String, val taps: List<TrainingTap?>)
+
+/**
+ * Mesure d'une phrase recopiée. Ne garde que des nombres, sauf [words], qui sert à la calibration puis est oublié.
+ *
+ * @property typedChars caractères du texte final.
+ * @property durationMs de la première frappe à la dernière modification.
+ * @property errors caractères faux restés dans le texte, plus ceux qui ont été effacés.
+ * @property comparedChars base de la part d'erreurs : caractères attendus, plus les faux effacés.
+ * @property letterAttempts par lettre attendue `a`–`z` : nombre de fois où elle a été tapée, ou aurait dû l'être.
+ * @property letterMisses par lettre attendue : nombre de fois où elle a été manquée, corrigée ou non.
+ */
+class AttemptOutcome(
+    val typedChars: Int,
+    val durationMs: Long,
+    val errors: Int,
+    val comparedChars: Int,
+    val letterAttempts: IntArray,
+    val letterMisses: IntArray,
+    val words: List<CalibrationWord>,
+)
+
+/**
+ * Recopie d'une phrase : suit le texte du champ à chaque changement, avec les frappes que le clavier publie. Rien n'est
+ * forcé vers la phrase attendue ; elle ne sert qu'à compter et à étiqueter.
+ *
+ * @param clock horloge monotone, en millisecondes.
+ */
+class SentenceAttempt(expected: String, private val clock: () -> Long) {
+
+    private val expectedText = FoldedText.of(expected).text.trimEnd()
+
+    /** Dernier texte reçu. */
+    var text: String = ""
+        private set
+
+    private val charTaps = ArrayList<TrainingTap?>()
+    private val pending = ArrayDeque<TrainingTap>()
+    private var startedAt: Long? = null
+    private var endedAt = 0L
+    private var corrected = 0
+    private val attempts = IntArray(LETTERS)
+    private val misses = IntArray(LETTERS)
+
+    /** Vrai dès la première frappe : le chronomètre tourne. */
+    val started: Boolean get() = startedAt != null
+
+    /** Frappe annoncée par le clavier, avant le texte qu'elle produit. */
+    fun onTap(tap: TrainingTap) {
+        start()
+        pending.addLast(tap)
+        while (pending.size > MAX_PENDING) pending.removeFirst()
+    }
+
+    /** Nouveau contenu du champ. */
+    fun onText(next: String) {
+        if (next == text) return
+        start()
+        endedAt = clock()
+        var kept = 0
+        while (kept < minOf(text.length, next.length) && text[kept] == next[kept]) kept++
+        countCorrections(kept, next)
+        while (charTaps.size > kept) charTaps.removeAt(charTaps.lastIndex)
+        for (i in kept until next.length) charTaps += takeTap(next[i])
+        text = next
+    }
+
+    private fun start() {
+        if (startedAt == null) {
+            startedAt = clock()
+            endedAt = clock()
+        }
+    }
+
+    /** La frappe qui a produit [c], si elle est en attente ; les frappes plus anciennes, restées sans effet, sont oubliées. */
+    private fun takeTap(c: Char): TrainingTap? {
+        val letter = FoldedText.plain(c).singleOrNull() ?: return null
+        val index = pending.indexOfFirst { it.decoded == letter }
+        if (index < 0) return null
+        repeat(index) { pending.removeFirst() }
+        return pending.removeFirst()
+    }
+
+    /** Lettres fausses que ce changement efface : elles comptent comme erreurs, même corrigées. */
+    private fun countCorrections(kept: Int, next: String) {
+        val before = FoldedText.of(text)
+        var keptFolded = 0
+        while (keptFolded < before.text.length && before.sourceOf(keptFolded) < kept) keptFolded++
+        if (keptFolded == before.text.length) return
+        val after = FoldedText.of(next).text
+        for (step in Alignment.prefix(expectedText, before.text).steps) {
+            val index = step.typedIndex
+            if (step.kind == EditKind.MATCH || index < keptFolded) continue
+            // Le même caractère revenu à la même place (texte recomposé) n'a pas été corrigé.
+            if (index < before.text.length && after.getOrNull(index) == before.text[index]) continue
+            corrected++
+            count(step.expectedIndex, missed = true)
+        }
+    }
+
+    private fun count(expectedIndex: Int, missed: Boolean) {
+        if (expectedIndex < 0) return
+        val letter = expectedText[expectedIndex]
+        if (letter !in 'a'..'z') return
+        attempts[letter - 'a']++
+        if (missed) misses[letter - 'a']++
+    }
+
+    /** Mesure de la phrase telle qu'elle est ; `null` si rien n'a été tapé. */
+    fun finish(): AttemptOutcome? {
+        val start = startedAt ?: return null
+        val folded = FoldedText.of(text)
+        val typed = folded.text.trimEnd()
+        if (typed.isEmpty()) return null
+        val alignment = Alignment.whole(expectedText, typed)
+        val letterAttempts = attempts.copyOf()
+        val letterMisses = misses.copyOf()
+        for (step in alignment.steps) {
+            if (step.expectedIndex < 0) continue
+            val letter = expectedText[step.expectedIndex]
+            if (letter !in 'a'..'z') continue
+            letterAttempts[letter - 'a']++
+            if (step.kind != EditKind.MATCH) letterMisses[letter - 'a']++
+        }
+        return AttemptOutcome(
+            typedChars = text.trim().length,
+            durationMs = endedAt - start,
+            errors = alignment.distance + corrected,
+            comparedChars = expectedText.length + corrected,
+            letterAttempts = letterAttempts,
+            letterMisses = letterMisses,
+            words = calibrationWords(folded, typed),
+        )
+    }
+
+    /** Aligne les mots tapés sur les mots attendus et ne garde que les paires de même longueur. */
+    private fun calibrationWords(folded: FoldedText, typed: String): List<CalibrationWord> {
+        val expected = expectedText.split(' ')
+        val words = ArrayList<IntRange>()
+        var from = 0
+        for (word in typed.split(' ')) {
+            words += from until from + word.length
+            from += word.length + 1
+        }
+        return pairs(expected, words.map { typed.substring(it) }).mapNotNull { (e, t) ->
+            val range = words[t]
+            if (expected[e].length != range.last - range.first + 1) return@mapNotNull null
+            CalibrationWord(expected[e], range.map { charTaps[folded.sourceOf(it)] })
+        }
+    }
+
+    /** Paires (mot attendu, mot tapé) d'un alignement de coût minimal : un mot sauté ou ajouté ne décale pas les autres. */
+    private fun pairs(expected: List<String>, typed: List<String>): List<Pair<Int, Int>> {
+        fun difference(e: Int, t: Int): Double =
+            Alignment.whole(expected[e], typed[t]).distance.toDouble() / maxOf(expected[e].length, typed[t].length, 1)
+
+        val cost = Array(expected.size + 1) { DoubleArray(typed.size + 1) }
+        for (i in 0..expected.size) cost[i][0] = i.toDouble()
+        for (j in 0..typed.size) cost[0][j] = j.toDouble()
+        for (i in 1..expected.size) {
+            for (j in 1..typed.size) {
+                cost[i][j] = minOf(cost[i - 1][j - 1] + difference(i - 1, j - 1), cost[i - 1][j] + 1, cost[i][j - 1] + 1)
+            }
+        }
+        val pairs = ArrayList<Pair<Int, Int>>()
+        var i = expected.size
+        var j = typed.size
+        while (i > 0 && j > 0) {
+            if (cost[i][j] == cost[i - 1][j - 1] + difference(i - 1, j - 1)) {
+                pairs += --i to --j
+            } else if (cost[i][j] == cost[i - 1][j] + 1) {
+                i--
+            } else {
+                j--
+            }
+        }
+        return pairs.asReversed()
+    }
+
+    private companion object {
+        const val LETTERS = 26
+        const val MAX_PENDING = 32
+    }
+}

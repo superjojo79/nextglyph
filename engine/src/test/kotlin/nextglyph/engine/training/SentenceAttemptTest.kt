@@ -1,0 +1,240 @@
+package nextglyph.engine.training
+
+import nextglyph.engine.extreme.ExtremeCells
+import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ExtremeLayouts
+import nextglyph.engine.extreme.ExtremeTapInfo
+import nextglyph.engine.layout.KeyboardGeometry
+import nextglyph.engine.layout.KeyboardLayouts
+import nextglyph.engine.layout.LayoutKind
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+class SentenceAttemptTest {
+
+    private var now = 1_000L
+    private val cells = KeyCells(KeyboardGeometry.compute(KeyboardLayouts.AZERTY, 360f, 52f))
+
+    private fun attempt(expected: String = "Salut, toi !") = SentenceAttempt(expected) { now }
+
+    private fun tap(letter: Char) = TrainingTap.normal(cells, 0f, 0f, letter)
+
+    /** Ajoute les caractères de [added] un à un, 100 ms chacun. */
+    private fun SentenceAttempt.type(added: String) {
+        for (c in added) {
+            onText(text + c)
+            now += 100
+        }
+    }
+
+    private fun SentenceAttempt.erase(count: Int = 1) {
+        repeat(count) {
+            onText(text.dropLast(1))
+            now += 100
+        }
+    }
+
+    private fun AttemptOutcome.attemptsOf(letter: Char) = letterAttempts[letter - 'a']
+
+    private fun AttemptOutcome.missesOf(letter: Char) = letterMisses[letter - 'a']
+
+    @Nested
+    inner class HappyPath {
+        @Test
+        fun `une phrase recopiée sans faute est mesurée de la première frappe à la dernière`() {
+            val attempt = attempt()
+            attempt.type("salut toi")
+
+            val outcome = attempt.finish()!!
+
+            assertThat(outcome.typedChars).isEqualTo(9)
+            assertThat(outcome.durationMs).isEqualTo(800)
+            assertThat(outcome.errors).isZero()
+            assertThat(outcome.comparedChars).isEqualTo(9)
+            assertThat(outcome.attemptsOf('t')).isEqualTo(2)
+            assertThat(outcome.attemptsOf('s')).isEqualTo(1)
+            assertThat(outcome.letterMisses.sum()).isZero()
+            assertThat(outcome.words.map { it.expected }).containsExactly("salut", "toi")
+        }
+
+        @Test
+        fun `chaque lettre garde la frappe qui l'a produite`() {
+            val attempt = attempt("sol")
+            val taps = "sol".map { tap(it) }
+            for ((i, c) in "sol".withIndex()) {
+                attempt.onTap(taps[i])
+                attempt.type(c.toString())
+            }
+
+            assertThat(attempt.finish()!!.words.single().taps).containsExactlyElementsOf(taps)
+        }
+
+        @Test
+        fun `une majuscule ou un accent ne sont pas des erreurs`() {
+            val attempt = attempt("été")
+            attempt.type("Ete")
+
+            assertThat(attempt.finish()!!.errors).isZero()
+        }
+
+        @Test
+        fun `une frappe du mode extrême garde ses cases et son caractère informatif`() {
+            val geometry = KeyboardGeometry.compute(ExtremeLayouts.of(ExtremeLayoutKind.CLASSIC, LayoutKind.AZERTY), 360f, 38f, 0f)
+            val extreme = ExtremeCells(geometry)
+
+            val tap = TrainingTap.extreme(ExtremeTapInfo(extreme, 3f, 4f, 'e', informative = false))
+
+            assertThat(tap.cells).isSameAs(extreme)
+            assertThat(tap.x).isEqualTo(3f)
+            assertThat(tap.y).isEqualTo(4f)
+            assertThat(tap.decoded).isEqualTo('e')
+            assertThat(tap.informative).isFalse()
+        }
+    }
+
+    @Nested
+    inner class ErrorCases {
+        @Test
+        fun `une faute laissée dans le texte est comptée contre la lettre attendue`() {
+            val attempt = attempt()
+            attempt.type("salit toi")
+
+            val outcome = attempt.finish()!!
+
+            assertThat(outcome.errors).isEqualTo(1)
+            assertThat(outcome.missesOf('u')).isEqualTo(1)
+            assertThat(outcome.attemptsOf('u')).isEqualTo(1)
+            assertThat(outcome.attemptsOf('i')).isEqualTo(1)
+        }
+
+        @Test
+        fun `une faute corrigée compte aussi`() {
+            val attempt = attempt()
+            attempt.type("sam")
+            attempt.erase()
+            attempt.type("lut toi")
+
+            val outcome = attempt.finish()!!
+
+            assertThat(outcome.errors).isEqualTo(1)
+            assertThat(outcome.comparedChars).isEqualTo(10)
+            assertThat(outcome.attemptsOf('l')).isEqualTo(2)
+            assertThat(outcome.missesOf('l')).isEqualTo(1)
+        }
+
+        @Test
+        fun `une lettre oubliée puis rattrapée est comptée`() {
+            val attempt = attempt()
+            attempt.type("sl")
+            attempt.erase()
+            attempt.type("alut toi")
+
+            val outcome = attempt.finish()!!
+
+            assertThat(outcome.errors).isEqualTo(1)
+            assertThat(outcome.missesOf('a')).isEqualTo(1)
+        }
+
+        @Test
+        fun `un mot de longueur différente ne sert pas à la calibration`() {
+            val attempt = attempt()
+            attempt.type("salu toi")
+
+            assertThat(attempt.finish()!!.words.map { it.expected }).containsExactly("toi")
+        }
+
+        @Test
+        fun `un mot sauté ou ajouté ne décale pas les autres`() {
+            val skipped = attempt("un deux trois")
+            skipped.type("un trois")
+            val added = attempt("un trois")
+            added.type("un deux trois")
+
+            assertThat(skipped.finish()!!.words.map { it.expected }).containsExactly("un", "trois")
+            assertThat(added.finish()!!.words.map { it.expected }).containsExactly("un", "trois")
+        }
+
+        @Test
+        fun `rien de tapé ne donne aucune mesure`() {
+            val untouched = attempt()
+            val punctuation = attempt()
+            punctuation.type("?!")
+            val tapOnly = attempt()
+            tapOnly.onTap(tap('s'))
+
+            assertThat(untouched.finish()).isNull()
+            assertThat(punctuation.finish()).isNull()
+            assertThat(tapOnly.finish()).isNull()
+        }
+    }
+
+    @Nested
+    inner class BoundaryValues {
+        @Test
+        fun `effacer une lettre juste n'est pas une erreur`() {
+            val attempt = attempt()
+            attempt.type("sal")
+            attempt.erase(2)
+            attempt.type("alut toi")
+
+            assertThat(attempt.finish()!!.errors).isZero()
+        }
+
+        @Test
+        fun `un texte recomposé à l'identique n'est pas une correction`() {
+            val attempt = attempt()
+            attempt.type("sam")
+            attempt.onText("Sam")
+
+            assertThat(attempt.finish()!!.comparedChars).isEqualTo(9)
+        }
+
+        @Test
+        fun `le chronomètre part à la première frappe, pas avant`() {
+            val attempt = attempt()
+            now += 5_000
+            attempt.onText("")
+            assertThat(attempt.started).isFalse()
+
+            attempt.onTap(tap('s'))
+            assertThat(attempt.started).isTrue()
+            now += 70
+            attempt.onText("s")
+
+            assertThat(attempt.finish()!!.durationMs).isEqualTo(70)
+        }
+
+        @Test
+        fun `une frappe sans effet est oubliée et une lettre sans frappe n'en a pas`() {
+            val attempt = attempt("sa")
+            val s = tap('s')
+            attempt.onTap(tap('a'))
+            attempt.onTap(s)
+            attempt.type("sa")
+
+            assertThat(attempt.finish()!!.words.single().taps).containsExactly(s, null)
+        }
+
+        @Test
+        fun `les frappes restées sans texte sont bornées`() {
+            val attempt = attempt("s")
+            val taps = List(33) { tap('s') }
+            taps.forEach { attempt.onTap(it) }
+            attempt.type("s")
+
+            assertThat(attempt.finish()!!.words.single().taps.single()).isSameAs(taps[1])
+        }
+
+        @Test
+        fun `les cases du clavier normal ne concernent que les lettres présentes`() {
+            val rect = cells.geometry.rows.flatten().first { it.key.label == "a" }
+
+            val offset = cells.offsetOf('a', rect.centerX, rect.centerY + rect.height / 2)!!
+
+            assertThat(offset.dx).isZero()
+            assertThat(offset.dy).isEqualTo(0.5)
+            assertThat(cells.offsetOf('é', 0f, 0f)).isNull()
+        }
+    }
+}
