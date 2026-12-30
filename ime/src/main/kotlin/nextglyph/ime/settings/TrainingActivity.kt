@@ -82,8 +82,11 @@ class TrainingActivity : Activity() {
 
     private val tapListener: (TrainingTap) -> Unit = { tap -> session?.run?.attempt?.onTap(tap) }
 
-    private val speed: NumberFormat = NumberFormat.getIntegerInstance()
-    private val percent: NumberFormat = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
+    // Dans la langue des textes de l'écran : « 0,8 % » en français.
+    private val speed: NumberFormat by lazy { NumberFormat.getIntegerInstance(resources.configuration.locales[0]) }
+    private val percent: NumberFormat by lazy {
+        NumberFormat.getPercentInstance(resources.configuration.locales[0]).apply { maximumFractionDigits = 1 }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -168,7 +171,6 @@ class TrainingActivity : Activity() {
             text(content, getString(R.string.training_done, speed.format(score.wordsPerMinute), percent.format(score.errorRate)))
                 .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        heading(content, getString(R.string.training_title))
         text(content, getString(R.string.training_intro))
         keyboardBlock()
 
@@ -276,7 +278,11 @@ class TrainingActivity : Activity() {
 
     private fun createField(current: Session): EditText {
         val run = current.run
-        val edit = EditText(this)
+        // Sans le soulignement du correcteur d'Android, qui signalerait les fautes pendant la mesure. Le drapeau
+        // NO_SUGGESTIONS ne convient pas : il ferait sortir le champ du mode extrême (§5.15).
+        val edit = object : EditText(this) {
+            override fun isSuggestionsEnabled(): Boolean = false
+        }
         edit.hint = getString(R.string.training_field)
         edit.contentDescription = null
         edit.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -337,8 +343,13 @@ class TrainingActivity : Activity() {
         if (current.options.calibrate) calibrate(current.options.disposition, outcome.words)
         if (run.finished) {
             val results = services.trainingResults(current.options.disposition)
-            if (results.record(run.outcomes)) services.saveTrainingResults(current.options.disposition, results)
-            done = run.score()
+            // Relu après enregistrement : le bandeau et « Dernière séance » affichent le même arrondi.
+            done = if (results.record(run.outcomes)) {
+                services.saveTrainingResults(current.options.disposition, results)
+                services.trainingResults(current.options.disposition).last
+            } else {
+                null
+            }
             quit()
         } else {
             render()
