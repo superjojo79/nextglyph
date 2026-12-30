@@ -186,6 +186,116 @@ class BritishVariantTest {
 
     @Nested
     inner class BoundaryValues {
+        private fun z(form: String) = ScowlEntry(form, 10, ScowlCategory.WORD, ScowlDialect.BRITISH_Z)
+
+        private fun variant(form: String) = ScowlEntry(form, 10, ScowlCategory.WORD, ScowlDialect.BRITISH_VARIANT)
+
+        @Test
+        fun `le contexte écarte les noms propres et les formes déjà appariées`() {
+            val scowl = listOf(
+                british("Programme"), common("Program"), british("storeys"), american("storys"), common("storays"),
+                british("programme"), common("program"),
+            )
+
+            assertThat(BritishVariant.contextPairs(scowl)).containsExactly("programme" to "program")
+            assertThat(EnglishWordList.buildBritish(scowl, TokenCounter()).contextPairs).containsExactly("programme" to "program")
+        }
+
+        @ParameterizedTest
+        @CsvSource(
+            "BRITISH,learnt,COMMON,learned,1", "COMMON,learnt,COMMON,learned,1", "BRITISH,learnt,AMERICAN,learned,1",
+            "BRITISH,learnt,BRITISH,learned,0", "AMERICAN,learnt,COMMON,learned,0", "BRITISH,other,COMMON,learned,0",
+            "BRITISH,learnt,COMMON,other,0",
+        )
+        fun `le couple de contexte sans règle exige ses deux formes`(from: ScowlDialect, source: String, to: ScowlDialect, target: String, count: Int) {
+            val scowl = listOf(ScowlEntry(source, 10, ScowlCategory.WORD, from), ScowlEntry(target, 10, ScowlCategory.WORD, to))
+
+            assertThat(BritishVariant.contextPairs(scowl)).hasSize(count)
+        }
+
+        @Test
+        fun `seuls les noms américains sans équivalent sont repris`() {
+            val scowl = listOf(american("Manila"), american("Americanize"), american("color"), common("Paris"), british("London"))
+            val variants = listOf(SpellingVariant("Americanize", "Americanise"), SpellingVariant("Manila", null))
+
+            assertThat(BritishVariant.americanNames(scowl, variants).map { it.form }).containsExactly("Manila")
+        }
+
+        @Test
+        fun `un nom connu commence par une majuscule suivie de minuscules`() {
+            val scowl = listOf(common("Mat"), common("mAt"), common("MAT"), common("mat"), common("MAt"), common("Kerb"), common("Mat"))
+            val variants = listOf(SpellingVariant("curb", null))
+
+            assertThat(BritishVariant.knownNames(scowl, variants, listOf("kerb" to "curb", "mat" to "rug"))).containsExactly("Kerb", "MAt", "Mat")
+        }
+
+        @Test
+        fun `la forme en -ise l'emporte sur la forme appariée`() {
+            val scowl = listOf(american("catalyze"), british("catalyse", 20), british("catallyze", 10), z("catalyze"))
+            val variants = BritishVariant.variants(scowl)
+
+            assertThat(variants).contains(SpellingVariant("catalyze", "catallyze"))
+            assertThat(BritishVariant.accepted(scowl, variants)).containsExactly(AcceptedSpelling("catalyze", "catalyse"))
+        }
+
+        @Test
+        fun `une variante courante absente des listes américaines est admise`() {
+            val scowl = listOf(variant("adviser"), z("colour"), british("colour"))
+
+            assertThat(BritishVariant.accepted(scowl, emptyList())).containsExactly(AcceptedSpelling("adviser", null))
+        }
+
+        @ParameterizedTest
+        @CsvSource("organisationalise,organizationalize", "flavourour,flavoror")
+        fun `deux occurrences d'une séquence sont remplacées ensemble`(britishForm: String, americanForm: String) {
+            assertThat(BritishVariant.variants(listOf(british(britishForm), american(americanForm))))
+                .containsExactly(SpellingVariant(americanForm, britishForm))
+        }
+
+        @Test
+        fun `les tables livrées et les lignes écrites sont complètes`() {
+            val list = BritishWordList(
+                WordListResult(emptyList(), emptyMap(), emptyMap()),
+                listOf(SpellingVariant("color", "colour"), SpellingVariant("mom", null)),
+                listOf(AcceptedSpelling("color", "colour")),
+                listOf("programme" to "program"),
+                listOf("Matt"),
+            )
+
+            assertThat(list.spellingLines()).containsExactly("color\tcolour", "mom\t", "<programme\tprogram", "=Matt\t")
+            assertThat(list.contextPairs).containsExactly("programme" to "program")
+            assertThat(list.names).containsExactly("Matt")
+            assertThat(list.accepted.single().preferred).isEqualTo("colour")
+            assertThat(BritishVariant.WORD_RULES).contains("mould" to "mold")
+            assertThat(BritishVariant.CORPUS_RULES).contains("zz" to "z")
+            assertThat(BritishVariant.EXCLUDED_BRITISH).contains("manilla")
+        }
+
+        @Test
+        fun `une liste sans doublon ni plafond compte chaque forme une fois`() {
+            val scowl = listOf(american("color"), british("colour"), common("the"), common("rare", 50), common("often", 50))
+            val corpus = counter("the color" to 3, "often" to (EnglishWordList.MAX_OCCURRENCES_PER_PRIOR * EnglishWordList.prior(50) + 1).toInt())
+
+            val built = EnglishWordList.buildBritish(scowl, corpus).result
+
+            assertThat(built.exclusions).isEmpty()
+            assertThat(built.counters).containsEntry("formes SCOWL", 4)
+                .containsEntry("formes sans occurrence (plancher de niveau)", 1)
+                .containsEntry("formes aux occurrences plafonnées (biais du corpus)", 1)
+        }
+
+        @Test
+        fun `une occurrence égale au plafond n'est pas comptée comme plafonnée`() {
+            val limit = EnglishWordList.MAX_OCCURRENCES_PER_PRIOR * EnglishWordList.prior(50)
+            val scowl = listOf(common("often", 50), common("often", 60))
+
+            val built = EnglishWordList.build(scowl, counter("often" to limit.toInt()))
+
+            assertThat(built.counters).containsEntry("formes aux occurrences plafonnées (biais du corpus)", 0)
+                .containsEntry("formes sans occurrence (plancher de niveau)", 0)
+            assertThat(built.exclusions.values).containsExactly(1)
+        }
+
         @Test
         fun `toute forme américaine appariée est admise, même sans nom homonyme`() {
             val scowl = listOf(american("armor"), british("armour"), american("airplane"), british("aeroplane"))

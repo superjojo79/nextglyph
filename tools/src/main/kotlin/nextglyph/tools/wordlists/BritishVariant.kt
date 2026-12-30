@@ -89,9 +89,9 @@ object BritishVariant {
      */
     fun variants(scowl: List<ScowlEntry>, rules: List<Pair<String, String>> = RULES): List<SpellingVariant> {
         val levels = levels(scowl)
-        val common = levels[ScowlDialect.COMMON].orEmpty()
-        val american = levels[ScowlDialect.AMERICAN].orEmpty()
-        val british = levels[ScowlDialect.BRITISH].orEmpty()
+        val common = levels.getValue(ScowlDialect.COMMON)
+        val american = levels.getValue(ScowlDialect.AMERICAN)
+        val british = levels.getValue(ScowlDialect.BRITISH)
         val americanOnly = american.keys.filterTo(LinkedHashSet()) { it !in common && it !in british }
 
         val pairs = HashMap<String, MutableList<String>>()
@@ -112,13 +112,14 @@ object BritishVariant {
      */
     fun contextPairs(scowl: List<ScowlEntry>): List<Pair<String, String>> {
         val levels = levels(scowl)
-        val common = levels[ScowlDialect.COMMON].orEmpty()
+        val common = levels.getValue(ScowlDialect.COMMON)
         val paired = variants(scowl).mapNotNull { it.british }.toSet()
         val byRule = britishOnly(levels)
             .filter { !isProperName(it) && it !in paired }
             .mapNotNull { form -> candidates(form, RULES).firstOrNull { it in common }?.let { form to it } }
-        val british = levels[ScowlDialect.BRITISH].orEmpty()
-        val listed = CONTEXT_PAIRS.filter { (from, to) -> (from in british || from in common) && (to in common || to in levels[ScowlDialect.AMERICAN].orEmpty()) }
+        val sources = levels.getValue(ScowlDialect.BRITISH).keys + common.keys
+        val targets = common.keys + levels.getValue(ScowlDialect.AMERICAN).keys
+        val listed = CONTEXT_PAIRS.filter { (from, to) -> from in sources && to in targets }
         return (listed + byRule).distinctBy { it.first }.sortedBy { it.first }
     }
 
@@ -164,12 +165,8 @@ object BritishVariant {
      *   au lieu d'être changées en un autre mot ; la forme britannique est celle que le clavier propose.
      */
     fun accepted(scowl: List<ScowlEntry>, variants: List<SpellingVariant>): List<AcceptedSpelling> {
-        val proposed = HashMap<String, String>()
-        for (entry in scowl) {
-            if (entry.dialect == ScowlDialect.COMMON || entry.dialect == ScowlDialect.BRITISH) {
-                proposed.putIfAbsent(entry.form, entry.form)
-            }
-        }
+        val levels = levels(scowl)
+        val proposed = levels.getValue(ScowlDialect.COMMON).keys + levels.getValue(ScowlDialect.BRITISH).keys
         val names = americanNames(scowl, variants).mapTo(HashSet()) { it.form }
         val pairs = HashMap<String, String>()
         for (variant in variants) variant.british?.let { pairs.putIfAbsent(variant.american, it) }
@@ -180,7 +177,7 @@ object BritishVariant {
         }
         for (entry in scowl) {
             when (entry.dialect) {
-                ScowlDialect.BRITISH_Z -> admit(entry.form, iseForm(entry.form, proposed.keys) ?: pairs[entry.form])
+                ScowlDialect.BRITISH_Z -> admit(entry.form, iseForm(entry.form, proposed) ?: pairs[entry.form])
                 ScowlDialect.BRITISH_VARIANT -> admit(entry.form, pairs[entry.form])
                 else -> Unit
             }
@@ -191,7 +188,6 @@ object BritishVariant {
 
     /** Forme en -ise de [form] parmi [proposed] : tous les `z` remplacés par `s`, sinon un seul. */
     private fun iseForm(form: String, proposed: Set<String>): String? {
-        if ('z' !in form) return null
         val single = form.indices.filter { form[it] == 'z' }.map { form.substring(0, it) + "s" + form.substring(it + 1) }
         return (listOf(form.replace('z', 's')) + single).firstOrNull { it in proposed }
     }
@@ -199,15 +195,17 @@ object BritishVariant {
     private fun isProperName(form: String): Boolean = form.any { it.isUpperCase() }
 
     private fun levels(scowl: List<ScowlEntry>): Map<ScowlDialect, Map<String, Int>> =
-        scowl.groupBy { it.dialect }.mapValues { (_, entries) ->
-            entries.groupBy({ it.form }, { it.level }).mapValues { it.value.min() }
+        scowl.groupBy { it.dialect }.let { byDialect ->
+            ScowlDialect.entries.associateWith { dialect ->
+                byDialect[dialect].orEmpty().groupBy({ it.form }, { it.level }).mapValues { it.value.min() }
+            }
         }
 
     /** Formes propres au britannique, de la plus courante à la plus rare. */
     private fun britishOnly(levels: Map<ScowlDialect, Map<String, Int>>): List<String> {
-        val british = levels[ScowlDialect.BRITISH].orEmpty()
-        val common = levels[ScowlDialect.COMMON].orEmpty()
-        val american = levels[ScowlDialect.AMERICAN].orEmpty()
+        val british = levels.getValue(ScowlDialect.BRITISH)
+        val common = levels.getValue(ScowlDialect.COMMON)
+        val american = levels.getValue(ScowlDialect.AMERICAN)
         return british.keys.filter { it !in common && it !in american && it !in EXCLUDED_BRITISH }
             .sortedWith(compareBy<String> { british.getValue(it) }.thenBy { it })
     }
@@ -222,6 +220,6 @@ object BritishVariant {
             .toList()
         val single = positions.map { british.substring(0, it) + to + british.substring(it + from.length) }
         // Le remplacement partout ne vaut que si aucune occurrence n'a été écartée.
-        if (positions.size > 1) single + british.replace(from, to) else single
+        if (positions.size >= 2) single + british.replace(from, to) else single
     }.filter { it != british }
 }

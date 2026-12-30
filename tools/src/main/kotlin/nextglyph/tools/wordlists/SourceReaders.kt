@@ -63,7 +63,6 @@ object LexiqueReader {
         if (formIndex < 0 || frequencyIndex < 0) {
             throw WordListException("Lexique : colonnes $FORM_COLUMN et $FREQUENCY_COLUMN attendues dans l'en-tête")
         }
-        val needed = maxOf(formIndex, frequencyIndex) + 1
         val result = HashMap<String, Double>()
         var malformed = 0
         var zero = 0
@@ -73,7 +72,7 @@ object LexiqueReader {
             val form = columns.getOrNull(formIndex)?.trim().orEmpty()
             val frequency = columns.getOrNull(frequencyIndex)?.trim()?.toDoubleOrNull()
             when {
-                columns.size < needed || form.isEmpty() || frequency == null || frequency.isNaN() -> malformed++
+                form.isEmpty() || frequency == null || frequency.isNaN() -> malformed++
                 frequency <= 0.0 -> zero++
                 else -> result.merge(canonicalApostrophes(form).lowercase(Locale.ROOT), frequency, ::maxOf)
             }

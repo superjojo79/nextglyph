@@ -214,6 +214,29 @@ class SourceReadersTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `Dicollecte - une ligne de préambule citant la colonne n'est pas l'en-tête`() {
+            val result = DicollecteReader.read("note\tFlexion\nid\tfid\tFlexion\n0\t1\tmot\n".lineSequence())
+
+            assertThat(result.forms).containsExactly("mot")
+        }
+
+        @Test
+        fun `Lexique - une ligne trop courte est mal formée`() {
+            val result = LexiqueReader.read("1_Mot\t11_FreqOrtho\nseul\n\t2\nbon\t2\n".lineSequence())
+
+            assertThat(result.malformedRows).isEqualTo(2)
+            assertThat(result.perMillion).containsOnlyKeys("bon")
+        }
+
+        @Test
+        fun `RLA-ES - seuls les affixes et les listes de lemmes sont retenus`() {
+            assertThat(RlaEsReader.isRlaEsFile("r/ortografia/afijos/afijos.txt")).isTrue()
+            assertThat(RlaEsReader.isRlaEsFile("r/ortografia/palabras/RAE/Nombres.txt")).isTrue()
+            assertThat(RlaEsReader.isRlaEsFile("r/ortografia/palabras/RAE/Nombres.old")).isFalse()
+            assertThat(RlaEsReader.isRlaEsFile("r/README.txt")).isFalse()
+        }
+
+        @Test
         fun `Lexique - en-tête seul, fréquence minuscule et énorme`() {
             assertThat(LexiqueReader.read(lexique().lineSequence()).perMillion).isEmpty()
 

@@ -63,7 +63,7 @@ object FrenchWordList {
     const val EXCLUSION_DUPLICATE = "forme en double fusionnée"
 
     fun scaled(perMillion: Double): Long =
-        if (perMillion.isNaN() || perMillion <= 0.0) FLOOR else (perMillion * SCALE).roundToLong().coerceIn(FLOOR, MAX_FREQUENCY)
+        if (perMillion.isNaN()) FLOOR else (perMillion * SCALE).roundToLong().coerceIn(FLOOR, MAX_FREQUENCY)
 
     /** Listes françaises séparées par licence : une par source (`docs/DATA.md`). */
     data class Split(val lexique: WordListResult, val dicollecte: WordListResult)
@@ -114,9 +114,9 @@ object FrenchWordList {
             val perMillion = lexique[lower]
             val owner = if (lower in forms) lower else null
             for (form in forms) {
-                val fromLexique = perMillion != null && (owner == null || form == owner)
-                if (!fromLexique) floored++
-                candidates += form to (if (perMillion != null && fromLexique) scaled(perMillion) else FLOOR)
+                val own = perMillion.takeIf { owner == null || form == owner }
+                if (own == null) floored++
+                candidates += form to (own?.let(::scaled) ?: FLOOR)
             }
         }
         val entries = filterEntries(candidates, log)
@@ -206,7 +206,8 @@ object EnglishWordList {
         rules: List<Pair<String, String>> = BritishVariant.RULES,
     ): BritishWordList {
         val variants = BritishVariant.variants(scowl, rules)
-        val borrowed = variants.filter { it.british != null }.groupBy({ it.british.orEmpty() }, { it.american })
+        val borrowed = variants.mapNotNull { variant -> variant.british?.let { it to variant.american } }
+            .groupBy({ it.first }, { it.second })
         val entries = scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.BRITISH } +
             BritishVariant.americanNames(scowl, variants)
         val contextPairs = BritishVariant.contextPairs(scowl)
