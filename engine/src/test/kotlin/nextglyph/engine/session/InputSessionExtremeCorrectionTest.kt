@@ -67,6 +67,22 @@ class InputSessionExtremeCorrectionTest {
         }
     }
 
+    /** Tape [text] au clavier normal, au centre des touches, sauf la frappe [at], décalée de [dx] touche. */
+    private fun InputSession.typeNormal(text: String, at: Int = -1, dx: Double = 0.0) {
+        text.forEachIndexed { i, c ->
+            onLetter(c.toString(), false, TapOffset(if (i == at) dx else 0.0, 0.0))
+            editor.deliver(this)
+        }
+    }
+
+    /** Un texte écrit avant que la session ne commence, curseur à la fin. */
+    private fun written(text: String) {
+        editor.text.setLength(0)
+        editor.text.append(text)
+        editor.selStart = text.length
+        editor.selEnd = text.length
+    }
+
     private fun InputSession.space() {
         onSpace()
         editor.deliver(this)
@@ -153,6 +169,21 @@ class InputSessionExtremeCorrectionTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `une faute probable laissée telle quelle n'est apprise qu'à la cinquième validation`() {
+            val data = LearnedData()
+            val session = session(learning = SessionLearning(data))
+
+            val known = (1..5).map {
+                session.type("bpnjpur", "bonjour", shift = 1f)
+                session.space()
+                data.personal.contains("bpnjpur", "fr")
+            }
+
+            assertThat(editor.toString()).startsWith("bpnjpur ")
+            assertThat(known).containsExactly(false, false, false, false, true)
+        }
+
+        @Test
         fun `un mot libre n'est jamais corrigé`() {
             val session = session()
             session.onFreeKey(0L)
@@ -185,6 +216,49 @@ class InputSessionExtremeCorrectionTest {
             editor.moveCursor(session, 0)
             editor.moveCursor(session, 5)
             session.type("ur")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `un détour par un autre mot fait oublier les positions extrêmes`() {
+            written("le ")
+            val session = session()
+            session.onStartInput(field, 3, 3)
+            session.type("bonjpur")
+
+            editor.moveCursor(session, 2)
+            editor.moveCursor(session, 10)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("le bonjour ")
+        }
+
+        @Test
+        fun `au clavier normal, un détour par un autre mot garde les positions comme avant`() {
+            written("le ")
+            val session = session()
+            session.onStartInput(field, 3, 3)
+            session.typeNormal("bonjpur", at = 4, dx = 0.6)
+
+            editor.moveCursor(session, 2)
+            editor.moveCursor(session, 10)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("le bonjpur ")
+        }
+
+        @Test
+        fun `un mot supprimé d'un geste ne prête pas ses positions au même mot déjà écrit`() {
+            written("bonjpur ")
+            val session = session()
+            session.onStartInput(field, 8, 8)
+            session.type("bonjpur")
+
+            session.onDeleteWord()
+            editor.deliver(session)
+            session.backspace()
             session.space()
 
             assertThat(editor.toString()).isEqualTo("bonjour ")
@@ -262,6 +336,37 @@ class InputSessionExtremeCorrectionTest {
             session.space()
 
             assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `une lettre sans position dans un mot du mode extrême garde celles des autres`() {
+            val session = session()
+            session.type("bonjpu", "bonjou")
+
+            session.onLetter("r", false, null)
+            editor.deliver(session)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `au clavier normal, le modèle spatial appris est celui qui juge`() {
+            val data = LearnedData()
+            repeat(200) { data.spatial.stage('o', 0.3, 0.0, PredictionSettings()) }
+            data.spatial.confirm()
+
+            val decisive = (-70..30).map { it / 100.0 }.filter { dx ->
+                listOf(null, SessionLearning(data)).map { learning ->
+                    written("")
+                    val session = session(learning = learning)
+                    session.typeNormal("bonjpur", at = 4, dx = dx)
+                    session.space()
+                    editor.toString() == "bonjour "
+                } == listOf(false, true)
+            }
+
+            assertThat(decisive).isNotEmpty()
         }
 
         @Test

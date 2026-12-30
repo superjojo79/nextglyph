@@ -105,7 +105,7 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
     /** Travail d'un appel de [decode] : états créés, comparés au budget. */
     private var work = 0
 
-    private val accumulator = Accumulator()
+    private var accumulator = Accumulator()
 
     /** Oublie les préfixes et les couches : ils dérivent de ce qui a été tapé. */
     fun forget() {
@@ -114,7 +114,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         layers.clear()
         previousTyped = ""
         previousRows = emptyArray()
-        accumulator.clear()
+        // Les tableaux de fusion retiennent des préfixes : ils sont abandonnés, pas seulement vidés.
+        accumulator = Accumulator()
     }
 
     private class OverBudget : RuntimeException(null, null, false, false)
@@ -142,9 +143,7 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         require(taps.size == typed.length) { "Une frappe par caractère est attendue (${taps.size} pour ${typed.length})." }
         require(maxErrors >= 0) { "Le nombre de fautes ne peut pas être négatif ($maxErrors)." }
         // Une fois par appel et par frappe : sa vraisemblance pour chacune des 26 lettres.
-        val rows = Array(typed.length) { i ->
-            if (typed[i] in 'a'..'z') DoubleArray(LETTERS) { model.logLikelihood(taps[i], typed[i], 'a' + it, spatial) } else NO_VALUES
-        }
+        val rows = Array(typed.length) { i -> DoubleArray(LETTERS) { model.logLikelihood(taps[i], typed[i], 'a' + it, spatial) } }
         reuse(typed, rows, maxErrors)
         return try {
             search(typed, rows, maxErrors)
@@ -172,8 +171,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         work = 0
         for (k in 0..typed.length) {
             if (k < layers.size) {
+                // Une couche n'est gardée que calculée dans le budget : les couches reprises ne peuvent pas le dépasser.
                 work += layers[k].work
-                if (work > config.nodeBudget) throw OverBudget()
                 continue
             }
             val before = work
@@ -226,12 +225,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
             val errors = s.errors + if (same) 0 else 1
             if (errors > maxErrors) continue
             spend()
-            val step = when {
-                !letter -> 0.0
-                c in 'a'..'z' -> row[c - 'a']
-                // Apostrophe ou trait d'union voulu à la place d'une lettre : aucune position à comparer.
-                else -> tapModel.otherLogLikelihood(ch, c)
-            }
+            // Apostrophe ou trait d'union : aucune position à comparer.
+            val step = if (c in 'a'..'z') row[c - 'a'] else tapModel.otherLogLikelihood(ch, c)
             accumulator.add(node.child(c), s.logLikelihood + step, s.logPrior + node.logProbability[j], errors)
         }
         if (!letter || s.errors >= maxErrors) return
@@ -270,7 +265,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         val result = ArrayList<NoisyHypothesis>()
         for (s in states) {
             val end = load(s.node).distribution!!.endProbability
-            if (end > 0.0 && s.node.prefix.isNotEmpty()) result += NoisyHypothesis(s.node.prefix, s.logLikelihood, s.logPrior + ln(end), s.errors)
+            // Le préfixe vide n'est jamais un mot : sa probabilité de fin est nulle.
+            if (end > 0.0) result += NoisyHypothesis(s.node.prefix, s.logLikelihood, s.logPrior + ln(end), s.errors)
         }
         return result.sortedByDescending { it.score }
     }
@@ -281,7 +277,7 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         val live = HashSet<Node>()
         for (layer in layers) for (s in layer.states) s.node.collect(live)
         loaded = root.prune(live)
-        accumulator.clear()
+        accumulator = Accumulator()
         if (loaded > config.cacheLimit) forget()
     }
 
@@ -301,12 +297,6 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         fun start() {
             size = 0
             generation++
-        }
-
-        /** Ne retient plus aucun préfixe. */
-        fun clear() {
-            nodes.fill(null)
-            size = 0
         }
 
         fun add(node: Node, logLikelihood: Double, logPrior: Double, count: Int) {
@@ -349,9 +339,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
             scores.sort(0, size)
             // Le plus petit score gardé, et combien d'états de ce score le sont.
             val threshold = scores[size - width]
-            var above = size - width
-            while (above < size && scores[above].compareTo(threshold) == 0) above++
-            var ties = width - (size - above)
+            var ties = width
+            for (i in 0 until size) if (scores[i].compareTo(threshold) > 0) ties--
             val kept = ArrayList<State>(width)
             for (i in 0 until size) {
                 val order = (likelihoods[i] + priors[i]).compareTo(threshold)

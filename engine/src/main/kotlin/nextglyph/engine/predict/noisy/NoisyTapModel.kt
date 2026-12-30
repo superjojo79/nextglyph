@@ -23,7 +23,7 @@ class NoisyTapModel(layout: KeyboardLayout, private val sigma: Double) {
 
     init {
         require(sigma > 0.0 && sigma.isFinite()) { "L'écart-type doit être strictement positif ($sigma)." }
-        layout.rows.forEachIndexed { r, row ->
+        for ((r, row) in layout.rows.withIndex()) {
             var edge = row.leadingInset.toDouble()
             for (key in row.keys) {
                 val c = key.label.singleOrNull()

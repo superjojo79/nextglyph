@@ -8,9 +8,9 @@ import nextglyph.engine.ngram.NgramFormatException
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.TypedTap
 import nextglyph.engine.text.TextNormalizer
+import java.util.IdentityHashMap
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
 
 /**
  * Un mot envisagé par le décodeur : clé normalisée, vraisemblance des frappes seule ([logLikelihood]), a priori
@@ -76,9 +76,9 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
 
     private val tapModel = NoisyTapModel(layout, config.sigma)
 
-    // Modèle des cases de la dernière disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
-    private var surfaceModel: Pair<KeyboardLayout, NoisyTapModel>? = null
-    private val decoders = arrayOfNulls<EditDecoder>(sets.size)
+    // Modèle des cases de chaque disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
+    private val surfaceModels = IdentityHashMap<KeyboardLayout, NoisyTapModel>()
+    private val decoders = Array(sets.size) { EditDecoder(sets[it], tapModel, config) }
     private val nats = DoubleArray(sets.size) { Double.NaN }
 
     /** Modèles de bigrammes par langue, dans l'ordre de [sets] (`null` : unigrammes). */
@@ -118,11 +118,11 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     fun forget() {
         last = null
         followersOf.clear()
-        for (decoder in decoders) decoder?.forget()
+        for (decoder in decoders) decoder.forget()
     }
 
     /** Aucun texte tapé n'est retenu (pour les tests). */
-    internal val isForgotten: Boolean get() = last == null && followersOf.isEmpty() && decoders.all { it == null || it.cacheSize == 0 }
+    internal val isForgotten: Boolean get() = last == null && followersOf.isEmpty() && decoders.all { it.cacheSize == 0 }
 
     /**
      * Avis sur le texte tapé [key] (clé normalisée), ou `null` si le décodeur ne se prononce pas : texte trop court ou
@@ -154,11 +154,8 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         return verdict
     }
 
-    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel {
-        if (surface == null) return tapModel
-        surfaceModel?.let { if (it.first === surface) return it.second }
-        return NoisyTapModel(surface, config.sigma).also { surfaceModel = surface to it }
-    }
+    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel =
+        if (surface == null) tapModel else surfaceModels.computeIfAbsent(surface) { NoisyTapModel(it, config.sigma) }
 
     private fun compute(
         key: String,
@@ -177,13 +174,13 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         for (i in sets.indices) {
             val share = weights[i] / total
             if (share <= 0.0) continue
-            val hypotheses = decoder(i).decode(key, taps, spatial, config.maxErrors, model) ?: return null
+            val hypotheses = decoders[i].decode(key, taps, spatial, config.maxErrors, model) ?: return null
             scale += share * natsPerLetter(i)
-            val followers = contextKey?.let { followers(i, it) }?.takeIf { it.isNotEmpty() }
+            val followers = contextKey?.let { followers(i, it) }.orEmpty()
             for (h in hypotheses) {
-                likelihood[h.word] = max(likelihood[h.word] ?: Double.NEGATIVE_INFINITY, h.logLikelihood)
+                likelihood.merge(h.word, h.logLikelihood, Math::max)
                 val unigram = exp(h.logPrior)
-                val p = if (followers == null) unigram else config.contextWeight * (followers[h.word] ?: 0.0) + (1.0 - config.contextWeight) * unigram
+                val p = if (followers.isEmpty()) unigram else config.contextWeight * (followers[h.word] ?: 0.0) + (1.0 - config.contextWeight) * unigram
                 prior.merge(h.word, share * p, Double::plus)
             }
         }
@@ -208,41 +205,36 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         return NoisyVerdict(ranked, asTyped, typedPrior, top + ln(dropped))
     }
 
-    private fun decoder(i: Int): EditDecoder = decoders[i] ?: EditDecoder(sets[i], tapModel, config).also { decoders[i] = it }
-
     /** Information moyenne par lettre (fin de mot comprise) des [NoisyConfig.calibrationWords] mots les plus fréquents. */
     internal fun natsPerLetter(i: Int): Double {
         if (!nats[i].isNaN()) return nats[i]
         val set = sets[i]
         val words = set.completions("", config.calibrationWords).map { it.key }.distinct()
         var sum = 0.0
-        var count = 0
         for (word in words) {
             var logP = 0.0
             for (j in word.indices) logP += ln(set.distribution(word.substring(0, j)).probability(word[j]))
             logP += ln(set.distribution(word).endProbability)
-            if (logP.isFinite()) {
-                sum += -logP / (word.length + 1)
-                count++
-            }
+            sum += -logP / (word.length + 1)
         }
-        nats[i] = if (count == 0) UNIFORM_NATS else sum / count
+        nats[i] = if (words.isEmpty()) UNIFORM_NATS else sum / words.size
         return nats[i]
     }
 
-    private fun followers(i: Int, previous: String): Map<String, Double>? {
-        val model = models.getOrNull(i) ?: return null
+    private fun followers(i: Int, previous: String): Map<String, Double> {
+        val model = models.getOrNull(i) ?: return emptyMap()
         followersOf[i]?.let { if (it.first == previous) return it.second }
         val map = HashMap<String, Double>()
         val following = try {
             model.next(listOf(previous), config.followers)
         } catch (_: NgramFormatException) {
             // Fichier corrompu à l'endroit lu : les unigrammes suffisent, jamais d'exception sur le fil de frappe.
-            return null
+            return emptyMap()
         }
         for (next in following) {
             val key = keyOf(next.text) ?: continue
-            map.merge(key, next.probability, Double::plus)
+            // Le vocabulaire du modèle a une forme par clé : aucun suivant n'en remplace un autre.
+            map[key] = next.probability
         }
         followersOf[i] = previous to map
         return map

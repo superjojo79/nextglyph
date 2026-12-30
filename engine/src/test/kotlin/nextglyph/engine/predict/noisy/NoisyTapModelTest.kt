@@ -1,6 +1,9 @@
 package nextglyph.engine.predict.noisy
 
 import nextglyph.engine.adapt.TapSpatialModel
+import nextglyph.engine.layout.Key
+import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.KeyRow
 import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.LayoutKind
@@ -77,6 +80,40 @@ class NoisyTapModelTest {
 
             assertThat(model.logLikelihood(tap, 'é', 'é', none)).isZero()
             assertThat(model.logLikelihood(tap, 'é', 'e', none)).isEqualTo(NoisyTapModel.NO_TAP_MISMATCH)
+        }
+
+        @Test
+        fun `la vraisemblance part des centres et des largeurs de la disposition donnée`() {
+            fun letter(label: String, width: Float) = Key(KeyKind.LETTER, label, width)
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(
+                    // Retrait 0,5 puis a (1), b (2), z (3), une touche « q » qui n'est pas une lettre, et un second « a » ignoré.
+                    KeyRow(listOf(letter("a", 1f), letter("b", 2f), letter("z", 3f), Key(KeyKind.CHARACTER, "q", 1f), letter("a", 2.5f)), 0.5f),
+                    KeyRow(listOf(letter("c", 10f))),
+                ),
+            )
+            val uneven = NoisyTapModel(layout, 0.30)
+            val learned = object : TapSpatialModel {
+                override fun offsetX(letter: Char): Float = 0.1f
+                override fun offsetY(letter: Char): Float = -0.2f
+                override fun sigmaScaleX(letter: Char): Float = 2f
+                override fun sigmaScaleY(letter: Char): Float = 3f
+            }
+            // Centres et largeurs : a (1 ; 0) 1, b (2,5 ; 0) 2, z (5 ; 0) 3, c (5 ; 1) 10.
+            val keys = mapOf('a' to Triple(1.0, 0.0, 1.0), 'b' to Triple(2.5, 0.0, 2.0), 'z' to Triple(5.0, 0.0, 3.0), 'c' to Triple(5.0, 1.0, 10.0))
+
+            for ((typed, from) in keys) for ((intended, to) in keys) {
+                val sx = 0.3 * to.third * 2
+                val sy = 0.3 * 3
+                val dx = (from.first + 0.25 * from.third - to.first - 0.1 * to.third) / sx
+                val dy = (from.second + 0.1 - to.second + 0.2) / sy
+
+                assertThat(uneven.logLikelihood(TypedTap(typed, 0.25, 0.1), typed, intended, learned))
+                    .`as`("$typed lu $intended").isCloseTo(-(dx * dx + dy * dy) / 2 - ln(sx * sy), within(1e-6))
+            }
+            assertThat(uneven.logLikelihood(TypedTap('q', 0.0, 0.0), 'q', 'a', learned)).isEqualTo(NoisyTapModel.NO_TAP_MISMATCH)
+            assertThat(uneven.logLikelihood(TypedTap('a', 0.0, 0.0), 'a', 'q', learned)).isEqualTo(NoisyTapModel.NO_TAP_MISMATCH)
         }
 
         @Test

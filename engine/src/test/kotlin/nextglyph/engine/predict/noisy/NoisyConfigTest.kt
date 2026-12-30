@@ -65,6 +65,8 @@ class NoisyConfigTest {
             assertThat(NoisyConfig(extremeSoloThreshold = 0.0).extremeSoloThreshold).isZero()
             assertThat(NoisyConfig(extremeSoloThreshold = 1.0).extremeSoloThreshold).isEqualTo(1.0)
             assertThat(NoisyConfig(contextWeight = 1.0).contextWeight).isEqualTo(1.0)
+            assertThat(NoisyConfig(judgeWeight = 0.0).judgeWeight).isZero()
+            assertThat(NoisyConfig(judgeWeight = 1.0).judgeWeight).isEqualTo(1.0)
         }
     }
 }

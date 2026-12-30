@@ -468,7 +468,7 @@ class InputSession(
         extremeTap = null
         learning?.onLetter(letter, offset, field.prediction)
         extreme?.let { learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative) }
-        if (composing.isEmpty()) clearTaps()
+        if (composing.isEmpty()) wordTaps.clear()
         val extremeOffset = extreme?.let { it.cells.offsetOf(it.decoded, it.x, it.y) }
         if (extremeOffset != null) {
             useSurface(extreme.cells.layout, learning?.extremeModel ?: TapSpatialModel.NONE)
@@ -626,7 +626,7 @@ class InputSession(
         val trail = if (word.last() in JOINERS) "" else " "
         forgetUndo()
         shortcutUndo = null
-        clearTaps()
+        wordTaps.clear()
         endedWord = ""
         endedTaps.clear()
         forgetHeat()
@@ -1299,11 +1299,10 @@ class InputSession(
         surfaceSpatial = spatial
     }
 
-    /** Frappes du mot en cours avec le modèle spatial appris de leur disposition, ou `null` sans frappe. */
-    private fun currentTaps(): WordTaps? = when {
-        wordTaps.isEmpty() -> null
-        tapSurface == null -> WordTaps(ArrayList(wordTaps), learning?.data?.spatial ?: TapSpatialModel.NONE)
-        else -> WordTaps(ArrayList(wordTaps), surfaceSpatial, tapSurface)
+    /** Frappes du mot en cours (aucune hors d'un mot) avec le modèle spatial appris de leur disposition. */
+    private fun currentTaps(): WordTaps {
+        val spatial = if (tapSurface != null) surfaceSpatial else learning?.let { it.data.spatial } ?: TapSpatialModel.NONE
+        return WordTaps(ArrayList(wordTaps), spatial, tapSurface)
     }
 
     /** Prédicteur du niveau de contexte des contacts (§6.3) pour le texte [before]. */
@@ -1351,7 +1350,7 @@ class InputSession(
         state = if (!field.readsText) {
             offeredShortcut = null
             prediction = null
-            clearTaps()
+            wordTaps.clear()
             KeyboardState(shortcutsOrEmpty(), null, null, manualShift, null, languageVersion)
         } else {
             val before = target.textBeforeCursor(LOOKBACK)
@@ -1368,7 +1367,7 @@ class InputSession(
                     endedSurface = tapSurface
                     endedSpatial = surfaceSpatial
                 }
-                clearTaps()
+                wordTaps.clear()
             }
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
             val prefix = if (field.adaptation && lang != null) WordPrefix.of(before, selectionLength, elisionLanguage()) else null

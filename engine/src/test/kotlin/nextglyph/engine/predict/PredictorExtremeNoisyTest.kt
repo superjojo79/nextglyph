@@ -94,6 +94,15 @@ class PredictorExtremeNoisyTest {
         }
 
         @Test
+        fun `une faute que le décodeur voit sans la corriger est retenue avant d'être apprise`() {
+            val typed = taps("bpnjpur", mapOf(1 to -1.0, 4 to -1.0))
+            val off = predictor(NoisyConfig(extreme = false))
+
+            assertThat(engine.at("bpnjpur", typed).held).isTrue()
+            assertThat(off.at("bpnjpur", typed).held).isFalse()
+        }
+
+        @Test
         fun `sous le seuil réglé, le décodeur seul ne corrige pas`() {
             val shifts = doubtful("bpnjpur", listOf(1, 4))
             val typed = taps("bpnjpur", shifts)
