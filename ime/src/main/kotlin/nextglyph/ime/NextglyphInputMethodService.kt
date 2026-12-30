@@ -966,8 +966,7 @@ class NextglyphInputMethodService : InputMethodService() {
      * paquet annoncé **et** identifiant de processus appelant. Une autre application ne peut rien déclencher.
      */
     private fun trainingOptions(info: EditorInfo): TrainingFieldOptions? =
-        TrainingFieldOptions.parse(info.privateImeOptions, info.packageName, packageName)
-            ?.takeIf { currentInputBinding?.uid == Process.myUid() }
+        TrainingFieldOptions.accept(info.privateImeOptions, info.packageName, currentInputBinding?.uid, packageName, Process.myUid())
 
     private fun setTraining(options: TrainingFieldOptions?) {
         training = options

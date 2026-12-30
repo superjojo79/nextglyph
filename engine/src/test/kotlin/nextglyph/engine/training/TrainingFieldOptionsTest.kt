@@ -110,6 +110,20 @@ class TrainingFieldOptionsTest {
         }
 
         @Test
+        fun `le service refuse un autre paquet, un autre uid et des options invalides, puis le champ ordinaire suivant`() {
+            fun accept(options: String? = valid, fieldPackage: String = own, callerUid: Int? = 10_001) =
+                TrainingFieldOptions.accept(options, fieldPackage, callerUid, own, 10_001)
+
+            assertThat(accept()).isEqualTo(TrainingFieldOptions(TrainingDisposition.NORMAL, "fr", true))
+            assertThat(accept(fieldPackage = "com.example.autre")).isNull()
+            // Une autre application qui se donne le nom de paquet de NextGlyph.
+            assertThat(accept(callerUid = 10_002)).isNull()
+            assertThat(accept(callerUid = null)).isNull()
+            assertThat(accept(options = "nextglyph.training:v1;disposition=normal")).isNull()
+            assertThat(accept(options = null)).isNull()
+        }
+
+        @Test
         fun `une langue mal formée est refusée à la construction`() {
             assertThatThrownBy { TrainingFieldOptions(TrainingDisposition.NORMAL, "f", true) }
                 .isInstanceOf(IllegalArgumentException::class.java)

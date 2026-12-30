@@ -77,6 +77,14 @@ data class TrainingFieldOptions(val disposition: TrainingDisposition, val langua
             return TrainingFieldOptions(disposition, language, calibrate)
         }
 
+        /**
+         * Décision du service pour un champ qui s'ouvre : les options ne valent que si le champ est du paquet
+         * [ownPackage] **et** que l'application qui l'affiche a l'identité Unix [ownUid] ([callerUid], `null` sans
+         * liaison). Le nom de paquet est déclaré par l'appelant ; l'identité Unix, elle, vient du système.
+         */
+        fun accept(privateImeOptions: String?, fieldPackage: String?, callerUid: Int?, ownPackage: String, ownUid: Int): TrainingFieldOptions? =
+            if (callerUid == ownUid) parse(privateImeOptions, fieldPackage, ownPackage) else null
+
         private fun value(part: String, key: String): String? = if (part.startsWith("$key=")) part.substring(key.length + 1) else null
     }
 }
