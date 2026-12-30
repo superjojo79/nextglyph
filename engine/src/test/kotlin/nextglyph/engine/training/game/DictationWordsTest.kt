@@ -22,6 +22,7 @@ class DictationWordsTest {
             val item = DictationWords.candidates(TrainingSentence(7, "Le chat dort."), "fr").first()
 
             assertThat(item.sentenceId).isEqualTo(7)
+            assertThat(item.start).isEqualTo(3)
             assertThat(item.word).isEqualTo("chat")
             assertThat(item.typed).isEqualTo("chat")
             assertThat(item.before).isEqualTo("Le ")

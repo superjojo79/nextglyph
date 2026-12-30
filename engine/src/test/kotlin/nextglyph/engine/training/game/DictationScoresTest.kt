@@ -136,6 +136,14 @@ class DictationScoresTest {
         }
 
         @Test
+        fun `une forme de la taille maximale est lue`() {
+            val line = "d1\nnormal;AZERTY;fr;5"
+            val stored = line + "\n".repeat(DictationScores.MAX_CHARS - line.length)
+
+            assertThat(DictationScores.parse(stored).size).isEqualTo(1)
+        }
+
+        @Test
         fun `les bornes d'un score sont acceptees`() {
             val stored = "d1\nnormal;AZERTY;en;1\nnormal;AZERTY;fr;${DictationScores.MAX_SCORE}"
 

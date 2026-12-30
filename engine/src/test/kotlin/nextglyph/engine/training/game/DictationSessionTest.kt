@@ -43,6 +43,40 @@ class DictationSessionTest {
         }
 
         @Test
+        fun `la seance expose ses mots, son etat et ses mots justes`() {
+            val items = listOf(item("chat"), item("fête", "fete"), item("chat"), item("chat"))
+            val session = DictationSession(items) { now }
+            assertThat(session.items).isEqualTo(items)
+            assertThat(session.paused).isFalse()
+            session.pause()
+            session.resume()
+            assertThat(session.paused).isFalse()
+            session.heard(0)
+            assertThat(session.heard).isTrue()
+
+            session.answer("chat")
+            val accents = session.answer("fete")
+            session.answer("chien")
+            session.skip()
+
+            assertThat(accents.verdict).isEqualTo(DictationVerdict.ACCENTS)
+            assertThat(accents.points).isEqualTo(200)
+            assertThat(accents.correct).isTrue()
+            assertThat(session.correct).isEqualTo(2)
+            assertThat(session.score).isEqualTo(400)
+        }
+
+        @Test
+        fun `reprendre sans pause ne relance pas le chronometre`() {
+            val session = session()
+            session.heard(0)
+            now += 2600
+            session.resume()
+
+            assertThat(session.answer("chat").points).isEqualTo(150)
+        }
+
+        @Test
         fun `une espace valide le mot`() {
             val session = session()
             session.enter("chat")

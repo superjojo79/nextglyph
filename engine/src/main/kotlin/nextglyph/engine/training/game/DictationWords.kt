@@ -46,7 +46,7 @@ object DictationWords {
             val word = match.value
             if (word.first().isUpperCase()) return@mapNotNull null
             val typed = folded(word)
-            if (typed.length !in MIN_LETTERS..MAX_LETTERS || word.any { !it.isLetter() && !isMark(it) }) return@mapNotNull null
+            if (typed.length !in MIN_LETTERS..MAX_LETTERS) return@mapNotNull null
             // Un mot écrit ailleurs dans la phrase donnerait la réponse à l'écran.
             if (typed.any { it !in 'a'..'z' } || typed in homophones || parts.count { it == typed } != 1) return@mapNotNull null
             DictationItem(sentence.id, text, match.range.first, word, typed)
@@ -65,8 +65,6 @@ object DictationWords {
         }
         return items
     }
-
-    private fun isMark(c: Char): Boolean = Character.getType(c) == Character.NON_SPACING_MARK.toInt()
 
     private fun folded(word: String): String = word.lowercase(Locale.ROOT).map { FoldedText.plain(it) }.joinToString("")
 }

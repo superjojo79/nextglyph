@@ -83,6 +83,7 @@ class NarratorTest {
             val first = narrator.say(listOf("un"))!!
             val second = narrator.say(listOf("deux"))!!
 
+            assertThat(second).isGreaterThan(first)
             assertThat(engine.stops).isEqualTo(1)
             assertThat(narrator.onDone(first)).isFalse()
             assertThat(narrator.onDone(second)).isTrue()
@@ -205,6 +206,8 @@ class NarratorTest {
         fun `un code de langue illisible se compare tel quel`() {
             assertThat(VoiceChoice.candidates(listOf(voice("x", language = "??")), "??")).hasSize(1)
             assertThat(VoiceChoice.candidates(emptyList(), "fr")).isEmpty()
+            assertThat(VoiceChoice.candidates(listOf(voice("x", language = "??")), "!!")).isEmpty()
+            assertThat(VoiceChoice.candidates(listOf(voice("x", language = "")), "??")).isEmpty()
         }
     }
 
