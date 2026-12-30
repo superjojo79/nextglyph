@@ -225,13 +225,15 @@ class TrainingActivity : Activity() {
     // Choix de la séance et résultats.
 
     private fun renderSetup() {
-        done?.let { score ->
+        val banner = done?.let { score ->
             text(content, getString(R.string.training_done, speed.format(score.wordsPerMinute), percent.format(score.errorRate)))
-                .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                .apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         }
         text(content, getString(R.string.training_intro))
         keyboardBlock()
 
+        // Un choix ne refait que ce qui en dépend : reconstruire les boutons radio ferait perdre le focus de TalkBack.
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         subtitle(content, R.string.training_disposition)
         radios(
             content,
@@ -240,48 +242,55 @@ class TrainingActivity : Activity() {
         ) { value ->
             disposition = TrainingDisposition.of(value) ?: disposition
             done = null
-            render()
+            banner?.visibility = View.GONE
+            renderDetails(details)
         }
 
         subtitle(content, R.string.training_language)
         shownLanguages = services.settings.languages
         radios(content, shownLanguages.map { it to languageName(it) }, language) { value ->
             language = value
-            render()
+            renderDetails(details)
         }
-
-        val blocked = extremeBlock(disposition)
-        if (blocked != null) text(content, getString(blocked))
-        if (!calibrates(disposition)) text(content, getString(R.string.training_no_calibration))
-        val available = sentencesOf(language).isNotEmpty()
-        if (!available) text(content, getString(R.string.training_no_sentences))
-        startButton = button(content, R.string.training_start) { start() }.apply { tag = blocked == null && available }
-
-        renderResults()
+        content.addView(details)
+        renderDetails(details)
     }
 
-    private fun renderResults() {
+    /** Ce qui dépend de la disposition et de la langue choisies : avertissements, départ et résultats. */
+    private fun renderDetails(root: LinearLayout) {
+        root.removeAllViews()
+        val blocked = extremeBlock(disposition)
+        if (blocked != null) text(root, getString(blocked))
+        if (!calibrates(disposition)) text(root, getString(R.string.training_no_calibration))
+        val available = sentencesOf(language).isNotEmpty()
+        if (!available) text(root, getString(R.string.training_no_sentences))
+        startButton = button(root, R.string.training_start) { start() }.apply { tag = blocked == null && available }
+        renderResults(root)
+        refreshKeyboard()
+    }
+
+    private fun renderResults(root: LinearLayout) {
         val results = services.trainingResults(disposition)
-        heading(content, getString(R.string.training_results, getString(dispositionTitle(disposition))))
+        heading(root, getString(R.string.training_results, getString(dispositionTitle(disposition))))
         val last = results.last
         val best = results.best
         val layout = results.layout
         if (last == null || best == null || layout == null) {
-            text(content, getString(R.string.training_no_result))
+            text(root, getString(R.string.training_no_result))
         } else {
-            text(content, getString(R.string.training_last, speed.format(last.wordsPerMinute), percent.format(last.errorRate)))
-            text(content, getString(R.string.training_best, speed.format(best.wordsPerMinute), percent.format(best.errorRate)))
+            text(root, getString(R.string.training_last, speed.format(last.wordsPerMinute), percent.format(last.errorRate)))
+            text(root, getString(R.string.training_best, speed.format(best.wordsPerMinute), percent.format(best.errorRate)))
             val descriptions = HeatmapDescriptions(
                 text = { id, args -> getString(id, *args.toTypedArray()) },
                 plural = { id, quantity, args -> resources.getQuantityString(id, quantity, *args.toTypedArray()) },
                 percent = { percent.format(it) },
             )
             val map = HeatmapView(this)
-            content.addView(map, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            root.addView(map, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
             map.show(layout, HeatmapMode.ERRORS, results.heatmap(), null, descriptions, disposition.extremeKind?.let { ExtremeLayouts.of(it, layout) })
-            text(content, getString(R.string.training_keys_legend, KeyHeatmap.MIN_TAPS_FOR_RATE))
+            text(root, getString(R.string.training_keys_legend, KeyHeatmap.MIN_TAPS_FOR_RATE))
         }
-        text(content, getString(R.string.training_privacy))
+        text(root, getString(R.string.training_privacy))
     }
 
     private fun start() {
