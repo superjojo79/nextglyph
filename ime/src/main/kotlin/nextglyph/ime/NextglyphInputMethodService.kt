@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -58,6 +59,7 @@ import nextglyph.engine.learn.LearnedData
 import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.lexicon.LoadedVariant
 import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.lexicon.SpellingVariantsException
 import nextglyph.engine.ngram.NextWordPredictor
@@ -115,6 +117,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private var keyboardView: KeyboardView? = null
     private var layoutKind = LayoutKind.QWERTY
     private var lexicons: Map<String, LexiconSet>? = null
+    private val loadedVariant = LoadedVariant()
     private var worker: ExecutorService? = null
     private var loader: LexiconLoader<Map<String, LexiconSet>>? = null
     private var nextWordModels: Map<String, NgramModel> = emptyMap()
@@ -257,7 +260,9 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Demande les lexiques et les modèles du mot suivant de toutes les langues, en arrière-plan. */
     private fun loadDictionaries() {
-        val key = LexiconLanguage.SUPPORTED.joinToString(LANGUAGE_SEPARATOR) + VARIANT_SEPARATOR + englishVariant().code
+        val variant = englishVariant()
+        loadedVariant.load(variant)
+        val key = LexiconLanguage.SUPPORTED.joinToString(LANGUAGE_SEPARATOR) + VARIANT_SEPARATOR + variant.code
         loader?.load(key) { _, sets ->
             lexicons = sets
             rebuildPredictors()
@@ -436,6 +441,8 @@ class NextglyphInputMethodService : InputMethodService() {
         // Réglages relus à chaque ouverture (issue #42) : une modification manquée par l'écouteur des
         // préférences (marge basse notamment) est appliquée ici plutôt qu'au prochain redémarrage du service.
         if (services.settings != settings) applySettings()
+        // La langue du téléphone a pu changer sans qu'un réglage ne bouge (issue #81).
+        refreshEnglishVariant()
         keyboardView?.bottomMarginDp = settings.bottomMarginDp
         // La permission a pu être accordée ou retirée depuis les réglages du système.
         services.syncContacts()
@@ -704,12 +711,26 @@ class NextglyphInputMethodService : InputMethodService() {
         if (languagesChanged) resetLanguage = true
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
-        val variantChanged = englishVariant() != englishVariant(previous)
-        // La clé de chargement porte la variante : les lexiques et modèles repartent à chaud.
-        if (variantChanged) loadDictionaries()
-        if (settings.neural != previous.neural || settings.languages != previous.languages || variantChanged) updateNeural()
+        val variantChanged = refreshEnglishVariant()
+        if (!variantChanged && (settings.neural != previous.neural || settings.languages != previous.languages)) updateNeural()
         if (settings.glide != previous.glide) updateGlide()
         applyExtremeLearning()
+    }
+
+    /**
+     * Recharge les dictionnaires si la variante anglaise voulue (réglage, sinon langue du téléphone) n'est plus celle
+     * qui est chargée ; la clé de chargement porte la variante, ils repartent à chaud. Vrai s'il a fallu recharger.
+     */
+    private fun refreshEnglishVariant(): Boolean {
+        if (!loadedVariant.isOutdated(englishVariant())) return false
+        loadDictionaries()
+        updateNeural()
+        return true
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshEnglishVariant()
     }
 
     /**

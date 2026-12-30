@@ -1,5 +1,6 @@
 package nextglyph.ime.lexicon
 
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconBuilder
 import nextglyph.engine.lexicon.LexiconFormatException
 import nextglyph.engine.ngram.NgramFormatException
@@ -30,6 +31,19 @@ class AssetLexiconsPackTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `anglais britannique avec un paquet installé - le lexique britannique de l'application, jamais le paquet`() {
+            val opened = AssetLexicons.openVariant("en", EnglishVariant.UK, { "en-GB de l'application" }) { "paquet" }
+
+            assertThat(opened).isEqualTo("en-GB de l'application")
+        }
+
+        @Test
+        fun `anglais américain et autres langues - le chemin habituel`() {
+            assertThat(AssetLexicons.openVariant("en", EnglishVariant.US, { "en-GB" }) { "paquet" }).isEqualTo("paquet")
+            assertThat(AssetLexicons.openVariant("fr", EnglishVariant.UK, { "en-GB" }) { "paquet" }).isEqualTo("paquet")
+        }
+
         @Test
         fun `langues disponibles - embarquées toujours, langues de paquet si leur paquet est installé`() {
             val opened = ArrayList<String>()

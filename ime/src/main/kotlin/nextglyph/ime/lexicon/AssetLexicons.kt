@@ -1,6 +1,7 @@
 package nextglyph.ime.lexicon
 
 import android.content.res.AssetManager
+import nextglyph.engine.lexicon.AcceptedSpellings
 import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconLanguage
@@ -56,9 +57,18 @@ class AssetLexicons(
      * @throws IllegalArgumentException si la langue n'a pas de lexique embarqué.
      */
     fun openSet(language: String): LexiconSet {
-        if (isBritish(language)) {
-            return LexiconLanguage.assemble(language, listOf(open(LexiconLanguage.BRITISH_ENGLISH_FILE.name)))
+        return openVariant(language, englishVariant, ::openBritish) { openStandard(language) }
+    }
+
+    private fun openBritish(): LexiconSet {
+        val british = LexiconLanguage.assemble(LexiconLanguage.ENGLISH, listOf(open(LexiconLanguage.BRITISH_ENGLISH_FILE.name)))
+        val accepted = assets.open(LexiconLanguage.BRITISH_ACCEPTED).bufferedReader(Charsets.UTF_8).use {
+            AcceptedSpellings.parse(it.lineSequence())
         }
+        return LexiconSet(british.members, british.caseless, accepted)
+    }
+
+    private fun openStandard(language: String): LexiconSet {
         val names = LexiconLanguage.files(language).map { it.name }
         if (!LexiconLanguage.isEmbedded(language)) {
             val installed = languagePacks[language] ?: throw IOException("Paquet de langue « $language » non installé.")
@@ -78,9 +88,6 @@ class AssetLexicons(
      */
     fun openAll(languages: List<String>): Map<String, LexiconSet> =
         openAvailable(languages, languagePacks.keys, ::openSet, onPackFailure)
-
-    private fun isBritish(language: String): Boolean =
-        language == LexiconLanguage.ENGLISH && englishVariant == EnglishVariant.UK
 
     /** Table des graphies de l'anglais britannique, lue dans l'APK. */
     fun britishSpellings(): SpellingVariants =
@@ -127,7 +134,7 @@ class AssetLexicons(
                         onPackFailure,
                     )
                 }
-                models[language] = if (isBritish(language)) model.withSpelling(britishSpellings()) else model
+                models[language] = if (usesBritish(language, englishVariant)) model.withSpelling(britishSpellings()) else model
             } catch (error: Exception) {
                 onFailure(language, error)
             }
@@ -136,6 +143,14 @@ class AssetLexicons(
     }
 
     companion object {
+        /** Vrai si [language] s'écrit à la britannique avec la variante [variant]. */
+        fun usesBritish(language: String, variant: EnglishVariant): Boolean =
+            language == LexiconLanguage.ENGLISH && variant == EnglishVariant.UK
+
+        /** Ouvre [british] pour l'anglais britannique, même si un paquet est installé, sinon [standard]. */
+        fun <T> openVariant(language: String, variant: EnglishVariant, british: () -> T, standard: () -> T): T =
+            if (usesBritish(language, variant)) british() else standard()
+
         /**
          * Ouvre avec [open] chaque langue de [languages] qui est disponible : les langues embarquées toujours (leur échec se
          * propage), les langues de paquet seulement si leur paquet est dans [installed] (leur échec est signalé à
