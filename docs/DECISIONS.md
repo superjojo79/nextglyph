@@ -870,3 +870,10 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 
 - Aucune mesure sur téléphone ; écran essayé sur émulateur seulement.
 - Collage : le clavier n'a plus d'outil d'insertion dans ce champ et le champ refuse le collage ; en dernier recours, tout changement ajoutant deux lettres ou chiffres d'un coup invalide la phrase. Écarté : un seuil plus haut, qui laisserait passer les mots courts. Une saisie qui écrit plusieurs lettres à la fois (dictée d'un autre service) est refusée de même.
+
+## 2026-12-30 — Entraînement : ce que la mesure retient ou refuse (#107, revue)
+
+- **Erreurs corrigées** : comptées comme la baisse de la distance entre le texte et le début de la phrase attendue, pas caractère par caractère, pour qu'une lettre insérée au milieu ne fasse pas recompter les fautes qui la suivent. Les fautes créées en effaçant des lettres justes au milieu du texte sont « pardonnées » quand on les répare.
+- **Pauses** : chaque intervalle entre deux changements compte pour 5 s au plus (`TypingStats.PAUSE_MS`). À la différence des mesures de saisie (§15.4), l'intervalle est plafonné et non écarté.
+- **Phrase incomplète** : moins de la moitié tapée, la validation est refusée. Écarté : la compter avec ses erreurs, une validation d'un seul caractère n'ayant pas de durée et sortant donc du score.
+- **Disposition affichée** : le clavier dit s'il montre la disposition extrême ; sinon rien n'est compté et la phrase recommence.
