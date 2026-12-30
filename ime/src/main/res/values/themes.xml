@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Nextglyph" parent="android:Theme.DeviceDefault.Light" />
+    <!-- Heure et icônes de la barre d'état sombres sur le fond clair (issue #141). -->
+    <style name="Theme.Nextglyph" parent="android:Theme.DeviceDefault.Light">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>
