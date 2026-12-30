@@ -1,9 +1,11 @@
 package nextglyph.ime.lexicon
 
 import android.content.res.AssetManager
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.pack.InstalledPack
 import nextglyph.engine.pack.PackFormat
@@ -14,7 +16,7 @@ import java.nio.channels.FileChannel
 
 /**
  * Lexiques embarqués dans l'APK (`assets/fr-lexique.nglx`, `assets/fr-dicollecte.nglx`,
- * `assets/en.nglx`, produits par `:tools:buildLexicons`). Ils sont stockés non compressés
+ * `assets/en.nglx`, `assets/en-GB.nglx`, produits par `:tools:buildLexicons`). Ils sont stockés non compressés
  * (`noCompress` dans la configuration Gradle) : chaque fichier est projeté en mémoire (`mmap`) à
  * l'endroit où il se trouve dans l'APK, sans copie ni lecture complète. Les modèles de mot suivant
  * (`assets/fr.ngrm`, `assets/en.ngrm`, #51) sont projetés de la même façon.
@@ -29,15 +31,21 @@ import java.nio.channels.FileChannel
  * [openNextWords] ; un paquet de langue illisible est signalé à [onPackFailure] et la langue est ignorée, sans
  * toucher aux autres.
  *
+ * Variante britannique (issue #81) : avec [englishVariant] = UK, le lexique de `en` est toujours `en-GB.nglx` de
+ * l'APK, même si un paquet est installé (la liste de fichiers des paquets, §10.7, est fermée). Le modèle de mot
+ * suivant reste `en.ngrm` (du paquet ou de l'APK), vu à travers la table des graphies.
+ *
  * @param pack paquet de base installé (`PackStore.current()`), ou `null` pour n'utiliser que les assets.
  * @param languagePacks paquets de langue installés, par code de langue.
  * @param onPackFailure rappel d'un échec de lecture du paquet pour une langue (journalisation).
+ * @param englishVariant variante de l'anglais choisie (§10.6).
  */
 class AssetLexicons(
     private val assets: AssetManager,
     private val pack: InstalledPack? = null,
     private val languagePacks: Map<String, InstalledPack> = emptyMap(),
     private val onPackFailure: (String, Exception) -> Unit = { _, _ -> },
+    private val englishVariant: EnglishVariant = EnglishVariant.US,
 ) {
 
     /**
@@ -48,6 +56,9 @@ class AssetLexicons(
      * @throws IllegalArgumentException si la langue n'a pas de lexique embarqué.
      */
     fun openSet(language: String): LexiconSet {
+        if (isBritish(language)) {
+            return LexiconLanguage.assemble(language, listOf(open(LexiconLanguage.BRITISH_ENGLISH_FILE.name)))
+        }
         val names = LexiconLanguage.files(language).map { it.name }
         if (!LexiconLanguage.isEmbedded(language)) {
             val installed = languagePacks[language] ?: throw IOException("Paquet de langue « $language » non installé.")
@@ -67,6 +78,15 @@ class AssetLexicons(
      */
     fun openAll(languages: List<String>): Map<String, LexiconSet> =
         openAvailable(languages, languagePacks.keys, ::openSet, onPackFailure)
+
+    private fun isBritish(language: String): Boolean =
+        language == LexiconLanguage.ENGLISH && englishVariant == EnglishVariant.UK
+
+    /** Table des graphies de l'anglais britannique, lue dans l'APK. */
+    fun britishSpellings(): SpellingVariants =
+        assets.open(LexiconLanguage.BRITISH_SPELLINGS).bufferedReader(Charsets.UTF_8).use {
+            SpellingVariants.parse(it.lineSequence())
+        }
 
     /** Ouvre le fichier d'asset [fileName]. */
     fun open(fileName: String): Lexicon =
@@ -97,7 +117,7 @@ class AssetLexicons(
             try {
                 val name = nextWordFileName(language)
                 val languagePack = languagePacks[language]
-                models[language] = if (languagePack != null) {
+                val model = if (languagePack != null) {
                     loadNextWordFile(languagePack.file(name))
                 } else {
                     preferPack(
@@ -107,6 +127,7 @@ class AssetLexicons(
                         onPackFailure,
                     )
                 }
+                models[language] = if (isBritish(language)) model.withSpelling(britishSpellings()) else model
             } catch (error: Exception) {
                 onFailure(language, error)
             }

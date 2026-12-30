@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_english_variant">Variante anglaise</string>
+    <string name="pref_english_variant_summary">Orthographe américaine ou britannique des mots anglais.</string>
+    <string name="pref_english_variant_info">Choisit le dictionnaire anglais&#160;: américain (color, realize, center) ou britannique (colour, realise, centre). L\'anglais reste une seule langue&#160;: vos mots appris sont conservés. Par défaut, la variante suit la langue du système (britannique pour le Royaume-Uni, l\'Irlande, l\'Australie, la Nouvelle-Zélande, l\'Afrique du Sud et l\'Inde). Le dictionnaire britannique est toujours celui livré avec l\'application, même si vous avez installé un paquet de dictionnaires plus récent, et il ne connaît pas les graphies en -ize.</string>
+    <string name="pref_english_variant_us">Américaine (US)</string>
+    <string name="pref_english_variant_uk">Britannique (UK)</string>
+</resources>
