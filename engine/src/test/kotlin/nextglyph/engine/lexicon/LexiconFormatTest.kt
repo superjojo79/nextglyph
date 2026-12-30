@@ -121,6 +121,15 @@ class LexiconFormatTest {
         }
 
         @Test
+        fun `la table des masses rend les mêmes valeurs que le calcul, de part et d'autre de sa fin`() {
+            val codes = (0..MassCodec.MAX_CODE).filter { it < 1024 || it % 97 == 0 || Math.abs(it - MassCodec.TABLE_SIZE) < 1024 } + MassCodec.MAX_CODE
+
+            for (code in codes) {
+                assertThat(MassCodec.decode(code)).`as`("code $code").isEqualTo(StrictMath.pow(2.0, code.toDouble() / MassCodec.STEPS_PER_OCTAVE))
+            }
+        }
+
+        @Test
         fun `arrondit une masse au code le plus proche`() {
             val halfStep = StrictMath.pow(2.0, 0.6 / MassCodec.STEPS_PER_OCTAVE)
 

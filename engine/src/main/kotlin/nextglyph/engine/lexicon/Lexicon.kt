@@ -4,6 +4,7 @@ import nextglyph.engine.text.TextNormalizer
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.PriorityQueue
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Lexique d'une langue (spec §10.1), lu directement dans son format binaire.
@@ -73,6 +74,13 @@ class Lexicon private constructor(
     }
 
     private val rootMass: Double by lazy { distribution("").totalMass }
+
+    // Enfants des grands blocs déjà traversés, par position de bloc : sans eux, chaque descente relit tous les frères
+    // (le premier coût d'une frappe après le décodage des masses, issue #104). Partagé entre les fils de lecture.
+    private val childTables = ConcurrentHashMap<Int, IntArray>()
+
+    /** Nombre de blocs indexés (pour les tests). */
+    internal val indexedBlocks: Int get() = childTables.size
 
     /**
      * Les [limit] formes les plus fréquentes dont la clé commence par [prefix] (le préfixe
@@ -175,12 +183,36 @@ class Lexicon private constructor(
         }
 
         private fun findChild(block: Int, parent: Int, index: Int): Boolean {
+            if (index < 0) return false
+            val known = childTables[block]
+            if (known == null) {
+                next = block
+                val count = u8()
+                if (count < INDEXED_CHILDREN || childTables.size >= MAX_INDEXED_BLOCKS) {
+                    repeat(count) {
+                        readChild(parent)
+                        if (firstIndex == index) return true
+                    }
+                    return false
+                }
+            }
+            val record = (known ?: indexChildren(block, parent))[index]
+            if (record == NO_CHILD) return false
+            next = record
+            readChild(parent)
+            return true
+        }
+
+        /** Position de l'enfant de chaque caractère dans le bloc [block] ([NO_CHILD] : aucun), gardée en mémoire. */
+        private fun indexChildren(block: Int, parent: Int): IntArray {
+            val table = IntArray(LexiconAlphabet.SIZE) { NO_CHILD }
             next = block
             repeat(u8()) {
                 readChild(parent)
-                if (firstIndex == index) return true
+                if (table[firstIndex] == NO_CHILD) table[firstIndex] = position
             }
-            return false
+            childTables[block] = table
+            return table
         }
 
         fun blockDistribution(block: Int, parent: Int, endMass: Double): Distribution {
@@ -342,6 +374,13 @@ class Lexicon private constructor(
 
         private const val UNKNOWN = -1
         private const val ROOT = 0
+        private const val NO_CHILD = -1
+
+        /** En dessous, relire les frères coûte moins qu'une table. */
+        internal const val INDEXED_CHILDREN = 6
+
+        /** Borne la mémoire des tables (environ 350 Ko par lexique). */
+        internal const val MAX_INDEXED_BLOCKS = 2048
         private const val MAX_VARINT_SHIFT = 7 * LexiconFormat.MAX_VARINT_BYTES
 
         /**

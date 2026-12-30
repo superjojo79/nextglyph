@@ -2,6 +2,7 @@ package nextglyph.engine.predict.noisy
 
 import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.lexicon.Distribution
+import nextglyph.engine.lexicon.LexiconAlphabet
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.predict.TypedTap
 import kotlin.math.exp
@@ -27,32 +28,94 @@ class NoisyHypothesis(val word: String, val logLikelihood: Double, val logPrior:
  * Les chemins qui mènent au même préfixe sont additionnés.
  *
  * Le travail est borné par [NoisyConfig.nodeBudget] : au-delà, [decode] renonce (`null`) et le moteur décide seul.
- * Pas thread-safe (cache des distributions) : une instance par prédicteur.
+ *
+ * **Coût** (issue #104) : la recherche avance lettre par lettre, et la couche des préfixes retenus après `k` lettres ne
+ * dépend que des `k` premiers caractères et de leurs vraisemblances. Elle est gardée d'un appel à l'autre : à la frappe
+ * suivante (ou après ⌫), seules les couches nouvelles sont calculées, avec le même résultat et le même décompte du
+ * budget qu'un calcul complet. Les préfixes sont les nœuds d'un arbre en cache (au plus [NoisyConfig.cacheLimit]
+ * distributions entre deux appels). Pas thread-safe : une instance par prédicteur.
  */
 class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyTapModel, private val config: NoisyConfig) {
 
-    private val distributions = HashMap<String, Distribution>()
+    /** Préfixe du lexique ; sa distribution est lue à la première expansion. */
+    private class Node(private val parent: Node?, private val char: Char) {
+        private var text: String? = if (parent == null) "" else null
 
-    /** Nombre de préfixes en cache (pour les tests). */
-    internal val cacheSize: Int get() = distributions.size
+        val prefix: String get() = text ?: (parent!!.prefix + char).also { text = it }
 
-    private fun distribution(prefix: String): Distribution {
-        distributions[prefix]?.let { return it }
-        val d = lexicons.distribution(prefix)
-        if (distributions.size >= config.cacheLimit) distributions.clear()
-        distributions[prefix] = d
-        return d
+        private var children: Array<Node?>? = null
+
+        var distribution: Distribution? = null
+
+        /** Continuations du préfixe et `ln P(c | préfixe)` de chacune ; vides pour un préfixe inconnu. */
+        var letters: CharArray = NO_LETTERS
+        var logProbability: DoubleArray = NO_VALUES
+
+        /** Fusion en cours : génération et case du nœud dans les états accumulés. */
+        var generation = 0
+        var slot = 0
+
+        fun child(c: Char): Node {
+            val all = children ?: arrayOfNulls<Node>(LexiconAlphabet.SIZE).also { children = it }
+            val index = LexiconAlphabet.indexOf(c)
+            return all[index] ?: Node(this, c).also { all[index] = it }
+        }
+
+        /** Oublie les descendants que [keep] rejette ; renvoie le nombre de distributions conservées à partir d'ici. */
+        fun prune(keep: Set<Node>): Int {
+            var count = if (distribution == null) 0 else 1
+            val all = children ?: return count
+            for (i in all.indices) {
+                val node = all[i] ?: continue
+                if (node in keep) count += node.prune(keep) else all[i] = null
+            }
+            return count
+        }
+
+        /** Ajoute ce nœud et ses ascendants à [into]. */
+        fun collect(into: MutableSet<Node>) {
+            var node: Node? = this
+            while (node != null && into.add(node)) node = node.parent
+        }
     }
 
-    private class State(val prefix: String, val logLikelihood: Double, val logPrior: Double, val errors: Int) {
+    private class State(val node: Node, val logLikelihood: Double, val logPrior: Double, val errors: Int) {
         val score: Double get() = logLikelihood + logPrior
     }
+
+    /** Préfixes retenus après un nombre de lettres, et les états créés pour les obtenir (budget). */
+    private class Layer(val states: List<State>, val work: Int)
+
+    private var root = Node(null, ' ')
+    private var loaded = 0
+
+    // Couches de l'appel précédent, avec ce dont elles dépendent : le texte et la vraisemblance de chaque frappe.
+    private val layers = ArrayList<Layer>()
+    private var previousTyped = ""
+    private var previousRows = emptyArray<DoubleArray>()
+    private var previousMaxErrors = -1
+
+    /** Nombre de distributions en cache (pour les tests). */
+    internal val cacheSize: Int get() = loaded
+
+    /** Nombre de couches reprises de l'appel précédent par le dernier [decode] (pour les tests). */
+    internal var reused = 0
+        private set
 
     /** Travail d'un appel de [decode] : états créés, comparés au budget. */
     private var work = 0
 
-    /** Oublie les distributions lues : leurs préfixes dérivent de ce qui a été tapé. */
-    fun forget() = distributions.clear()
+    private val accumulator = Accumulator()
+
+    /** Oublie les préfixes et les couches : ils dérivent de ce qui a été tapé. */
+    fun forget() {
+        root = Node(null, ' ')
+        loaded = 0
+        layers.clear()
+        previousTyped = ""
+        previousRows = emptyArray()
+        accumulator.clear()
+    }
 
     private class OverBudget : RuntimeException(null, null, false, false)
 
@@ -72,95 +135,233 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         require(typed.isNotEmpty()) { "Le texte tapé ne doit pas être vide." }
         require(taps.size == typed.length) { "Une frappe par caractère est attendue (${taps.size} pour ${typed.length})." }
         require(maxErrors >= 0) { "Le nombre de fautes ne peut pas être négatif ($maxErrors)." }
-        work = 0
+        // Une fois par appel et par frappe : sa vraisemblance pour chacune des 26 lettres.
+        val rows = Array(typed.length) { i ->
+            if (typed[i] in 'a'..'z') DoubleArray(LETTERS) { tapModel.logLikelihood(taps[i], typed[i], 'a' + it, spatial) } else NO_VALUES
+        }
+        reuse(typed, rows, maxErrors)
         return try {
-            search(typed, taps, spatial, maxErrors)
+            search(typed, rows, maxErrors)
         } catch (_: OverBudget) {
             null
+        } finally {
+            trim()
         }
     }
 
-    private fun search(typed: String, taps: List<TypedTap?>, spatial: TapSpatialModel, maxErrors: Int): List<NoisyHypothesis> {
-        val n = typed.length
-        val layers = List(n + 1) { ArrayList<State>() }
-        layers[0] += State("", 0.0, 0.0, 0)
-        for (i in 0..n) {
-            // Élagué avant les omissions : le faisceau borne aussi les préfixes développés.
-            val layer = merged(withOmissions(merged(layers[i]), maxErrors))
-            if (i == n) return finish(layer)
-            for (s in layer) expand(s, typed, taps, spatial, i, maxErrors, layers)
-        }
-        return emptyList()
+    /** Garde les couches qui valent encore : même début de texte et mêmes vraisemblances. */
+    private fun reuse(typed: String, rows: Array<DoubleArray>, maxErrors: Int) {
+        var common = 0
+        val limit = minOf(typed.length, previousTyped.length)
+        while (common < limit && typed[common] == previousTyped[common] && rows[common].contentEquals(previousRows[common])) common++
+        val valid = if (maxErrors == previousMaxErrors) common + 1 else 0
+        while (layers.size > valid) layers.removeAt(layers.lastIndex)
+        previousTyped = typed
+        previousRows = rows
+        previousMaxErrors = maxErrors
+        reused = layers.size
     }
 
-    /** Fusionne les états de même préfixe (somme des vraisemblances, plus petit nombre de fautes) puis garde le faisceau. */
-    private fun merged(states: List<State>): List<State> {
-        val byPrefix = LinkedHashMap<String, State>()
-        for (s in states) {
-            val old = byPrefix[s.prefix]
-            byPrefix[s.prefix] = if (old == null) s else State(s.prefix, logSum(old.logLikelihood, s.logLikelihood), s.logPrior, minOf(old.errors, s.errors))
+    private fun search(typed: String, rows: Array<DoubleArray>, maxErrors: Int): List<NoisyHypothesis> {
+        work = 0
+        for (k in 0..typed.length) {
+            if (k < layers.size) {
+                work += layers[k].work
+                if (work > config.nodeBudget) throw OverBudget()
+                continue
+            }
+            val before = work
+            val states = layer(k, typed, rows, maxErrors)
+            layers += Layer(states, work - before)
         }
-        val all = byPrefix.values.toList()
-        return if (all.size > config.beam) all.sortedByDescending { it.score }.take(config.beam) else all
+        return finish(layers[typed.length].states)
+    }
+
+    /** La couche après [k] lettres : inversions depuis la couche `k − 2`, frappes depuis la couche `k − 1`, omissions. */
+    private fun layer(k: Int, typed: String, rows: Array<DoubleArray>, maxErrors: Int): List<State> {
+        accumulator.start()
+        if (k == 0) accumulator.add(root, 0.0, 0.0, 0)
+        if (k >= 2) for (s in layers[k - 2].states) transpose(s, typed, rows, k - 2, maxErrors)
+        if (k >= 1) for (s in layers[k - 1].states) type(s, typed[k - 1], rows[k - 1], maxErrors)
+        // Élagué avant les omissions : le faisceau borne aussi les préfixes développés.
+        return withOmissions(accumulator.beam(), maxErrors)
     }
 
     private fun withOmissions(states: List<State>, maxErrors: Int): List<State> {
         val all = ArrayList(states)
         var frontier = states
         repeat(maxErrors) {
-            val next = ArrayList<State>()
+            accumulator.start()
             for (s in frontier) {
                 if (s.errors >= maxErrors) continue
-                val d = distribution(s.prefix)
-                if (d.isUnknownPrefix) continue
-                for (c in d.continuations) {
+                val node = load(s.node)
+                for (j in node.letters.indices) {
                     spend()
-                    next += State(s.prefix + c, s.logLikelihood + config.omissionCost, s.logPrior + ln(d.probability(c)), s.errors + 1)
+                    accumulator.add(node.child(node.letters[j]), s.logLikelihood + config.omissionCost, s.logPrior + node.logProbability[j], s.errors + 1)
                 }
             }
-            frontier = merged(next)
+            frontier = accumulator.beam()
             all += frontier
         }
-        return all
+        accumulator.start()
+        for (s in all) accumulator.add(s.node, s.logLikelihood, s.logPrior, s.errors)
+        return accumulator.beam()
     }
 
-    private fun expand(s: State, typed: String, taps: List<TypedTap?>, spatial: TapSpatialModel, i: Int, maxErrors: Int, layers: List<MutableList<State>>) {
-        val d = distribution(s.prefix)
-        if (d.isUnknownPrefix) return
-        val ch = typed[i]
+    /** La frappe [ch], de vraisemblances [row], lue sur [s] : la lettre voulue (juste ou substituée), ou une frappe en trop. */
+    private fun type(s: State, ch: Char, row: DoubleArray, maxErrors: Int) {
+        val node = load(s.node)
+        if (node.distribution!!.isUnknownPrefix) return
         val letter = ch in 'a'..'z'
-        for (c in d.continuations) {
+        for (j in node.letters.indices) {
+            val c = node.letters[j]
             val same = c == ch
             if (!letter && !same) continue
             val errors = s.errors + if (same) 0 else 1
             if (errors > maxErrors) continue
             spend()
-            val step = if (letter) tapModel.logLikelihood(taps[i], ch, c, spatial) else 0.0
-            layers[i + 1] += State(s.prefix + c, s.logLikelihood + step, s.logPrior + ln(d.probability(c)), errors)
+            val step = when {
+                !letter -> 0.0
+                c in 'a'..'z' -> row[c - 'a']
+                // Apostrophe ou trait d'union voulu à la place d'une lettre : aucune position à comparer.
+                else -> tapModel.otherLogLikelihood(ch, c)
+            }
+            accumulator.add(node.child(c), s.logLikelihood + step, s.logPrior + node.logProbability[j], errors)
         }
         if (!letter || s.errors >= maxErrors) return
         spend()
-        layers[i + 1] += State(s.prefix, s.logLikelihood + config.insertionCost, s.logPrior, s.errors + 1)
-        val second = typed.getOrNull(i + 1) ?: return
-        if (second !in 'a'..'z' || second == ch || d.probability(second) <= 0.0) return
-        val prefix = s.prefix + second
-        val d2 = distribution(prefix)
-        if (d2.isUnknownPrefix || d2.probability(ch) <= 0.0) return
+        accumulator.add(node, s.logLikelihood + config.insertionCost, s.logPrior, s.errors + 1)
+    }
+
+    /** Frappes [i] et `i + 1` lues sur [s] comme deux lettres inversées. */
+    private fun transpose(s: State, typed: String, rows: Array<DoubleArray>, i: Int, maxErrors: Int) {
+        val ch = typed[i]
+        val second = typed[i + 1]
+        if (s.errors >= maxErrors || ch !in 'a'..'z' || second !in 'a'..'z' || second == ch) return
+        val node = load(s.node)
+        val d = node.distribution!!
+        if (d.probability(second) <= 0.0) return
+        val next = load(node.child(second))
+        val d2 = next.distribution!!
+        if (d2.probability(ch) <= 0.0) return
         spend()
-        val ll = tapModel.logLikelihood(taps[i], ch, ch, spatial) + tapModel.logLikelihood(taps[i + 1], second, second, spatial)
-        layers[i + 2] += State(prefix + ch, s.logLikelihood + ll + config.transpositionCost, s.logPrior + ln(d.probability(second)) + ln(d2.probability(ch)), s.errors + 1)
+        val ll = rows[i][ch - 'a'] + rows[i + 1][second - 'a']
+        accumulator.add(next.child(ch), s.logLikelihood + ll + config.transpositionCost, s.logPrior + ln(d.probability(second)) + ln(d2.probability(ch)), s.errors + 1)
+    }
+
+    private fun load(node: Node): Node {
+        if (node.distribution == null) {
+            val d = lexicons.distribution(node.prefix)
+            node.distribution = d
+            loaded++
+            node.letters = d.continuations.toCharArray()
+            node.logProbability = DoubleArray(node.letters.size) { ln(d.probability(node.letters[it])) }
+        }
+        return node
     }
 
     private fun finish(states: List<State>): List<NoisyHypothesis> {
         val result = ArrayList<NoisyHypothesis>()
-        for (s in merged(states)) {
-            val end = distribution(s.prefix).endProbability
-            if (end > 0.0 && s.prefix.isNotEmpty()) result += NoisyHypothesis(s.prefix, s.logLikelihood, s.logPrior + ln(end), s.errors)
+        for (s in states) {
+            val end = load(s.node).distribution!!.endProbability
+            if (end > 0.0 && s.node.prefix.isNotEmpty()) result += NoisyHypothesis(s.node.prefix, s.logLikelihood, s.logPrior + ln(end), s.errors)
         }
         return result.sortedByDescending { it.score }
     }
 
+    /** Au-delà de [NoisyConfig.cacheLimit], ne garde que les préfixes des couches ; s'ils sont encore trop, rien. */
+    private fun trim() {
+        if (loaded <= config.cacheLimit) return
+        val live = HashSet<Node>()
+        for (layer in layers) for (s in layer.states) s.node.collect(live)
+        loaded = root.prune(live)
+        accumulator.clear()
+        if (loaded > config.cacheLimit) forget()
+    }
+
+    /**
+     * États en cours de fusion, sans allocation par état : ceux d'un même préfixe sont additionnés (somme des
+     * vraisemblances, plus petit nombre de fautes) dans l'ordre d'arrivée, puis [beam] garde le faisceau.
+     */
+    private inner class Accumulator {
+        private var nodes = arrayOfNulls<Node>(INITIAL_STATES)
+        private var likelihoods = DoubleArray(INITIAL_STATES)
+        private var priors = DoubleArray(INITIAL_STATES)
+        private var errors = IntArray(INITIAL_STATES)
+        private var scores = DoubleArray(INITIAL_STATES)
+        private var size = 0
+        private var generation = 0
+
+        fun start() {
+            size = 0
+            generation++
+        }
+
+        /** Ne retient plus aucun préfixe. */
+        fun clear() {
+            nodes.fill(null)
+            size = 0
+        }
+
+        fun add(node: Node, logLikelihood: Double, logPrior: Double, count: Int) {
+            if (node.generation == generation) {
+                val i = node.slot
+                likelihoods[i] = logSum(likelihoods[i], logLikelihood)
+                priors[i] = logPrior
+                errors[i] = minOf(errors[i], count)
+                return
+            }
+            if (size == nodes.size) grow()
+            node.generation = generation
+            node.slot = size
+            nodes[size] = node
+            likelihoods[size] = logLikelihood
+            priors[size] = logPrior
+            errors[size] = count
+            size++
+        }
+
+        private fun grow() {
+            val capacity = size * 2
+            nodes = nodes.copyOf(capacity)
+            likelihoods = likelihoods.copyOf(capacity)
+            priors = priors.copyOf(capacity)
+            errors = errors.copyOf(capacity)
+            scores = DoubleArray(capacity)
+        }
+
+        private fun state(i: Int) = State(nodes[i]!!, likelihoods[i], priors[i], errors[i])
+
+        /**
+         * Les états dans l'ordre d'arrivée s'ils tiennent dans le faisceau, sinon les [NoisyConfig.beam] meilleurs par
+         * score décroissant, à égalité dans l'ordre d'arrivée (comme un tri stable de tous les états).
+         */
+        fun beam(): List<State> {
+            val width = config.beam
+            if (size <= width) return List(size) { state(it) }
+            for (i in 0 until size) scores[i] = likelihoods[i] + priors[i]
+            scores.sort(0, size)
+            // Le plus petit score gardé, et combien d'états de ce score le sont.
+            val threshold = scores[size - width]
+            var above = size - width
+            while (above < size && scores[above].compareTo(threshold) == 0) above++
+            var ties = width - (size - above)
+            val kept = ArrayList<State>(width)
+            for (i in 0 until size) {
+                val order = (likelihoods[i] + priors[i]).compareTo(threshold)
+                if (order > 0 || (order == 0 && ties-- > 0)) kept += state(i)
+            }
+            kept.sortByDescending { it.score }
+            return kept
+        }
+    }
+
     internal companion object {
+        private const val LETTERS = 26
+        private const val INITIAL_STATES = 1024
+        private val NO_LETTERS = CharArray(0)
+        private val NO_VALUES = DoubleArray(0)
+
         fun logSum(a: Double, b: Double): Double {
             val m = max(a, b)
             return if (m == Double.NEGATIVE_INFINITY) m else m + ln(exp(a - m) + exp(b - m))
