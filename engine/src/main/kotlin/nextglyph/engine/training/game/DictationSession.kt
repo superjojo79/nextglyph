@@ -37,8 +37,9 @@ enum class DictationTyped {
 
 /**
  * Une séance de dictée (#110) : un mot après l'autre, validé par une espace ou Entrée. Le chronomètre d'un mot part
- * quand la voix l'a dit une première fois ou que son écoute est coupée ([startClock], [heard]), jamais à volume nul,
- * et s'arrête en pause. Un mot dont le chronomètre n'est pas parti n'a pas de bonus. Sans Android ni horloge système.
+ * quand la voix commence à le dire ([wordStarted]) ou que son écoute est coupée ([interrupted]), jamais à volume nul.
+ * Il s'arrête en pause ; au retour, il attend que la voix reprenne le mot ([resume]). Un mot dont aucun son n'est sorti
+ * n'a pas de bonus. Sans Android ni horloge système.
  *
  * Non thread-safe : fil de l'interface.
  *
@@ -65,8 +66,11 @@ class DictationSession(
     var heard: Boolean = false
         private set
 
-    /** Vrai une fois le chronomètre du mot en cours parti, même s'il est arrêté par une pause. */
+    /** Vrai une fois le chronomètre du mot en cours parti, même s'il est arrêté depuis. */
     private var timed = false
+
+    /** Vrai une fois que la voix a fait entendre au moins le début du mot en cours. */
+    private var sounded = false
 
     var paused: Boolean = false
         private set
@@ -87,21 +91,47 @@ class DictationSession(
         require(items.isNotEmpty()) { "Aucun mot à dicter." }
     }
 
-    /** La voix a fini de dire le mot de rang [rank] et sa phrase. Sans effet s'il n'était pas [audible] (volume nul). */
-    fun heard(rank: Int, audible: Boolean = true) {
-        if (rank != index || over || !audible) return
-        heard = true
-        startClock(rank)
+    /**
+     * La voix commence à dire le mot de rang [rank] : le chronomètre part, ou repart s'il attendait la voix. Un second
+     * signal ne le relance pas de zéro. À volume nul ([audible] faux), rien n'est entendu : il ne part pas, mais un
+     * chronomètre déjà parti repart.
+     */
+    fun wordStarted(rank: Int, audible: Boolean = true) {
+        if (rank != index || over) return
+        if (audible) {
+            sounded = true
+            timed = true
+        }
+        run()
     }
 
     /**
-     * Le mot de rang [rank] a été dit une première fois, ou son écoute a été coupée : le chronomètre part, sinon
-     * « Réécouter » avant la fin donnerait un temps illimité. Une fois par mot, et pas à volume nul.
+     * La voix a fini de dire le mot de rang [rank] et sa phrase : il n'est plus redit de lui-même. Repli pour un moteur
+     * qui n'aurait pas signalé le début.
      */
-    fun startClock(rank: Int, audible: Boolean = true) {
-        if (rank != index || over || timed || !audible) return
-        timed = true
-        if (!paused) since = clock()
+    fun heard(rank: Int, audible: Boolean = true) {
+        if (rank != index || over) return
+        if (audible) heard = true
+        wordStarted(rank, audible)
+    }
+
+    /**
+     * L'écoute du mot de rang [rank] a été coupée : le chronomètre part, sinon « Réécouter » avant le premier son
+     * laisserait tout le temps voulu. Sans son déjà sorti, le mot reste sans bonus.
+     */
+    fun interrupted(rank: Int, audible: Boolean = true) {
+        if (rank != index || over) return
+        if (audible) timed = true
+        run()
+    }
+
+    /** La voix attendue ne parlera pas (panne, volume nul, son pris) : le chronomètre parti repart sans elle. */
+    fun stopWaiting() {
+        if (!over) run()
+    }
+
+    private fun run() {
+        if (timed && !paused && since == null) since = clock()
     }
 
     fun pause() {
@@ -110,9 +140,14 @@ class DictationSession(
         paused = true
     }
 
-    fun resume() {
+    /**
+     * Fin de la pause. Avec [awaitVoice], la voix va redire un mot pas encore entendu en entier : le chronomètre ne
+     * repart qu'avec elle ([wordStarted]), à son échec ([stopWaiting]) ou à la première lettre tapée. Le temps déjà
+     * compté reste acquis.
+     */
+    fun resume(awaitVoice: Boolean = false) {
         paused = false
-        if (timed && since == null) since = clock()
+        if (!awaitVoice || heard) run()
     }
 
     /** Le contenu du champ vient de changer. */
@@ -125,6 +160,8 @@ class DictationSession(
             input = ""
             return DictationTyped.NOTHING
         }
+        // Écrire sans attendre la voix relance le chronomètre.
+        run()
         if (raw.count(Char::isLetterOrDigit) - input.count(Char::isLetterOrDigit) > 1) {
             input = ""
             return DictationTyped.BULK
@@ -160,6 +197,7 @@ class DictationSession(
         input = ""
         heard = false
         timed = false
+        sounded = false
         spentMs = 0
         since = null
     }
@@ -182,10 +220,10 @@ class DictationSession(
 
     private fun spelled(word: String): String = Normalizer.normalize(word.lowercase(Locale.ROOT), Normalizer.Form.NFC)
 
-    /** 100 points, plus jusqu'à 100 de rapidité : rien au-delà de 2 s et 0,8 s par lettre après la prononciation. */
+    /** 100 points, plus jusqu'à 100 de rapidité : rien au-delà de 3 s et 0,8 s par lettre après le début du mot. */
     private fun points(item: DictationItem): Int {
-        // Mot jamais dit (volume nul, voix en panne) : aucun temps à mesurer, donc aucune rapidité à récompenser.
-        if (!timed) return POINTS.toInt()
+        // Aucun son sorti (réponse avant la voix, volume nul, panne) : aucune rapidité à récompenser.
+        if (!sounded) return POINTS.toInt()
         val allowed = BASE_MS + LETTER_MS * item.typed.length
         val bonus = (POINTS * (allowed - elapsed()) / allowed).coerceIn(0L, POINTS)
         return (POINTS + bonus).toInt()
@@ -193,7 +231,8 @@ class DictationSession(
 
     private companion object {
         const val POINTS = 100L
-        const val BASE_MS = 2000L
+        /** Dont environ 1 s pour le mot lui-même, le chronomètre partant à son début. */
+        const val BASE_MS = 3000L
         const val LETTER_MS = 800L
     }
 }

@@ -20,7 +20,7 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
     interface Listener {
         fun onInit(success: Boolean)
 
-        /** Le mot seul, première partie de la prononciation [id], vient d'être dit. */
+        /** Le mot seul, première partie de la prononciation [id], commence ; redit à sa fin, au cas où. */
         fun onWord(id: Int)
 
         fun onDone(id: Int)
@@ -38,19 +38,20 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
 
     init {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) = word(utteranceId)
 
-            // Seule la dernière partie porte l'identifiant nu : la prononciation est finie avec elle. La première est le
-            // mot seul.
-            override fun onDone(utteranceId: String?) {
-                val whole = utteranceId?.toIntOrNull()
-                if (whole != null) {
-                    post { listener.onDone(whole) }
-                    return
-                }
+            // Seule la première partie est le mot seul avant la phrase. Sa fin le signale aussi, pour un moteur qui
+            // n'annoncerait pas les débuts.
+            private fun word(utteranceId: String?) {
                 if (utteranceId?.endsWith(FIRST_PART) != true) return
                 val id = utteranceId.removeSuffix(FIRST_PART).toIntOrNull() ?: return
                 post { listener.onWord(id) }
+            }
+
+            // Seule la dernière partie porte l'identifiant nu : la prononciation est finie avec elle.
+            override fun onDone(utteranceId: String?) {
+                val whole = utteranceId?.toIntOrNull()
+                if (whole != null) post { listener.onDone(whole) } else word(utteranceId)
             }
 
             @Deprecated("Ancienne forme, encore appelée par certains moteurs.")

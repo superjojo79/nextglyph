@@ -991,3 +991,12 @@ Remplace, dans la première entrée #110, le chronomètre « à partir de la fin
 - **Volume nul** : rien n'est dit, pas de chronomètre. Un mot dont le chronomètre n'est pas parti vaut 100 points, sans bonus, sans quoi couper le son rendait le temps illimité.
 - **Accords inaudibles** (phrases françaises 3459 et 3177) : mots écartés de la dictée plutôt que deux formes acceptées ; le corpus (#107) n'est pas touché. Relevé à la main sur les 200 phrases.
 - **Graphies US et UK** acceptées en anglais avec la table de #81 ; table illisible, seule la graphie de la phrase vaut.
+
+## 2026-12-30 — « Mots dictés » : départ du chronomètre au début du mot (#110)
+
+Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot seul.
+
+- **Début du mot** (`onStart` de la première partie) : partir à sa fin donnait 100 points à 699 ms et 200 à 700 ms, un joueur rapide était puni. La base passe de 2 s à 3 s pour compenser la durée du mot (valeur choisie, non mesurée sur appareil). Fin du mot puis fin de la prononciation en repli ; un seul départ par mot.
+- **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
+- **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
+- **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.

@@ -175,7 +175,9 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
     private fun carryOn() {
         if (!resumed || extremeBlock(disposition) != null) return
-        session?.resume()
+        // Si la voix va redire le mot, le chronomètre l'attend ; sinon il repart tout de suite.
+        val voice = narrator?.state
+        session?.resume(awaitVoice = !talkBack() && (voice == NarratorState.STARTING || voice == NarratorState.READY))
         speakNewWord()
     }
 
@@ -197,7 +199,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private fun silence() {
         delayed?.let(handler::removeCallbacks)
         utterance?.let(handler::removeCallbacks)
-        if (narrator?.stop() == true) session?.startClock(spokenRank, audible())
+        if (narrator?.stop() == true) session?.interrupted(spokenRank, audible())
         audio.abandonAudioFocusRequest(focus)
     }
 
@@ -222,10 +224,10 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private fun audible(): Boolean =
         audio.getStreamVolume(AudioManager.STREAM_MUSIC) > 0 && !audio.isStreamMute(AudioManager.STREAM_MUSIC)
 
-    /** La voix vient de dire le mot seul, ou tout : le chronomètre part, sauf à volume nul. */
+    /** La voix commence le mot, ou a tout dit : le chronomètre part, sauf à volume nul. */
     private fun heard(whole: Boolean) {
         val audible = audible()
-        if (whole) session?.heard(spokenRank, audible) else session?.startClock(spokenRank, audible)
+        if (whole) session?.heard(spokenRank, audible) else session?.wordStarted(spokenRank, audible)
         if (!audible) {
             warning = R.string.dictation_volume
             updateVoice()
@@ -305,6 +307,8 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         voiceSettings?.visibility = if (broken) View.VISIBLE else View.GONE
         voiceRetry?.visibility = if (broken) View.VISIBLE else View.GONE
         listen?.isEnabled = state == NarratorState.READY
+        // Panne, volume nul ou son pris : le chronomètre n'attend plus la voix.
+        if (message != null && state != NarratorState.STARTING) session?.stopWaiting()
         startButton?.tag = state == NarratorState.READY && available && extremeBlock(disposition) == null
         refreshKeyboard()
     }

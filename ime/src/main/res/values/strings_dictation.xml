@@ -12,7 +12,7 @@
     <string name="dictation_volume">Media volume is at zero: raise it, then tap “Listen again”.</string>
     <string name="dictation_focus">Another app or a call is using the sound. Tap “Listen again” afterwards.</string>
     <string name="dictation_audio">This game needs you to hear. Otherwise, try another exercise:</string>
-    <string name="dictation_engine">The word and its sentence are passed to the system’s text-to-speech engine, which says them. NextGlyph only picks an installed voice that needs no network. That engine is a separate app: NextGlyph does not control what it does with the text.</string>
+    <string name="dictation_engine">The word and its sentence are passed to the system’s text-to-speech engine, which says them. NextGlyph only picks an installed voice that the engine declares as needing no network. That engine is a separate app: NextGlyph does not control what it does with the text.</string>
     <string name="dictation_privacy">Kept on this device: your best score per layout and language. No typed word, no time, no date, no history. “Clear learned data” deletes it. Game typing never tunes the keyboard.</string>
     <string name="dictation_no_words">No word to dictate for this language.</string>
     <string name="dictation_listen">Listen again</string>
