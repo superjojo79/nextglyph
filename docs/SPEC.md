@@ -479,6 +479,8 @@ Le décodage utilise toujours l'état logique du préfixe courant, même si l'im
 
 Le mot libre `✦` n'est jamais corrigé ; `✦` verrouillé garde la validation normale. Les positions sont oubliées au changement de champ ou de disposition, au déplacement du curseur, à la suppression d'un mot et après un glissement ; un mot rouvert par ⌫ retrouve les siennes.
 
+La règle « faute probable » (§10.5) vaut aussi en mode extrême : un mot inconnu que la correction sûre juge fautif et qui est laissé tel quel n'entre dans le dictionnaire qu'après `learn.heldOccurrences` (5) validations, au lieu de `learn.minOccurrences`. Le mot libre `✦` reste adopté aussitôt.
+
 **Touche `✦`** (quatrième rangée). Elle rend toutes les lettres actives (au repos, décodage purement spatial) :
 - **un appui** : libre pour **un mot** (`✧`, fond surligné) ; le mot est inséré **tel quel** à sa validation (aucune correction, aucune complétion, aucune restitution d'accent), puis `✦` retombe ;
 - **double appui** (dans le délai de double appui du système) **ou appui long** (menu à une case `🔒`) : **verrouillé** (cadenas affiché), avec le comportement normal de NextGlyph : validation et correction habituelles. Un appui le lève ; le verrou est **levé à chaque nouveau champ** ;
@@ -760,7 +762,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Calcul de `P(c \| p)` pour 26 lettres | < 1 ms |
 | Mise à jour de la disposition après `ACTION_UP` | visible à la frame suivante |
 | Décodage d'un tap | < 2 ms (mode extrême, §5.15 : sans allocation, 27 lettres au plus) |
-| Suggestions et décision de validation après une frappe (`Predictor.predict`) | < 2 ms au p95 ; sur PC (`:tools:analyzeCost`, [NC4](analysis/NC4-cout-et-mode-extreme.md)) 1,6 à 2,2 ms selon les passes, 2,0 à 2,4 ms après une faute ; non mesuré sur téléphone |
+| Suggestions et décision de validation après une frappe (`Predictor.predict`) | < 2 ms au p95 ; sur PC (`:tools:analyzeCost`, [NC4](analysis/NC4-cout-et-mode-extreme.md)) 1,2 à 2,2 ms selon les passes et la charge, 1,4 à 2,4 ms après une faute ; non mesuré sur téléphone |
 | Lecture d'un glissement (§5.16) | 50 ms après le lever du doigt ; non mesurée sur téléphone |
 | Ouverture du clavier (lexique en cache) | < 150 ms |
 | Mémoire résidente (deux lexiques mappés) | < 50 Mo |

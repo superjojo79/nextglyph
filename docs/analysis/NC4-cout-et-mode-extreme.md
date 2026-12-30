@@ -18,23 +18,25 @@ p95, « sans décodeur » puis « avec » :
 
 | frappes | avant | après, passe 1 | après, passe 2 |
 |---|---|---|---|
-| toutes | 3,17 / 7,12 | 0,58 / 1,63 | 0,53 / 1,75 |
-| justes | 2,98 / 6,42 | 0,54 / 1,33 | 0,49 / 1,46 |
-| après une faute | 3,50 / 7,75 | 0,66 / 1,95 | 0,59 / 1,98 |
+| toutes | 3,17 / 7,12 | 0,65 / 1,65 | 0,42 / 1,21 |
+| justes | 2,98 / 6,42 | 0,58 / 1,33 | 0,39 / 1,04 |
+| après une faute | 3,50 / 7,75 | 0,76 / 2,00 | 0,48 / 1,41 |
 
-Après une faute, avec décodeur : p50 de 4,57 à 0,39-0,44 ms, p99 de 9,26 à 2,5 ms, mémoire allouée par frappe de 1 537 à 338 Ko.
+Après une faute, avec décodeur : p50 de 4,57 à 0,29-0,38 ms, p99 de 9,26 à 2,0-2,9 ms, mémoire allouée par frappe de 1 537 à 337 Ko.
 
 « Avant » est le code du commit `e25f421` avec le seul outil de mesure ajouté, remesuré en fin de session (charge CPU relevée : 24 %). La première mesure du même code, à une charge non relevée, donnait 8,45 ms sur toutes les frappes et 9,55 ms après une faute.
 
-Les deux passes « après » portent sur le code final (charge CPU relevée entre 39 et 73 %). La cible de 2 ms au p95 y est tenue, **de peu après une faute**. Deux passes faites plus tôt dans la journée, avec l'optimisation seule, donnaient 2,02 et 2,16 ms sur toutes les frappes (2,32 et 2,42 ms après une faute) : la cible est à la limite, et le chiffre d'un PC chargé ne dit rien de celui d'un téléphone.
+Les deux passes « après » portent sur le code final (charge CPU relevée au début et à la fin : 46 et 28 %, puis 29 et 12 %). La cible de 2 ms au p95 y est tenue, mais **tout juste après une faute sous charge**. Les passes précédentes, sur des versions antérieures et à des charges de 39 à 73 %, donnaient 1,63 à 2,16 ms sur toutes les frappes (jusqu'à 2,42 ms après une faute) : le chiffre d'un PC chargé ne dit rien de celui d'un téléphone.
+
+L'index des enfants du lexique est construit à la première descente, c'est-à-dire par `Predictor.prepare()`, que le clavier appelle hors du fil de saisie. Sur les vrais lexiques, par un chronométrage ponctuel non conservé : 3 à 6 ms par lexique en médiane, 28 ms au tout premier (JVM froide). Sa mémoire résidente n'est pas mesurée (ordre de grandeur calculé : 350 Ko par lexique).
 
 ### Ce qui a été fait
 
-- **Lexique** : masses des nœuds précalculées dans une table (mêmes valeurs au bit près, `StrictMath.pow` était le premier coût) et index des enfants des nœuds très fournis.
+- **Lexique** : masses des nœuds précalculées dans une table (mêmes valeurs au bit près, `StrictMath.pow` était le premier coût) et index des enfants des nœuds très fournis. L'index est un ensemble fixe (les 2 048 blocs d'au moins 6 enfants les plus lourds), construit une fois par lexique d'après son seul contenu, puis seulement lu : il ne garde aucune trace de ce qui est tapé (§12).
 - **Décodeur** (`EditDecoder`) : préfixes en arbre au lieu de chaînes et de `HashMap` par appel, couches de la recherche reprises d'une frappe à la suivante (et après ⌫), faisceau sans tri complet.
 - **Seuils de prudence** : inchangés.
 
-Résultats identiques : `EditDecoderEquivalenceTest` compare le décodeur à l'ancien (`ReferenceEditDecoder`), mêmes mots, même ordre, scores à 1e-9 près. Une comparaison ponctuelle, non conservée dans les tests, sur les vrais lexiques (15 843 appels FR et EN, 437 330 hypothèses) donne la même identité.
+Résultats identiques : `EditDecoderEquivalenceTest` compare le décodeur à l'ancien (`ReferenceEditDecoder`), mêmes mots, même ordre, scores à 1e-9 près. Une comparaison ponctuelle sur les vrais lexiques (15 843 appels FR et EN, 437 330 hypothèses) a donné la même identité ; **elle a été faite hors des tests conservés** et ne se rejoue pas avec le dépôt. La mémoire résidente du décodeur (arbre des préfixes, au plus `cacheLimit` distributions entre deux appels) **n'est pas mesurée** ; seule l'allocation par frappe l'est.
 
 ### Ce qui reste coûteux
 
@@ -46,7 +48,7 @@ Au profil (JFR), après optimisation de la partie 1 : la lecture du lexique (`Ca
 
 Le décodeur part du **point réel** et des cases de la disposition affichée, avec le modèle spatial extrême de cette disposition. Mêmes seuils de prudence, même juge neuronal, mêmes refus appris qu'en mode normal. En plus, il **ne corrige que vers le mot que le moteur classe lui aussi en tête, comme correction** ; il peut retenir une correction du moteur qu'il ne confirme pas. Activée sur les **deux dispositions** (classique et alphabétique).
 
-Le mot libre `✦` n'est jamais corrigé par le décodeur ; `✦` verrouillé garde la validation normale. Les positions sont oubliées au changement de champ ou de disposition, au déplacement du curseur, à la suppression d'un mot et après un glissement. Rien de nouveau n'est enregistré.
+Le mot libre `✦` n'est jamais corrigé par le décodeur ; `✦` verrouillé garde la validation normale. Les positions sont oubliées au changement de champ ou de disposition, au déplacement du curseur, à la suppression d'un mot et après un glissement. Au redémarrage du champ et à la suppression d'un mot, elles le sont aussi au clavier normal, qui change donc sur ces deux points. Un mot inconnu jugé fautif et laissé tel quel demande 5 validations avant d'être appris, comme en mode normal (§10.5). Rien de nouveau n'est enregistré.
 
 ### Mesure
 
@@ -54,6 +56,8 @@ Le mot libre `✦` n'est jamais corrigé par le décodeur ; `✦` verrouillé ga
 ./gradlew :tools:analyzeExtremeCorrection               # graine 104 ; écrit tools/build/analysis/NC4-mode-extreme.md
 ./gradlew :tools:analyzeExtremeCorrection -Pnc4Seed=7   # puis 2027
 ```
+
+Chaque exécution remplace le fichier ; son en-tête donne la graine, le nombre de phrases et la règle mesurée.
 
 La vraie `InputSession` et le vrai `ExtremeKeyboard` (lettres actives, redistribution) sont rejoués avec les lexiques et modèles de l'APK. Par langue, 250 phrases de test quelconques et 150 ayant un mot hors lexique ; un utilisateur simulé vise la case de chaque lettre voulue (écart gaussien σ = 0,25 ou 0,35 case) et fait des fautes de structure (1 % de lettres sautées, 1 % de frappes en trop, 0,5 % d'inversions). « Avant » : le mode extrême tel qu'il était (`NoisyConfig.extreme = false`).
 
@@ -91,7 +95,7 @@ La vraie `InputSession` et le vrai `ExtremeKeyboard` (lettres actives, redistrib
 
 Le critère est respecté aux 12 réglages des trois échantillons. Réglage par réglage, les corrections fausses baissent de 17 à 32 %. **Les fautes corrigées, elles, n'augmentent pas vraiment** : de −11 à +9 selon le réglage (de −11 à −3 % au total d'une disposition pour la graine 7, de −1 à +7 % pour la 104, de +1 à +4 % pour la 2027). Le gain est en prudence. Les mots du lexique tapés justes ne sont pas changés plus qu'avant.
 
-La règle a été choisie en regardant les graines 104 et 7 ; la graine 2027 n'a été mesurée qu'après, règle figée.
+Selon l'auteur, la règle a été choisie en regardant les graines 104 et 7, et la graine 2027 n'a été mesurée qu'après, règle figée ; le dépôt ne permet pas de le vérifier.
 
 ### Règles écartées (graine 2027, sommes des 12 réglages)
 
@@ -102,7 +106,12 @@ La règle a été choisie en regardant les graines 104 et 7 ; la graine 2027 n'a
 | décodeur seul au-delà de 0,999999 | 767 | 2 978 | 4 sur 12 |
 | **livrée : accord du moteur exigé** (`null`) | 571 | 2 339 | 0 sur 12 |
 
-La règle du mode normal corrigerait près de quatre fois plus de fautes, mais avec 42 % de corrections fausses de plus qu'avant. Le seuil 0,999999 corrige 34 % de fautes en plus que la règle livrée et reste sous le total « avant », mais dépasse le critère à 4 réglages ; sur les graines 104 et 7, un essai temporaire non conservé n'en dépassait qu'un chacune. Changer d'avis tient en une ligne (`NoisyConfig.extremeSoloThreshold`), et c'est ainsi que les deux variantes ci-dessus ont été mesurées.
+La règle du mode normal corrigerait près de quatre fois plus de fautes, mais avec 42 % de corrections fausses de plus qu'avant. Le seuil 0,999999 corrige 34 % de fautes en plus que la règle livrée et reste sous le total « avant », mais dépasse le critère à 4 réglages ; sur les graines 104 et 7, un essai temporaire non conservé n'en dépassait qu'un chacune. Changer d'avis tient en une ligne (`NoisyConfig.extremeSoloThreshold`). Les deux variantes se rejouent sans modifier le code :
+
+```sh
+./gradlew :tools:analyzeExtremeCorrection -Pnc4Seed=2027 -Pnc4SoloThreshold=0.0
+./gradlew :tools:analyzeExtremeCorrection -Pnc4Seed=2027 -Pnc4SoloThreshold=0.999999
+```
 
 ## Limites
 
@@ -114,7 +123,7 @@ La règle du mode normal corrigerait près de quatre fois plus de fautes, mais a
 
 ## Vérifications
 
-- `.\gradlew.bat build :engine:pitest --max-workers=2 --continue` sous Windows : les seuls tests en échec sont 25 tests `engine.pack`, 5 `AssetLexiconsPackTest` par variante de `ime` et 10 tests de `tools`, qui échouent aussi sans ces changements (`e25f421`).
-- `:engine:pitest` sans les classes et tests `engine.pack` (réglage temporaire non commité, ces tests ne passant pas sous Windows) : 10336/12125 mutants tués (85,2 %), lignes 8484/8555.
-- PIT ciblé (réglage temporaire) : `tools.analysis.cost` 170/191 (89 %) ; `tools.analysis.nc4` 331/376 (88 %), lignes 360/365.
+- `.\gradlew.bat build --continue --max-workers=2` sous Windows : les seuls tests en échec sont 25 tests `engine.pack`, 5 `AssetLexiconsPackTest` par variante de `ime` et 10 tests de `tools`, qui échouent aussi sans ces changements (`e25f421`).
+- `:engine:pitest` sans les classes et tests `engine.pack` (réglage temporaire non commité, ces tests ne passant pas sous Windows) : 10336/12125 mutants tués (85,2 %), lignes 8484/8555. Mesuré **avant** la reprise des tests et le nouvel index ; non relancé en entier depuis.
+- PIT ciblé sur le code final (réglage temporaire) : `predict.noisy` 642/692 (92,8 %, 81,9 % auparavant) ; lignes ajoutées à `InputSession` 35/37 ; `Lexicon` 316/321 ; `tools.analysis.nc4` 346/392 (88 %), lignes 374/379 ; `tools.analysis.cost` 170/191 (89 %).
 - Le PIT complet de `tools` n'a pas été lancé : il revient à la CI. Rien n'a été vérifié sur un téléphone.

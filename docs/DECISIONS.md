@@ -842,9 +842,9 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 
 **Constat.** Avec le décodeur à canal bruité, `Predictor.decide` prenait 7,1 à 8,5 ms au p95 sur PC selon la charge (7,8 à 9,6 ms après une faute), pour une cible de 2 ms.
 
-**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis, préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près. Mesure reproductible : `:tools:analyzeCost`.
+**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis (ensemble fixe des 2 048 blocs les plus lourds, construit une fois d'après le seul lexique : rien de ce qui est tapé n'y reste, §12), préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près. Mesure reproductible : `:tools:analyzeCost`.
 
-**Mesure.** p95 de 1,63 à 1,75 ms sur les deux dernières passes (1,95 à 1,98 ms après une faute), 2,0 à 2,4 ms sur les précédentes (`docs/analysis/NC4-cout-et-mode-extreme.md`).
+**Mesure.** p95 de 1,21 à 1,65 ms sur les deux dernières passes (1,41 à 2,00 ms après une faute), 1,6 à 2,4 ms sur les précédentes (`docs/analysis/NC4-cout-et-mode-extreme.md`).
 
 **Limites.** PC chargé, aucune mesure sur téléphone : la cible est à la limite.
 
