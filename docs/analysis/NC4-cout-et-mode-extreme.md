@@ -28,7 +28,7 @@ Après une faute, avec décodeur : p50 de 4,57 à 0,29-0,38 ms, p99 de 9,26 à 2
 
 Les deux passes « après » portent sur le code final (charge CPU relevée au début et à la fin : 46 et 28 %, puis 29 et 12 %). La cible de 2 ms au p95 y est tenue, mais **tout juste après une faute sous charge**. Les passes précédentes, sur des versions antérieures et à des charges de 39 à 73 %, donnaient 1,63 à 2,16 ms sur toutes les frappes (jusqu'à 2,42 ms après une faute) : le chiffre d'un PC chargé ne dit rien de celui d'un téléphone.
 
-L'index des enfants du lexique est construit à la première descente, c'est-à-dire par `Predictor.prepare()`, que le clavier appelle hors du fil de saisie. Sur les vrais lexiques, par un chronométrage ponctuel non conservé : 3 à 6 ms par lexique en médiane, 28 ms au tout premier (JVM froide). Sa mémoire résidente n'est pas mesurée (ordre de grandeur calculé : 350 Ko par lexique).
+L'index des enfants du lexique est construit à la première descente : à la création du prédicteur pour le français, sinon par `Predictor.prepare()`, que la correction sûre soit activée ou non. Le clavier fait les deux hors du fil de saisie. Sur les vrais lexiques, par un chronométrage ponctuel non conservé : 3 à 6 ms par lexique en médiane, 28 ms au tout premier (JVM froide). Sa mémoire résidente n'est pas mesurée (ordre de grandeur calculé : 350 Ko par lexique).
 
 ### Ce qui a été fait
 

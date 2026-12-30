@@ -79,7 +79,16 @@ class Lexicon private constructor(
     // (le premier coût d'une frappe après le décodage des masses, issue #104). Construit en une fois à la première
     // descente, puis seulement lu. L'ensemble ne dépend que du contenu du lexique : rien de ce qui est cherché, donc
     // tapé, n'y est retenu (§12).
-    private val childTables: Map<Int, IntArray> by lazy { indexHeaviestBlocks() }
+    private val childIndex = lazy { indexHeaviestBlocks() }
+    private val childTables: Map<Int, IntArray> by childIndex
+
+    /** Construit l'index des blocs les plus chargés, sinon construit à la première descente : hors du fil de frappe. */
+    fun prepare() {
+        childIndex.value
+    }
+
+    /** L'index est construit (pour les tests). */
+    internal val isIndexed: Boolean get() = childIndex.isInitialized()
 
     /** Positions des blocs indexés (pour les tests). */
     internal val indexedBlocks: Set<Int> get() = childTables.keys

@@ -100,10 +100,14 @@ class Predictor(
     }
 
     /**
-     * Prépare ce que la correction automatique sûre calcule une fois par lexique (issue #104), pour ne pas le faire à la
-     * première faute tapée. À appeler hors du fil de frappe ; [from] : prédicteur des mêmes lexiques déjà préparé.
+     * Prépare ce qui se calcule une fois par lexique (issue #104), pour ne pas le faire pendant la saisie : l'index des
+     * blocs les plus chargés, que la correction automatique sûre soit activée ou non, puis sa calibration. À appeler
+     * hors du fil de frappe ; [from] : prédicteur des mêmes lexiques déjà préparé.
      */
-    fun prepare(from: Predictor? = null) = noisy.prepare(from?.noisy)
+    fun prepare(from: Predictor? = null) {
+        for (set in sets) set.prepare()
+        noisy.prepare(from?.noisy)
+    }
 
     /** Oublie le texte tapé gardé par la correction automatique sûre (§12) : au changement de champ. */
     fun forget() = noisy.forget()

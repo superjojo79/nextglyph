@@ -48,6 +48,11 @@ class LexiconSet(members: List<Lexicon>, caseless: Collection<Lexicon> = emptyLi
 
     private val cased: List<Lexicon> = this.members.filter { member -> this.caseless.none { it === member } }
 
+    /** Prépare l'index de chaque membre ([Lexicon.prepare]). */
+    fun prepare() {
+        for (member in members) member.prepare()
+    }
+
     init {
         require(this.members.isNotEmpty()) { "Un ensemble de lexiques contient au moins un lexique." }
         val languages = this.members.map { primaryLanguage(it.languageTag) }.distinct()

@@ -314,6 +314,19 @@ class InputSessionExtremeCorrectionTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `un mot sans position après un mot du mode extrême ne garde pas sa disposition`() {
+            val session = session()
+            session.type("bonjour")
+            assertThat(session.tapsSurface).isSameAs(alphabetic.cells.layout)
+            session.space()
+
+            session.onLetter("a")
+            editor.deliver(session)
+
+            assertThat(session.tapsSurface).isNull()
+        }
+
+        @Test
         fun `un changement de disposition au milieu d'un mot oublie les positions précédentes`() {
             val session = session()
             session.type("bonjp", "bonjo")

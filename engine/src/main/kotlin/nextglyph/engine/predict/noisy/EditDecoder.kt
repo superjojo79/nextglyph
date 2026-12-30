@@ -51,8 +51,8 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         var letters: CharArray = NO_LETTERS
         var logProbability: DoubleArray = NO_VALUES
 
-        /** Fusion en cours : génération et case du nœud dans les états accumulés. */
-        var generation = 0
+        /** Dernière fusion où le nœud est entré ([EditDecoder.generation]), et sa case dans les états accumulés. */
+        var generation = 0L
         var slot = 0
 
         fun child(c: Char): Node {
@@ -106,6 +106,13 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
     private var work = 0
 
     private var accumulator = Accumulator()
+
+    /**
+     * Numéro de la fusion en cours. Les préfixes en cache gardent celui de leur dernière fusion, et survivent à un
+     * élagage comme au remplacement des tableaux de fusion : il n'est donc jamais remis à zéro. Un `Long` ne déborde
+     * pas à l'échelle d'un clavier.
+     */
+    private var generation = 0L
 
     /** Oublie les préfixes et les couches : ils dérivent de ce qui a été tapé. */
     fun forget() {
@@ -292,7 +299,6 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
         private var errors = IntArray(INITIAL_STATES)
         private var scores = DoubleArray(INITIAL_STATES)
         private var size = 0
-        private var generation = 0
 
         fun start() {
             size = 0

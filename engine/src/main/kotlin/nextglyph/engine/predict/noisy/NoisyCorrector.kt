@@ -8,7 +8,6 @@ import nextglyph.engine.ngram.NgramFormatException
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.TypedTap
 import nextglyph.engine.text.TextNormalizer
-import java.util.IdentityHashMap
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -76,8 +75,9 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
 
     private val tapModel = NoisyTapModel(layout, config.sigma)
 
-    // Modèle des cases de chaque disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
-    private val surfaceModels = IdentityHashMap<KeyboardLayout, NoisyTapModel>()
+    // Modèle des cases de la dernière disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
+    // Une seule est gardée : la disposition est recréée à chaque champ.
+    private var surfaceModel: Pair<KeyboardLayout, NoisyTapModel>? = null
     private val decoders = Array(sets.size) { EditDecoder(sets[it], tapModel, config) }
     private val nats = DoubleArray(sets.size) { Double.NaN }
 
@@ -154,8 +154,11 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         return verdict
     }
 
-    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel =
-        if (surface == null) tapModel else surfaceModels.computeIfAbsent(surface) { NoisyTapModel(it, config.sigma) }
+    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel {
+        if (surface == null) return tapModel
+        surfaceModel?.let { if (it.first === surface) return it.second }
+        return NoisyTapModel(surface, config.sigma).also { surfaceModel = surface to it }
+    }
 
     private fun compute(
         key: String,
@@ -211,13 +214,17 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         val set = sets[i]
         val words = set.completions("", config.calibrationWords).map { it.key }.distinct()
         var sum = 0.0
+        var count = 0
         for (word in words) {
             var logP = 0.0
             for (j in word.indices) logP += ln(set.distribution(word.substring(0, j)).probability(word[j]))
             logP += ln(set.distribution(word).endProbability)
-            sum += -logP / (word.length + 1)
+            if (logP.isFinite()) {
+                sum += -logP / (word.length + 1)
+                count++
+            }
         }
-        nats[i] = if (words.isEmpty()) UNIFORM_NATS else sum / words.size
+        nats[i] = if (count == 0) UNIFORM_NATS else sum / count
         return nats[i]
     }
 
@@ -233,8 +240,7 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         }
         for (next in following) {
             val key = keyOf(next.text) ?: continue
-            // Le vocabulaire du modèle a une forme par clé : aucun suivant n'en remplace un autre.
-            map[key] = next.probability
+            map.merge(key, next.probability, Double::plus)
         }
         followersOf[i] = previous to map
         return map

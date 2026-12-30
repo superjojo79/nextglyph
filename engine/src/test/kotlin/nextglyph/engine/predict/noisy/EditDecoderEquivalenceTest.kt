@@ -22,7 +22,7 @@ class EditDecoderEquivalenceTest {
     private val letters = "aeinorst"
 
     /** Mots tirés d'un petit alphabet, aux fréquences souvent égales : beaucoup de voisins et d'ex æquo. */
-    private fun lexicon(seed: Int): LexiconSet {
+    private fun lexicon(seed: Int, size: Int = 600): LexiconSet {
         val random = Random(seed)
         fun words(count: Int) = List(count) {
             val word = String(CharArray(1 + random.nextInt(7)) { letters.random(random) })
@@ -33,7 +33,7 @@ class EditDecoderEquivalenceTest {
             }
             marked to (1L shl random.nextInt(4))
         }.distinctBy { it.first }
-        return LexiconSet(listOf(LexiconFixtures.lexicon(words(600), "fr"), LexiconFixtures.lexicon(words(200), "fr")))
+        return LexiconSet(listOf(LexiconFixtures.lexicon(words(size), "fr"), LexiconFixtures.lexicon(words(size / 3), "fr")))
     }
 
     private class Shifted(val shift: Float) : TapSpatialModel {
@@ -49,10 +49,21 @@ class EditDecoderEquivalenceTest {
         var refused = 0
         var hypotheses = 0
         var reused = 0
+
+        /** Appels suivis d'un élagage qui garde des préfixes : le cache a diminué sans être vidé. */
+        var pruned = 0
     }
 
-    private fun replay(config: NoisyConfig, seed: Int, sequences: Int = 60, maxErrors: (Random) -> Int = { 2 }): Tally {
-        val lexicon = lexicon(seed)
+    /** Compare un décodeur gardé d'une frappe à l'autre à l'ancien décodeur, ou, si [fresh], à un décodeur neuf à chaque appel. */
+    private fun replay(
+        config: NoisyConfig,
+        seed: Int,
+        sequences: Int = 60,
+        size: Int = 600,
+        fresh: Boolean = false,
+        maxErrors: (Random) -> Int = { 2 },
+    ): Tally {
+        val lexicon = lexicon(seed, size)
         val tapModel = NoisyTapModel(KeyboardLayouts.AZERTY, config.sigma)
         val decoder = EditDecoder(lexicon, tapModel, config)
         val random = Random(seed * 31)
@@ -80,7 +91,17 @@ class EditDecoderEquivalenceTest {
                         taps += tap(c, random)
                     }
                 }
-                if (typed.isNotEmpty()) compare(decoder, ReferenceEditDecoder(lexicon, tapModel, config), typed.toString(), taps, spatial, errors, tally)
+                if (typed.isNotEmpty()) {
+                    val text = typed.toString()
+                    val expected = if (fresh) {
+                        EditDecoder(lexicon, tapModel, config).decode(text, taps.toList(), spatial, errors)
+                    } else {
+                        ReferenceEditDecoder(lexicon, tapModel, config).decode(text, taps.toList(), spatial, errors)
+                    }
+                    val cached = decoder.cacheSize
+                    compare(decoder, expected, text, taps, spatial, errors, tally)
+                    if (decoder.cacheSize in 1 until cached) tally.pruned++
+                }
             }
         }
         return tally
@@ -89,8 +110,7 @@ class EditDecoderEquivalenceTest {
     private fun tap(c: Char, random: Random): TypedTap? =
         if (c !in 'a'..'z' || random.nextInt(15) == 0) null else TypedTap(c, (random.nextInt(-5, 6)) / 10.0, (random.nextInt(-5, 6)) / 10.0)
 
-    private fun compare(decoder: EditDecoder, reference: ReferenceEditDecoder, typed: String, taps: List<TypedTap?>, spatial: TapSpatialModel, maxErrors: Int, tally: Tally) {
-        val expected = reference.decode(typed, taps.toList(), spatial, maxErrors)
+    private fun compare(decoder: EditDecoder, expected: List<NoisyHypothesis>?, typed: String, taps: List<TypedTap?>, spatial: TapSpatialModel, maxErrors: Int, tally: Tally) {
         val actual = decoder.decode(typed, taps.toList(), spatial, maxErrors)
         tally.calls++
         tally.reused += decoder.reused
@@ -159,27 +179,25 @@ class EditDecoderEquivalenceTest {
             for (limit in listOf(1, 40, 300)) assertThat(replay(NoisyConfig(cacheLimit = limit), seed = 11, sequences = 30).hypotheses).isGreaterThan(500)
         }
 
+        /**
+         * Après un élagage partiel, les préfixes gardés portent encore les marques des fusions passées : aucune fusion
+         * suivante ne doit les prendre pour les siennes. Il faut des centaines d'élagages pour que deux marques se
+         * rencontrent, d'où la longueur des relectures, comparées à un décodeur neuf.
+         */
         @Test
-        fun `le nombre de fautes permis peut changer d'un mot à l'autre`() {
-            val tally = replay(NoisyConfig(), seed = 13) { it.nextInt(3) }
+        fun `un cache de 300 distributions, élagué à répétition, rend ce que rend un décodeur neuf`() {
+            val tally = replay(NoisyConfig(cacheLimit = 300), seed = 17, sequences = 400, fresh = true)
 
-            assertThat(tally.hypotheses).isGreaterThan(500)
+            assertThat(tally.pruned).`as`("élagages partiels").isGreaterThan(20)
+            assertThat(tally.hypotheses).isGreaterThan(5000)
         }
 
         @Test
-        fun `après l'oubli, la même frappe est recalculée avec le même résultat`() {
-            val lexicon = lexicon(5)
-            val tapModel = NoisyTapModel(KeyboardLayouts.AZERTY, 0.3)
-            val decoder = EditDecoder(lexicon, tapModel, NoisyConfig())
-            val taps = "ainsrt".map { TypedTap(it, 0.1, 0.0) }
-            val first = decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)!!.map { it.word to it.score }
-            decoder.forget()
+        fun `aux réglages par défaut, un cache élagué à répétition rend ce que rend un décodeur neuf`() {
+            val tally = replay(NoisyConfig(), seed = 6, sequences = 2000, size = 20_000, fresh = true)
 
-            assertThat(decoder.cacheSize).isZero()
-            assertThat(decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)!!.map { it.word to it.score }).isEqualTo(first)
-            assertThat(decoder.reused).isZero()
-            decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)
-            assertThat(decoder.reused).isEqualTo(7)
+            assertThat(tally.pruned).`as`("élagages partiels").isGreaterThan(20)
+            assertThat(tally.hypotheses).isGreaterThan(5000)
         }
     }
 }
