@@ -55,6 +55,20 @@ class TrainingSessionTest {
         }
 
         @Test
+        fun `la touche de ponctuation extrême propose toujours l'apostrophe après une élision`() {
+            for (word in listOf("c", "j")) {
+                editor.text.clear()
+                editor.selStart = 0
+                editor.selEnd = 0
+                val session = session()
+
+                session.type(word)
+
+                assertThat(session.state.contextSign).`as`(word).isEqualTo("'")
+            }
+        }
+
+        @Test
         fun `le préfixe reste connu pour l'adaptation et le filtrage du mode extrême`() {
             val session = session()
 
