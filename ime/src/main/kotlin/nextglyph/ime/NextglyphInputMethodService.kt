@@ -778,20 +778,37 @@ class NextglyphInputMethodService : InputMethodService() {
         val languagesChanged = startLanguageChanged || settings.languages != previous.languages ||
             settings.preferredLanguage != previous.preferredLanguage
         if (languagesChanged) resetLanguage = true
-        if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
-        if (settings.contacts != previous.contacts) services.syncContacts()
+        // La variante est vérifiée avant de reconstruire : si l'anglais vient d'être activé ou passe en repli avec
+        // une autre variante chargée, on attend les lexiques rechargés (le rappel de loadDictionaries reconstruit),
+        // au lieu d'installer une fois des prédicteurs anglais dans l'ancienne variante (issue #143).
         val variantChanged = refreshEnglishVariant()
+        if (!variantChanged && (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace)) rebuildPredictors()
+        if (settings.contacts != previous.contacts) services.syncContacts()
         if (!variantChanged && (settings.neural != previous.neural || settings.languages != previous.languages)) updateNeural()
         if (settings.glide != previous.glide) updateGlide()
         applyExtremeLearning()
     }
 
     /**
+     * Vrai si les prédicteurs servis utilisent l'anglais : langue active chargée, ou repli de `rebuildPredictors` sur
+     * les langues embarquées (`fr`, `en`) quand aucune langue active n'a de lexique chargé. Tant que les lexiques ne
+     * sont pas connus, l'anglais est supposé pouvoir servir le repli s'il est actif ou si aucune langue active n'est
+     * embarquée (issue #143).
+     */
+    private fun englishInUse(): Boolean {
+        val all = lexicons ?: return LexiconLanguage.ENGLISH in settings.languages ||
+            settings.languages.none { it in LexiconLanguage.EMBEDDED }
+        return LoadedVariant.usesEnglish(settings.languages, all.keys)
+    }
+
+    /**
      * Recharge les dictionnaires si la variante anglaise voulue (réglage, sinon langue du téléphone) n'est plus celle
-     * qui est chargée ; la clé de chargement porte la variante, ils repartent à chaud. Vrai s'il a fallu recharger.
+     * qui est chargée **et** que l'anglais sert aux prédicteurs ([englishInUse]) ; la clé de chargement porte la
+     * variante, ils repartent à chaud. Si l'anglais n'est ni actif ni utilisé en repli, rien n'est rechargé : sa
+     * variante sera revérifiée à l'activation de l'anglais ou à son passage en repli. Vrai s'il a fallu recharger.
      */
     private fun refreshEnglishVariant(): Boolean {
-        if (!loadedVariant.isOutdated(englishVariant())) return false
+        if (!loadedVariant.isOutdated(englishVariant(), englishInUse())) return false
         loadDictionaries()
         updateNeural()
         return true
