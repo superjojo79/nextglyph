@@ -35,6 +35,14 @@ class SentenceAttemptTest {
         }
     }
 
+    /** Tape [added] avec une frappe par lettre, et rend ces frappes. */
+    private fun SentenceAttempt.tapAndType(added: String): List<TrainingTap?> = added.map { c ->
+        val tap = if (c in 'a'..'z') tap(c) else null
+        tap?.let { onTap(it) }
+        type(c.toString())
+        tap
+    }
+
     private fun AttemptOutcome.attemptsOf(letter: Char) = letterAttempts[letter - 'a']
 
     private fun AttemptOutcome.missesOf(letter: Char) = letterMisses[letter - 'a']
@@ -68,6 +76,18 @@ class SentenceAttemptTest {
             }
 
             assertThat(attempt.finish()!!.words.single().taps).containsExactlyElementsOf(taps)
+        }
+
+        @Test
+        fun `chaque mot retrouve ses propres frappes`() {
+            val attempt = attempt("un ami sage")
+            val taps = attempt.tapAndType("un ami sage")
+
+            val words = attempt.finish()!!.words
+
+            assertThat(words.map { it.expected }).containsExactly("un", "ami", "sage")
+            assertThat(words[1].taps).containsExactlyElementsOf(taps.subList(3, 6))
+            assertThat(words[2].taps).containsExactlyElementsOf(taps.subList(7, 11))
         }
 
         @Test
@@ -173,6 +193,71 @@ class SentenceAttemptTest {
 
             assertThat(outcome.errors).isEqualTo(1)
             assertThat(outcome.missesOf('a')).isEqualTo(1)
+        }
+
+        @Test
+        fun `un mot fautif de la bonne longueur sert à la calibration sous le mot attendu`() {
+            val attempt = attempt("salut")
+            val taps = attempt.tapAndType("salit")
+
+            val word = attempt.finish()!!.words.single()
+
+            assertThat(word.expected).isEqualTo("salut")
+            assertThat(word.taps).containsExactlyElementsOf(taps)
+        }
+
+        @Test
+        fun `un mot seul ou entouré de mots en trop est rapproché du bon mot attendu`() {
+            val alone = attempt("le chat dort")
+            alone.type("chat")
+            val surrounded = attempt("chat")
+            surrounded.type("oui non chat")
+            val trailing = attempt("chat")
+            trailing.type("chat oui non")
+
+            for (attempt in listOf(alone, surrounded, trailing)) {
+                assertThat(attempt.finish()!!.words.map { it.expected }).containsExactly("chat")
+            }
+        }
+
+        @Test
+        fun `une lettre en trop à la fin, effacée, est une erreur sans lettre manquée`() {
+            val attempt = attempt("sol")
+            attempt.type("solx")
+            attempt.erase()
+
+            val outcome = attempt.finish()!!
+
+            assertThat(outcome.errors).isEqualTo(1)
+            assertThat(outcome.comparedChars).isEqualTo(4)
+            assertThat(outcome.letterMisses.sum()).isZero()
+        }
+
+        @Test
+        fun `les premières et dernières lettres de l'alphabet sont comptées, corrigées ou non`() {
+            val corrected = attempt("az 9 a")
+            // « q » pour « a », « b » pour « z », « x » pour l'espace, « 8 » pour « 9 » : chacun effacé.
+            for ((wrong, right) in listOf("q" to "a", "b" to "z", "x" to " ", "8" to "9")) {
+                corrected.type(wrong)
+                corrected.erase()
+                corrected.type(right)
+            }
+            corrected.type(" a")
+            val left = attempt("az 9")
+            left.type("qb 8")
+
+            val fixed = corrected.finish()!!
+            assertThat(fixed.errors).isEqualTo(4)
+            assertThat(fixed.missesOf('a')).isEqualTo(1)
+            assertThat(fixed.missesOf('z')).isEqualTo(1)
+            assertThat(fixed.letterMisses.sum()).isEqualTo(2)
+            assertThat(fixed.attemptsOf('a')).isEqualTo(3)
+            assertThat(fixed.attemptsOf('z')).isEqualTo(2)
+            assertThat(fixed.letterAttempts.sum()).isEqualTo(5)
+            val remaining = left.finish()!!
+            assertThat(remaining.missesOf('a')).isEqualTo(1)
+            assertThat(remaining.missesOf('z')).isEqualTo(1)
+            assertThat(remaining.letterAttempts.sum()).isEqualTo(2)
         }
 
         @Test
@@ -287,6 +372,27 @@ class SentenceAttemptTest {
         }
 
         @Test
+        fun `une lettre remplacée, effacée ou ajoutée au milieu garde les frappes des autres`() {
+            val replaced = attempt("sol")
+            val first = replaced.tapAndType("sal")
+            val o = tap('o')
+            replaced.onTap(o)
+            replaced.onText("sol")
+            val erased = attempt("sol")
+            val kept = erased.tapAndType("sool")
+            erased.onText("sol")
+            val inserted = attempt("sol")
+            val around = inserted.tapAndType("sl")
+            val middle = tap('o')
+            inserted.onTap(middle)
+            inserted.onText("sol")
+
+            assertThat(replaced.finish()!!.words.single().taps).containsExactly(first[0], o, first[2])
+            assertThat(erased.finish()!!.words.single().taps).containsExactly(kept[0], kept[1], kept[3])
+            assertThat(inserted.finish()!!.words.single().taps).containsExactly(around[0], middle, around[1])
+        }
+
+        @Test
         fun `un texte recomposé à l'identique n'est pas une correction`() {
             val attempt = attempt()
             attempt.type("sam")
@@ -350,6 +456,10 @@ class SentenceAttemptTest {
             assertThat(offset.dx).isZero()
             assertThat(offset.dy).isEqualTo(0.5)
             assertThat(cells.offsetOf('é', 0f, 0f)).isNull()
+            // Une touche qui n'est pas une lettre n'a pas de case, et chaque lettre a la sienne.
+            assertThat(cells.offsetOf(',', 0f, 0f)).isNull()
+            val p = cells.geometry.rows.flatten().first { it.key.label == "p" }
+            assertThat(cells.offsetOf('p', p.centerX, p.centerY)!!.dx).isZero()
         }
     }
 }
