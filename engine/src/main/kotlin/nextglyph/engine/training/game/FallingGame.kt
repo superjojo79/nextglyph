@@ -23,7 +23,7 @@ enum class GameState {
     OVER,
 }
 
-/** Ce qu'une modification du champ a fait. Après [HIT], [CLEARED], [BULK] et [IGNORED], le champ est à vider. */
+/** Ce qu'une modification du champ a fait. Le champ doit ensuite contenir [FallingGame.input]. */
 enum class TypedOutcome {
     /** Rien à comparer. */
     NOTHING,
@@ -45,6 +45,12 @@ enum class TypedOutcome {
 
     /** En pause ou partie finie. */
     IGNORED,
+
+    /** Des lettres pendant le décompte : rien ne tombe encore, elles ne comptent pas. */
+    TOO_EARLY,
+
+    /** Des lettres juste après la disparition du mot visé : elles lui étaient destinées. */
+    TOO_LATE,
 }
 
 /**
@@ -66,14 +72,14 @@ class FallingWord(val word: PoolWord, val column: Double) {
  * manqué : deux mots ne se rattrapent donc jamais.
  *
  * Avec [falling] faux (animations coupées ou lecteur d'écran), un seul mot à la fois, qui ne tombe pas : ni vie, ni
- * limite de temps ; [skip] passe au suivant.
+ * limite de temps ; [skip] passe au suivant. [stopFalling] y passe en cours de partie, faute de place.
  *
  * Non thread-safe : fil de l'interface. Commence en pause : [resume] la lance.
  */
 class FallingGame(
     pool: List<PoolWord>,
     val speed: FallingSpeed,
-    val falling: Boolean,
+    falling: Boolean,
     private val random: Random,
     val wordTotal: Int = WORDS,
 ) {
@@ -82,6 +88,14 @@ class FallingGame(
 
     /** Les mots à l'écran, du plus ancien (le plus bas) au plus récent. */
     val words: List<FallingWord> get() = onScreen
+
+    /** Faux : un mot à la fois, qui ne tombe pas. */
+    var falling: Boolean = falling
+        private set
+
+    /** Vrai si la chute a été arrêtée faute de place ([stopFalling]). */
+    var cramped: Boolean = false
+        private set
 
     var state: GameState = GameState.PAUSED
         private set
@@ -116,6 +130,15 @@ class FallingGame(
     var input: String = ""
         private set
 
+    /** Ce qui reste de la saisie ignorée après la disparition du mot visé. */
+    private var graceMs = 0
+
+    /** Le texte qui vient de détruire un mot, le temps de la modification suivante. */
+    private var destroyed = ""
+
+    /** Nombre de lettres tapées de [input], comparable à [PoolWord.typed]. */
+    val typedLetters: Int get() = lettersOf(input).length
+
     /** Nombre de mots que la surface de jeu peut montrer sans les superposer. */
     var capacity: Int = speed.maxWords
         set(value) {
@@ -145,6 +168,7 @@ class FallingGame(
 
     fun resume() {
         if (state != GameState.PAUSED) return
+        graceMs = 0
         if (falling) {
             countdownMs = COUNTDOWN_MS
             state = GameState.COUNTDOWN
@@ -167,6 +191,7 @@ class FallingGame(
             return false
         }
         if (state != GameState.RUNNING || !falling) return false
+        graceMs = (graceMs - step).coerceAtLeast(0)
         val delta = step * pace / speed.fallMs
         for (i in onScreen.indices) onScreen[i].progress += delta
         var lost = false
@@ -190,14 +215,52 @@ class FallingGame(
         endIfOver()
     }
 
+    /**
+     * La saisie ne peut pas être prise (autre clavier, autre disposition, mode extrême indisponible) : la partie avec
+     * chute attend ; sans chute, rien ne presse et « Reprendre » n'existe pas.
+     */
+    fun refuseInput() {
+        if (falling) pause()
+        input = ""
+        destroyed = ""
+    }
+
+    /**
+     * Arrête la chute faute de place : la partie continue sans chute, sur le mot le plus ancien ; les mots sortis
+     * après lui ne comptent pas. Une telle partie n'enregistre pas de score.
+     */
+    fun stopFalling() {
+        if (!falling || state == GameState.OVER) return
+        falling = false
+        cramped = true
+        while (onScreen.size > 1) {
+            onScreen.removeAt(onScreen.lastIndex)
+            spawned--
+        }
+        onScreen.firstOrNull()?.progress = 0.0
+        if (state == GameState.COUNTDOWN) state = GameState.RUNNING
+        countdownMs = 0
+        graceMs = 0
+        input = ""
+        destroyed = ""
+    }
+
     /** Le contenu du champ vient de changer. */
     fun type(raw: String): TypedOutcome {
+        // Le clavier peut encore composer le mot qu'on vient de détruire, tant qu'il ne sait pas le champ vidé : sa
+        // frappe suivante le ramène, avec une lettre de plus ou de moins.
+        val done = destroyed
+        destroyed = ""
         if (state == GameState.PAUSED || state == GameState.OVER) return clear(TypedOutcome.IGNORED)
-        if (raw.isEmpty()) return clear(TypedOutcome.NOTHING)
-        if (raw.last().isWhitespace()) return clear(TypedOutcome.CLEARED)
-        if (raw.count(Char::isLetterOrDigit) - input.count(Char::isLetterOrDigit) > 1) return clear(TypedOutcome.BULK)
-        input = raw
-        val typed = lettersOf(raw)
+        if (done.length > 2 && raw == done.dropLast(1)) return clear(TypedOutcome.NOTHING)
+        val text = if (raw.length > done.length && raw.startsWith(done)) raw.substring(done.length) else raw
+        if (text.isEmpty()) return clear(TypedOutcome.NOTHING)
+        if (text.last().isWhitespace()) return clear(TypedOutcome.CLEARED)
+        if (state == GameState.COUNTDOWN) return clear(TypedOutcome.TOO_EARLY)
+        if (graceMs > 0) return clear(TypedOutcome.TOO_LATE)
+        if (text.count(Char::isLetterOrDigit) - input.count(Char::isLetterOrDigit) > 1) return clear(TypedOutcome.BULK)
+        input = text
+        val typed = lettersOf(text)
         if (typed.isEmpty()) return TypedOutcome.NOTHING
         val target = find(typed) ?: return TypedOutcome.UNKNOWN
         if (target.word.typed != typed) return TypedOutcome.PROGRESS
@@ -206,6 +269,7 @@ class FallingGame(
         score += (typed.length * POINTS_PER_LETTER * pace).roundToInt()
         pace = (pace + PACE_UP).coerceAtMost(MAX_PACE)
         input = ""
+        destroyed = text
         spawnIfDue()
         endIfOver()
         return TypedOutcome.HIT
@@ -226,7 +290,11 @@ class FallingGame(
     private fun miss(word: FallingWord) {
         // La saisie entamée pour ce mot n'a plus de cible.
         val typed = lettersOf(input)
-        if (typed.isNotEmpty() && word.word.typed.startsWith(typed)) input = ""
+        if (typed.isNotEmpty() && word.word.typed.startsWith(typed)) {
+            input = ""
+            // Sans chute, c'est le joueur qui passe le mot : rien n'est en route.
+            if (falling) graceMs = MISS_GRACE_MS
+        }
         lastMissed = word.word.shown
         missed++
         pace = (pace - PACE_DOWN).coerceAtLeast(MIN_PACE)
@@ -255,6 +323,9 @@ class FallingGame(
         const val WORDS: Int = 20
         const val LIVES: Int = 3
         const val COUNTDOWN_MS: Int = 3000
+
+        /** Après la disparition du mot visé : les lettres déjà en route ne visent pas un autre mot. */
+        const val MISS_GRACE_MS: Int = 400
 
         /** Plus grand pas de temps compté d'un coup. */
         const val MAX_STEP_MS: Int = 100

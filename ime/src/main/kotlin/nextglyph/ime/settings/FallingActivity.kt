@@ -1,7 +1,6 @@
 package nextglyph.ime.settings
 
 import android.animation.ValueAnimator
-import android.content.res.Resources
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Choreographer
@@ -24,6 +23,7 @@ import nextglyph.engine.training.game.PoolWord
 import nextglyph.engine.training.game.TypedOutcome
 import nextglyph.engine.training.game.WordPool
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import kotlin.random.Random
 
 /**
@@ -37,12 +37,19 @@ import kotlin.random.Random
  */
 class FallingActivity : PracticeActivity() {
 
-    private class Retained(val game: FallingGame?, val speed: FallingSpeed, val result: String?)
+    private class Retained(val game: FallingGame?, val speed: FallingSpeed, val result: String?, val played: LayoutKind?)
 
     private var disposition = TrainingDisposition.NORMAL
     private var language = ""
     private var speed = FallingSpeed.SLOW
     private var game: FallingGame? = null
+
+    /** Ordre des lettres affiché à la première frappe de la partie : le score est rangé sous lui. */
+    private var played: LayoutKind? = null
+
+    /** Le message « clavier masqué » est à l'écran. */
+    private var toldHidden = false
+    private val hiddenKeyboard = Runnable { tellHiddenKeyboard() }
 
     /** Bilan de la dernière partie. */
     private var result: String? = null
@@ -79,11 +86,12 @@ class FallingActivity : PracticeActivity() {
         speed = retained?.speed ?: speed
         game = retained?.game
         result = retained?.result
+        played = retained?.played
         render()
     }
 
     @Deprecated("Seul moyen du cadre Android de garder un objet à la rotation sans AndroidX.")
-    override fun onRetainNonConfigurationInstance(): Any = Retained(game, speed, result)
+    override fun onRetainNonConfigurationInstance(): Any = Retained(game, speed, result, played)
 
     override fun onResume() {
         super.onResume()
@@ -94,7 +102,7 @@ class FallingActivity : PracticeActivity() {
             return
         }
         val current = game
-        if (current != null && current.falling != shouldFall()) {
+        if (current != null && modeChanged(current)) {
             render()
         } else if (current == null && state() != shownState) {
             // Scores effacés ou réglages changés pendant l'absence. Sinon l'écran reste, et TalkBack ne répète rien.
@@ -118,22 +126,44 @@ class FallingActivity : PracticeActivity() {
 
     override fun onKeyboardVisibility(shown: Boolean) {
         // Clavier masqué (retour) : rien ne tombe pendant qu'on ne peut pas taper.
-        if (!shown) suspendGame()
+        if (!shown) {
+            suspendGame()
+        } else if (toldHidden) {
+            toldHidden = false
+            say(null)
+        }
+    }
+
+    /** Un clavier physique peut garder celui de l'écran masqué : sans message, le jeu attendrait en silence. */
+    private fun watchKeyboard() {
+        scroll.removeCallbacks(hiddenKeyboard)
+        scroll.postDelayed(hiddenKeyboard, HIDDEN_KEYBOARD_MS)
+    }
+
+    private fun tellHiddenKeyboard() {
+        val current = game ?: return
+        if (!resumed || keyboardShown || current.state == GameState.PAUSED || current.state == GameState.OVER) return
+        toldHidden = true
+        say(R.string.falling_keyboard_hidden)
     }
 
     private fun state(): String = "${services.fallingScores().serialize()}|${letters()}|${extremeBlock(disposition)}|${shouldFall()}"
 
-    /** Ordre des lettres réglé sur le clavier, comme le service le calcule : il entre dans la clé d'un score. */
-    private fun letters(): LayoutKind = services.settings.layoutFor(Resources.getSystem().configuration.locales[0]?.language)
+    /** Ordre des lettres que le clavier affiche, tel que le service le publie : il entre dans la clé d'un score. */
+    private fun letters(): LayoutKind = services.trainingLayout ?: services.settings.layoutFor(SystemLocales.primary(this)?.language)
 
     /** Ni chute quand les animations sont coupées, ni sous TalkBack. */
     private fun shouldFall(): Boolean =
         ValueAnimator.areAnimatorsEnabled() && !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
+    /** Une partie commencée ne change pas de mode ; une chute arrêtée faute de place reste arrêtée. */
+    private fun modeChanged(game: FallingGame): Boolean =
+        if (game.falling) !shouldFall() else !game.cramped && shouldFall()
+
     override fun render() {
         stopLoop()
         var current = game
-        if (current != null && current.falling != shouldFall()) {
+        if (current != null && modeChanged(current)) {
             current = null
             game = null
             result = getString(R.string.falling_mode_changed)
@@ -210,6 +240,7 @@ class FallingActivity : PracticeActivity() {
         val started = FallingGame(pool, speed, shouldFall(), Random(SystemClock.elapsedRealtimeNanos()))
         game = started
         result = null
+        played = null
         started.resume()
         render()
         scroll.scrollTo(0, 0)
@@ -220,6 +251,7 @@ class FallingActivity : PracticeActivity() {
     private fun renderGame(current: FallingGame) {
         if (!landscape) hud = counters(content)
         keyboardBlock()
+        if (current.cramped) text(content, getString(R.string.falling_cramped))
         if (current.falling) {
             view = FallingView(this, current, getString(R.string.falling_paused)).also {
                 content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -229,6 +261,8 @@ class FallingActivity : PracticeActivity() {
         }
         val blocked = extremeBlock(disposition)
         typingBlock(typing(current), blocked)
+        // La place des messages est prise d'avance : un message ne doit pas pousser les mots hors de l'écran.
+        if (current.falling) reserveStatusLines(MESSAGE_LINES)
 
         if (blocked == null) {
             if (current.falling) {
@@ -245,10 +279,16 @@ class FallingActivity : PracticeActivity() {
         if (!current.falling) current.resume()
         openKeyboard()
         startLoop()
+        toldHidden = false
+        watchKeyboard()
     }
 
     private fun counters(parent: LinearLayout): TextView =
-        text(parent, "").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        text(parent, "").apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            // « Manqué : … » ajoute une ligne après le premier mot manqué.
+            minLines = MESSAGE_LINES
+        }
 
     private fun typing(current: FallingGame) = Typing(
         // Le jeu ne calibre pas : la frappe sous pression n'alimente aucun modèle.
@@ -257,9 +297,8 @@ class FallingActivity : PracticeActivity() {
         onText = { typed -> onTyped(current, typed) },
         bulkInserted = { false },
         restart = {
-            // Autre clavier ou autre disposition : la partie attend.
-            current.pause()
-            current.type("")
+            // Autre clavier ou autre disposition : la partie avec chute attend.
+            current.refuseInput()
             refresh(current)
         },
         submit = {
@@ -272,8 +311,15 @@ class FallingActivity : PracticeActivity() {
     )
 
     private fun onTyped(current: FallingGame, typed: String): Int? {
+        val shown = letters()
+        if (typed.isNotEmpty() && shown != (played ?: shown.also { played = it })) {
+            // Hors du suivi du champ, que l'arrêt retire de l'écran.
+            consumed = false
+            scroll.post { if (game === current) stopForLayout() }
+            return R.string.falling_layout_changed
+        }
         val outcome = current.type(typed)
-        consumed = typed.isNotEmpty() && current.input.isEmpty()
+        consumed = current.input != typed
         refresh(current)
         // Hors du suivi du champ, que la fin de partie retire de l'écran.
         if (current.state == GameState.OVER) scroll.post { if (game === current) finishGame(current) }
@@ -281,13 +327,15 @@ class FallingActivity : PracticeActivity() {
             TypedOutcome.UNKNOWN -> R.string.falling_unknown
             TypedOutcome.BULK -> R.string.falling_bulk
             TypedOutcome.IGNORED -> R.string.falling_wait
+            TypedOutcome.TOO_EARLY -> R.string.falling_too_early
+            TypedOutcome.TOO_LATE -> R.string.falling_too_late
             else -> null
         }
     }
 
     private fun refresh(current: FallingGame) {
         val target = current.target()
-        view?.aim(target, target?.word?.shownLength(current.input.count(Char::isLetterOrDigit)) ?: 0)
+        view?.aim(target, target?.word?.shownLength(current.typedLetters) ?: 0)
         word?.let { label ->
             val shown = current.words.firstOrNull()?.word?.shown.orEmpty()
             // Un mot inchangé n'est pas annoncé à chaque frappe.
@@ -326,6 +374,7 @@ class FallingActivity : PracticeActivity() {
         openKeyboard()
         refresh(current)
         startLoop()
+        watchKeyboard()
     }
 
     private fun suspendGame() {
@@ -385,6 +434,11 @@ class FallingActivity : PracticeActivity() {
                 refresh(current)
             }
         }
+        if (cramped(current)) {
+            current.stopFalling()
+            render()
+            return
+        }
         view?.invalidate()
         when {
             current.state == GameState.OVER -> finishGame(current)
@@ -393,10 +447,24 @@ class FallingActivity : PracticeActivity() {
         }
     }
 
+    /** Vrai si la zone de jeu montre trop peu de lignes (paysage, très grand texte), une fois le clavier installé. */
+    private fun cramped(current: FallingGame): Boolean {
+        val area = view ?: return false
+        val settled = current.state == GameState.RUNNING ||
+            (current.state == GameState.COUNTDOWN && current.countdownMs <= FallingGame.COUNTDOWN_MS - SETTLE_MS)
+        if (!keyboardShown || !settled || area.height == 0) return false
+        return !area.hasRoom(hidden = (content.height - scroll.height).coerceAtLeast(0))
+    }
+
+    private fun stopForLayout() {
+        result = getString(R.string.falling_layout_changed)
+        quit()
+    }
+
     private fun finishGame(current: FallingGame) {
         // Relus ici : ils ont pu être effacés pendant la partie.
         val scores = services.fallingScores()
-        val submission = scores.submit(disposition, letters(), language, current)
+        val submission = scores.submit(disposition, played ?: letters(), language, current)
         services.saveFallingScores(scores)
         result = describe(current, submission)
         quit()
@@ -417,6 +485,7 @@ class FallingActivity : PracticeActivity() {
             }
         } else {
             lines += getString(R.string.falling_result_still, current.hits, current.missed)
+            if (current.cramped) lines += getString(R.string.falling_cramped)
         }
         for (badge in submission.newBadges) lines += getString(R.string.race_new_badge, getString(badgeName(badge)))
         return lines.joinToString("\n")
@@ -445,6 +514,11 @@ class FallingActivity : PracticeActivity() {
 
     private companion object {
         const val SIDE_WIDTH_DP = 160
+        const val MESSAGE_LINES = 2
+
+        /** Le temps que le clavier finisse de monter avant de mesurer la place. */
+        const val SETTLE_MS = 500
+        const val HIDDEN_KEYBOARD_MS = 1500L
         const val NANOS_PER_MS = 1_000_000L
     }
 }

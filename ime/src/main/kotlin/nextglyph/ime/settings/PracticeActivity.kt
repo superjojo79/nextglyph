@@ -63,7 +63,7 @@ abstract class PracticeActivity : Activity() {
         val restart: () -> Unit,
         /** Touche Entrée. */
         val submit: () -> Unit,
-        /** Lu après chaque mesure : vrai si le champ doit être vidé (un mot est parti, #109). */
+        /** Lu après chaque mesure : vrai si le champ doit reprendre [text] (un mot est parti ou a été refusé, #109). */
         val consumed: () -> Boolean = { false },
         /** Message quand le clavier n'affiche pas la disposition choisie. */
         val otherLayout: Int = R.string.training_other_layout,
@@ -236,6 +236,11 @@ abstract class PracticeActivity : Activity() {
         status = text(content, "").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     }
 
+    /** Garde la place de [lines] lignes sous le champ, message ou non. */
+    protected fun reserveStatusLines(lines: Int) {
+        status?.minLines = lines
+    }
+
     /** Donne le focus au champ et ouvre le clavier. */
     protected fun openKeyboard() {
         field?.requestFocus()
@@ -304,7 +309,9 @@ abstract class PracticeActivity : Activity() {
                 val message = typing.onText(clean)
                 if (typing.consumed()) {
                     updating = true
-                    s.clear()
+                    // Vide le champ, ou n'y laisse que la lettre arrivée après le mot détruit.
+                    s.replace(0, s.length, typing.text())
+                    edit.setSelection(s.length)
                     updating = false
                     say(message)
                     return

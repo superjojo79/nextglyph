@@ -135,7 +135,10 @@ class AppServices private constructor(context: Context) {
     /** Champ d'entraînement que le clavier sert en ce moment (issue #107), `null` partout ailleurs. En mémoire. */
     var trainingField: TrainingFieldOptions? = null
 
-    /** Disposition des lettres que le clavier affiche dans ce champ : celle de la carte par touche des résultats. */
+    /**
+     * Disposition des lettres que le clavier affiche : publiée à sa création, à chaque réglage et à chaque champ
+     * d'entraînement. Carte par touche des résultats et clé des scores de jeu.
+     */
     var trainingLayout: LayoutKind? = null
 
     /** Disposition extrême réellement affichée par le clavier, `null` pour le clavier normal ou sans clavier. */

@@ -65,6 +65,9 @@ class FallingView(context: Context, private val game: FallingGame, private val p
         }
     }
 
+    /** Vrai si la zone montre assez de lignes quand [hidden] pixels en sortent de l'écran. */
+    fun hasRoom(hidden: Int): Boolean = height - hidden >= lineHeight * CRAMPED_LINES
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wanted = (lineHeight * MIN_LINES).toInt()
         setMeasuredDimension(
@@ -112,6 +115,9 @@ class FallingView(context: Context, private val game: FallingGame, private val p
         const val TEXT_SP = 20f
         const val BANNER_SCALE = 1.6f
         const val MIN_LINES = 2.5f
+
+        /** Un peu sous [MIN_LINES] : un arrondi ne suffit pas à arrêter la chute. */
+        const val CRAMPED_LINES = 2.4f
         const val SPACING = 1.2f
         const val SECOND_MS = 1000
     }

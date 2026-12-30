@@ -174,7 +174,55 @@ class FallingGameTest {
             assertThat(game.completed).isTrue()
             assertThat(game.lives).isEqualTo(3)
         }
-    }
+
+        @Test
+        fun `le clavier qui compose encore le mot detruit ne perd pas la lettre suivante`() {
+            val game = game().started()
+            val done = game.words.single().word.typed
+            game.hit()
+            val next = game.words.single().word.typed.take(1)
+
+            assertThat(game.type(done + next)).isEqualTo(TypedOutcome.PROGRESS)
+
+            assertThat(game.input).isEqualTo(next)
+            assertThat(game.typedLetters).isEqualTo(1)
+        }
+
+        @Test
+        fun `faute de place, la chute s'arrete et la partie continue sur le mot le plus bas`() {
+            val game = game(speed = FallingSpeed.FAST).started()
+            repeat(3) { game.hit() }
+            game.run(9000)
+            assertThat(game.words).hasSize(2)
+            val oldest = game.words.first().word
+            game.type(oldest.typed.take(1))
+            val spawned = game.spawned
+
+            game.stopFalling()
+
+            assertThat(game.falling).isFalse()
+            assertThat(game.cramped).isTrue()
+            assertThat(game.state).isEqualTo(GameState.RUNNING)
+            assertThat(game.words.map { it.word }).containsExactly(oldest)
+            assertThat(game.words.single().progress).isZero()
+            assertThat(game.spawned).isEqualTo(spawned - 1)
+            assertThat(game.input).isEmpty()
+            game.run(60_000)
+            assertThat(game.words.single().progress).isZero()
+            repeat(17) { game.hit() }
+            assertThat(game.completed).isTrue()
+            assertThat(game.hits).isEqualTo(20)
+        }
+
+        @Test
+        fun `les lettres tapees se comptent comme celles a taper`() {
+            val game = game(from = listOf(PoolWord("cœur", "coeur"))).started()
+
+            game.type("c")
+            game.type("cœ")
+
+            assertThat(game.typedLetters).isEqualTo(3)
+        }    }
 
     @Nested
     inner class ErrorCases {
@@ -298,7 +346,72 @@ class FallingGameTest {
             assertThatThrownBy { game(from = emptyList()) }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { game(words = 0) }.isInstanceOf(IllegalArgumentException::class.java)
         }
-    }
+
+        @Test
+        fun `pendant le decompte, les lettres sont ignorees et rien ne se gagne`() {
+            val game = game()
+            game.resume()
+            val word = game.words.single().word.typed
+
+            for (letter in word) assertThat(game.type(letter.toString())).isEqualTo(TypedOutcome.TOO_EARLY)
+
+            assertThat(game.input).isEmpty()
+            assertThat(game.hits).isZero()
+            assertThat(game.type("")).isEqualTo(TypedOutcome.NOTHING)
+            assertThat(game.type(" ")).isEqualTo(TypedOutcome.CLEARED)
+            game.run(FallingGame.COUNTDOWN_MS.toLong())
+            assertThat(game.type(word.take(1))).isEqualTo(TypedOutcome.PROGRESS)
+        }
+
+        @Test
+        fun `apres la disparition du mot vise, les lettres en route ne visent pas un autre mot`() {
+            val game = game().started()
+            game.type(game.words.single().word.typed.take(1))
+            game.runUntilMiss()
+
+            val next = game.words.first().word.typed.take(1)
+
+            assertThat(game.type(next)).isEqualTo(TypedOutcome.TOO_LATE)
+            assertThat(game.input).isEmpty()
+            assertThat(game.target()).isNull()
+        }
+
+        @Test
+        fun `une saisie refusee met la partie avec chute en pause`() {
+            val game = game().started()
+            game.type(game.words.single().word.typed.take(1))
+
+            game.refuseInput()
+
+            assertThat(game.state).isEqualTo(GameState.PAUSED)
+            assertThat(game.input).isEmpty()
+        }
+
+        @Test
+        fun `sans chute, une saisie refusee ne met rien en pause`() {
+            val game = game(falling = false)
+            game.resume()
+            game.type(game.words.single().word.typed.take(1))
+
+            game.refuseInput()
+
+            assertThat(game.state).isEqualTo(GameState.RUNNING)
+            assertThat(game.input).isEmpty()
+            assertThat(game.hit()).isEqualTo(TypedOutcome.HIT)
+        }
+
+        @Test
+        fun `arreter la chute n'a pas de sens sans chute ni apres la fin`() {
+            val still = game(falling = false)
+            still.stopFalling()
+            assertThat(still.cramped).isFalse()
+
+            val over = game(words = 1).started()
+            over.hit()
+            over.stopFalling()
+            assertThat(over.cramped).isFalse()
+            assertThat(over.falling).isTrue()
+        }    }
 
     @Nested
     inner class BoundaryValues {
@@ -382,5 +495,96 @@ class FallingGameTest {
 
             assertThat(game.completed).isTrue()
         }
-    }
+
+        @Test
+        fun `l'attente apres une disparition dure exactement quatre cents millisecondes`() {
+            assertThat(FallingGame.MISS_GRACE_MS).isEqualTo(400)
+            for ((elapsed, expected) in listOf(399L to TypedOutcome.TOO_LATE, 400L to TypedOutcome.PROGRESS)) {
+                val game = game().started()
+                game.type(game.words.single().word.typed.take(1))
+                game.runUntilMiss()
+
+                game.run(elapsed)
+
+                assertThat(game.type(game.words.first().word.typed.take(1))).isEqualTo(expected)
+            }
+        }
+
+        @Test
+        fun `un mot manque qu'on ne visait pas n'impose aucune attente`() {
+            val game = game().started()
+
+            game.runUntilMiss()
+
+            assertThat(game.type(game.words.first().word.typed.take(1))).isEqualTo(TypedOutcome.PROGRESS)
+        }
+
+        @Test
+        fun `passer un mot entame n'impose aucune attente`() {
+            val game = game(falling = false)
+            game.resume()
+            game.type(game.words.single().word.typed.take(1))
+
+            game.skip()
+
+            assertThat(game.type(game.words.single().word.typed.take(1))).isEqualTo(TypedOutcome.PROGRESS)
+        }
+
+        @Test
+        fun `la reprise efface l'attente`() {
+            val game = game().started()
+            game.type(game.words.single().word.typed.take(1))
+            game.runUntilMiss()
+            game.pause()
+
+            game.started()
+
+            assertThat(game.type(game.words.first().word.typed.take(1))).isEqualTo(TypedOutcome.PROGRESS)
+        }
+
+        @Test
+        fun `le mot detruit n'est retire que de la modification suivante, et avec une lettre de plus`() {
+            val game = game().started()
+            val done = game.words.single().word.typed
+            game.hit()
+
+            // Autant de lettres que le mot détruit : ce n'est pas lui suivi d'une frappe.
+            assertThat(game.type(done)).isEqualTo(TypedOutcome.BULK)
+            assertThat(game.type(done + "x")).isEqualTo(TypedOutcome.BULK)
+        }
+
+        @Test
+        fun `un effacement parti avant la mise a jour du clavier ne laisse rien`() {
+            val game = game().started()
+            val done = game.words.single().word.typed
+            game.hit()
+
+            assertThat(game.type(done.dropLast(1))).isEqualTo(TypedOutcome.NOTHING)
+            assertThat(game.input).isEmpty()
+            assertThat(game.type(done.dropLast(1))).isEqualTo(TypedOutcome.BULK)
+        }
+
+        @Test
+        fun `apres un mot de deux lettres, une lettre seule reste une frappe`() {
+            val game = game(from = listOf(PoolWord("ab", "ab")), words = 3).started()
+            game.hit()
+
+            assertThat(game.type("a")).isEqualTo(TypedOutcome.PROGRESS)
+        }
+
+        @Test
+        fun `la chute s'arrete aussi pendant le decompte ou la pause`() {
+            val counting = game()
+            counting.resume()
+            counting.stopFalling()
+            assertThat(counting.state).isEqualTo(GameState.RUNNING)
+            assertThat(counting.countdownMs).isZero()
+
+            val paused = game().started()
+            paused.pause()
+            paused.stopFalling()
+            assertThat(paused.state).isEqualTo(GameState.PAUSED)
+            paused.resume()
+            assertThat(paused.state).isEqualTo(GameState.RUNNING)
+        }    }
 }

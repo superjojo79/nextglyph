@@ -915,3 +915,11 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Vitesse non mémorisée** (lente par défaut) : une donnée de moins ; elle survit à la rotation.
 - **Stockage** : un entier par disposition, langue et vitesse, et les badges ; ni mot, ni temps, ni date, ni historique. Même fichier que l'entraînement, donc déjà effacé avec les données apprises.
 - **Paysage** : compteurs sous les boutons dans la colonne latérale, pour que « Pause » et « Quitter » restent au-dessus du clavier.
+
+## 2026-12-30 — « Mots qui tombent » : corrections de revue (#109)
+
+- **Langue du système** lue par `SystemLocales` seulement. Depuis Android 13, `Resources.getSystem()` peut porter la langue d'application et changer pendant la vie du processus : disposition affichée et clé des scores pouvaient différer. Les scores sont rangés sous la disposition que le service publie.
+- **Décompte** : les lettres y sont ignorées. Sinon, enchaîner pause et reprise permettait de finir une partie sans qu'aucun mot ne tombe.
+- **Après un mot visé manqué** : saisie ignorée 400 ms de temps de jeu, avec un message. Écarté : attendre une espace, que le jeu ne demande pas.
+- **Frappe suivant un mot détruit** : le clavier compose encore ce mot tant que la position du curseur ne lui est pas revenue. Le moteur retire ce préfixe plutôt que de redémarrer la saisie (asynchrone aussi, et qui remettrait le clavier à zéro). Constaté à la lecture du code, non reproduit sur appareil.
+- **Place** : sous 2,4 lignes visibles, passage sans chute plutôt que blocage du paysage ou défilement. Les mots en trop sont retirés et décomptés, pour que la partie garde 20 mots.
