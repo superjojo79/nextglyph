@@ -487,6 +487,7 @@ class NextglyphInputMethodService : InputMethodService() {
         val profile = fieldKeyboard.profile.let { if (training == null) it else it.forTraining() }
         field = SessionField(profile, enter, settings.autocommit, settings.prudence, settings.nextWord)
         session.textShortcuts = if (training == null) services.shortcuts.shortcuts else null
+        if (training != null) services.trainingLayout = fieldKeyboard.main.kind
         keyboardView?.let { view ->
             view.setKeyboard(fieldKeyboard, EnterKeyLabel.of(enter))
             view.resetAdaptation()

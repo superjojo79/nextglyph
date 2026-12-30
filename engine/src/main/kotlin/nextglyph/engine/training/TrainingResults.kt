@@ -1,11 +1,13 @@
 package nextglyph.engine.training
 
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import kotlin.math.roundToLong
 
 /**
  * Résultats d'entraînement d'une disposition (§12) : des **agrégats seulement** — nombre de séances, dernier et
- * meilleur score, et par lettre `a`–`z` le nombre d'essais et de ratés. Ni texte, ni séquence, ni horodatage.
+ * meilleur score, disposition des lettres de la dernière séance, et par lettre `a`–`z` le nombre d'essais et de
+ * ratés. Ni texte, ni séquence, ni horodatage.
  *
  * Non thread-safe : fil de l'interface.
  */
@@ -22,6 +24,10 @@ class TrainingResults {
     var best: TrainingScore? = null
         private set
 
+    /** Disposition des lettres du clavier pendant la dernière séance : celle que la carte par touche dessine. */
+    var layout: LayoutKind? = null
+        private set
+
     private val attempts = IntArray(LETTERS)
     private val misses = IntArray(LETTERS)
 
@@ -29,10 +35,14 @@ class TrainingResults {
 
     fun missesOf(letter: Char): Int = if (letter in 'a'..'z') misses[letter - 'a'] else 0
 
-    /** Enregistre une séance terminée ; sans effet (faux) si aucune de ses phrases n'a de durée. */
-    fun record(outcomes: List<AttemptOutcome>): Boolean {
+    /**
+     * Enregistre une séance terminée, tapée sur la disposition [layout] ; sans effet (faux) si aucune de ses phrases
+     * n'a de durée.
+     */
+    fun record(outcomes: List<AttemptOutcome>, layout: LayoutKind): Boolean {
         val score = TrainingScore.of(outcomes) ?: return false
         sessions++
+        this.layout = layout
         last = score
         val previous = best
         if (previous == null || score.netWordsPerMinute > previous.netWordsPerMinute) best = score
@@ -60,6 +70,7 @@ class TrainingResults {
         append(';').append(encode(last)).append(';').append(encode(best))
         append(';').append(attempts.joinToString(","))
         append(';').append(misses.joinToString(","))
+        append(';').append(layout?.name ?: NONE)
     }
 
     private fun encode(score: TrainingScore?): String =
@@ -75,15 +86,17 @@ class TrainingResults {
         fun parse(stored: String?): TrainingResults {
             val results = TrainingResults()
             val parts = stored?.split(';') ?: return results
-            if (parts.size != 6 || parts[0] != VERSION) return results
+            if (parts.size != 7 || parts[0] != VERSION) return results
             val sessions = parts[1].toIntOrNull()?.takeIf { it > 0 } ?: return results
             val last = score(parts[2]) ?: return results
             val best = score(parts[3]) ?: return results
             val attempts = counts(parts[4]) ?: return results
             val misses = counts(parts[5]) ?: return results
+            val layout = LayoutKind.entries.firstOrNull { it.name == parts[6] } ?: return results
             results.sessions = sessions
             results.last = last
             results.best = best
+            results.layout = layout
             attempts.copyInto(results.attempts)
             misses.copyInto(results.misses)
             return results

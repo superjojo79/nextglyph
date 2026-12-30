@@ -30,6 +30,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import nextglyph.engine.extreme.ExtremeLayouts
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.training.CalibrationWord
@@ -60,7 +61,10 @@ import java.text.NumberFormat
 class TrainingActivity : Activity() {
 
     /** Séance en cours, conservée à la rotation. [first] : rang de sa première phrase. */
-    private class Session(val run: TrainingRun, val options: TrainingFieldOptions, val first: Int)
+    private class Session(val run: TrainingRun, val options: TrainingFieldOptions, val first: Int) {
+        /** Disposition des lettres du clavier qui a servi à taper, annoncée par le service. */
+        var layout: LayoutKind? = null
+    }
 
     private class Retained(val session: Session?, val disposition: TrainingDisposition, val language: String, val done: TrainingScore?)
 
@@ -206,13 +210,12 @@ class TrainingActivity : Activity() {
         heading(content, getString(R.string.training_results, getString(dispositionTitle(disposition))))
         val last = results.last
         val best = results.best
-        if (last == null || best == null) {
+        val layout = results.layout
+        if (last == null || best == null || layout == null) {
             text(content, getString(R.string.training_no_result))
         } else {
             text(content, getString(R.string.training_last, speed.format(last.wordsPerMinute), percent.format(last.errorRate)))
             text(content, getString(R.string.training_best, speed.format(best.wordsPerMinute), percent.format(best.errorRate)))
-            val settings = services.settings
-            val layout = settings.layoutFor(resources.configuration.locales[0].language)
             val descriptions = HeatmapDescriptions(
                 text = { id, args -> getString(id, *args.toTypedArray()) },
                 plural = { id, quantity, args -> resources.getQuantityString(id, quantity, *args.toTypedArray()) },
@@ -318,6 +321,7 @@ class TrainingActivity : Activity() {
                     return
                 }
                 status?.text = ""
+                current.layout = services.trainingLayout ?: current.layout
                 run.attempt.onText(clean)
                 // Entrée vaut « Phrase suivante ».
                 if (clean != typed) {
@@ -344,7 +348,9 @@ class TrainingActivity : Activity() {
         if (run.finished) {
             val results = services.trainingResults(current.options.disposition)
             // Relu après enregistrement : le bandeau et « Dernière séance » affichent le même arrondi.
-            done = if (results.record(run.outcomes)) {
+            // Toujours connue ici : chaque phrase a été tapée avec NextGlyph, qui l'annonce avant le texte.
+            val layout = current.layout
+            done = if (layout != null && results.record(run.outcomes, layout)) {
                 services.saveTrainingResults(current.options.disposition, results)
                 services.trainingResults(current.options.disposition).last
             } else {

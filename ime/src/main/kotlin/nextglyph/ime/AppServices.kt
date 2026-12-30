@@ -11,6 +11,7 @@ import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackSpec
 import nextglyph.engine.pack.PackStore
 import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.stats.TypingStats
 import nextglyph.engine.training.TrainingDisposition
@@ -131,6 +132,9 @@ class AppServices private constructor(context: Context) {
 
     /** Champ d'entraînement que le clavier sert en ce moment (issue #107), `null` partout ailleurs. En mémoire. */
     var trainingField: TrainingFieldOptions? = null
+
+    /** Disposition des lettres que le clavier affiche dans ce champ : celle de la carte par touche des résultats. */
+    var trainingLayout: LayoutKind? = null
 
     /** Reçoit les frappes de lettres de ce champ, le temps de la phrase en cours. Elles ne sont jamais enregistrées. */
     var trainingTapListener: ((TrainingTap) -> Unit)? = null
