@@ -3,7 +3,7 @@
     <!-- Typing practice (issue #107). -->
     <string name="pref_training">Typing practice</string>
     <string name="pref_training_summary">Copy a few sentences to measure your speed and give the keyboard a head start.</string>
-    <string name="pref_training_info">Copy five sentences with NextGlyph, on the normal keyboard or in extreme mode. Speed and errors are shown for each layout. Nothing is corrected or suggested, and no word is learned. Your taps may slightly adjust the touch zones, only while a key has seen few taps: ordinary typing then takes over. Only totals per key and per layout are kept, never the text; “Clear learned data” erases them.</string>
+    <string name="pref_training_info">Copy five sentences with NextGlyph, on the normal keyboard or in extreme mode. Speed and errors are shown for each layout. Nothing is corrected or suggested, and no word is learned. Your taps may slightly adjust the touch zones, only while a key has seen few taps: ordinary typing then takes over. Only totals per key and per layout are kept, never the text; “Erase learned data” erases them.</string>
     <string name="pref_training_open">Open typing practice</string>
     <string name="training_title">Typing practice</string>
     <string name="training_intro">Copy five sentences with NextGlyph. Capitals, accents and punctuation don\'t count. Nothing is corrected or suggested. Mistakes you erase still count.</string>
