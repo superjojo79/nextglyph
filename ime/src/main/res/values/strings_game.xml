@@ -24,6 +24,7 @@
     <string name="race_beaten">Record beaten by %1$s s.</string>
     <string name="race_not_beaten">Record not beaten: it is %1$s s.</string>
     <string name="race_interrupted">Race interrupted (more than 5 s without typing, or screen left): the record does not change.</string>
+    <string name="race_layout_changed">The keyboard layout changed: race stopped, the record does not change.</string>
     <string name="race_too_many_errors" formatted="false">More than 10% errors: the record does not change.</string>
     <string name="race_new_badge">New badge: %1$s.</string>
     <string name="race_badges">Badges</string>

@@ -935,3 +935,10 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Gardes** : 8 s au démarrage du moteur, 30 s par prononciation, pour qu'un moteur muet ne laisse pas l'écran en attente.
 - **Pas d'alternative écrite** au son : afficher le mot en ferait un autre exercice ; « Bats ton record » est proposé à la place.
 - **Aides du clavier** conservées : le jeu s'écrit avec le vrai clavier, même si son adaptation peut souffler une lettre.
+## 2026-12-30 — « Mots qui tombent » : seconde revue (#109)
+
+- **Paysage** : une seule ligne réservée aux messages, et le manque de place est mesuré jusqu'au champ. À 100 % sur l'émulateur, la chute et le score passent ; à 200 %, repli sans chute. « Pause » et « Quitter » côte à côte, sinon « Manqué : … » passe sous le clavier.
+- **Pause** : mots masqués. « En pause » les recouvrait quand la surface est basse, et une pause longue permettait de les lire.
+- **Rotation** : la partie n'est pas perdue d'office ; l'avertissement précède « Reprendre », et revenir en portrait conserve le score.
+- **Locale du système** : suivie en entier (`SystemLocaleTracker`), au même endroit pour le changement de configuration et l'ouverture d'un champ. L'espagnol et le néerlandais ne deviennent jamais la langue de départ par la seule langue du système (règle existante de `LexiconLanguage.choose`), inchangé ici.
+- **« Bats ton record »** : même règle que le jeu (`PlayedLetters`).

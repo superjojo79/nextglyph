@@ -85,7 +85,8 @@ class FallingView(context: Context, private val game: FallingGame, private val p
         val bottom = height - lines.strokeWidth
         canvas.drawLine(0f, bottom, width.toFloat(), bottom, lines)
         val travel = max(0f, height - lineHeight - 2 * padding)
-        val falling = game.words
+        // En pause, les mots sont masqués : « En pause » ne les recouvre pas, et la pause ne sert pas à les lire.
+        val falling = if (game.state == GameState.PAUSED) emptyList() else game.words
         for (i in falling.indices) {
             val word = falling[i]
             val text = word.word.shown

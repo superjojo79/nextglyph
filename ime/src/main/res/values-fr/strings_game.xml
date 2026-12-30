@@ -24,6 +24,7 @@
     <string name="race_beaten">Record battu de %1$s s.</string>
     <string name="race_not_beaten">Record non battu : il est de %1$s s.</string>
     <string name="race_interrupted">Course interrompue (plus de 5 s sans taper, ou écran quitté) : le record ne change pas.</string>
+    <string name="race_layout_changed">La disposition du clavier a changé : course arrêtée, le record ne change pas.</string>
     <string name="race_too_many_errors" formatted="false">Plus de 10 % d’erreurs : le record ne change pas.</string>
     <string name="race_new_badge">Nouveau badge : %1$s.</string>
     <string name="race_badges">Badges</string>
