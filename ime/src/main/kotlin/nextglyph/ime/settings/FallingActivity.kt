@@ -19,6 +19,7 @@ import nextglyph.engine.training.game.FallingGame
 import nextglyph.engine.training.game.FallingSpeed
 import nextglyph.engine.training.game.FallingSubmission
 import nextglyph.engine.training.game.GameState
+import nextglyph.engine.training.game.PlayedLetters
 import nextglyph.engine.training.game.PoolWord
 import nextglyph.engine.training.game.TypedOutcome
 import nextglyph.engine.training.game.WordPool
@@ -37,15 +38,18 @@ import kotlin.random.Random
  */
 class FallingActivity : PracticeActivity() {
 
-    private class Retained(val game: FallingGame?, val speed: FallingSpeed, val result: String?, val played: LayoutKind?)
+    private class Retained(val game: FallingGame?, val speed: FallingSpeed, val result: String?, val played: PlayedLetters)
 
     private var disposition = TrainingDisposition.NORMAL
     private var language = ""
     private var speed = FallingSpeed.SLOW
     private var game: FallingGame? = null
 
-    /** Ordre des lettres affiché à la première frappe de la partie : le score est rangé sous lui. */
-    private var played: LayoutKind? = null
+    /** Ordre des lettres de la partie : le score est rangé sous lui. */
+    private var played = PlayedLetters()
+
+    /** Le message « pas assez de place pour reprendre » est à l'écran. */
+    private var toldCramped = false
 
     /** Le message « clavier masqué » est à l'écran. */
     private var toldHidden = false
@@ -86,7 +90,7 @@ class FallingActivity : PracticeActivity() {
         speed = retained?.speed ?: speed
         game = retained?.game
         result = retained?.result
-        played = retained?.played
+        played = retained?.played ?: PlayedLetters()
         render()
     }
 
@@ -240,7 +244,7 @@ class FallingActivity : PracticeActivity() {
         val started = FallingGame(pool, speed, shouldFall(), Random(SystemClock.elapsedRealtimeNanos()))
         game = started
         result = null
-        played = null
+        played.reset()
         started.resume()
         render()
         scroll.scrollTo(0, 0)
@@ -255,6 +259,8 @@ class FallingActivity : PracticeActivity() {
         if (current.falling) {
             view = FallingView(this, current, getString(R.string.falling_paused)).also {
                 content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                // En pause, le manque de place se dit avant « Reprendre », qui ferait perdre la chute.
+                it.addOnLayoutChangeListener { area, _, _, _, _, _, _, _, _ -> area.post { warnCramped(current) } }
             }
         } else {
             word = sentenceView("").apply { gravity = Gravity.CENTER_HORIZONTAL }
@@ -262,16 +268,29 @@ class FallingActivity : PracticeActivity() {
         val blocked = extremeBlock(disposition)
         typingBlock(typing(current), blocked)
         // La place des messages est prise d'avance : un message ne doit pas pousser les mots hors de l'écran.
-        if (current.falling) reserveStatusLines(MESSAGE_LINES)
+        // Une seule ligne en paysage, où la hauteur manque.
+        if (current.falling) reserveStatusLines(if (landscape) 1 else MESSAGE_LINES)
+        toldCramped = false
 
+        // En paysage, les deux boutons d'une chute sont côte à côte, pour que « Manqué : … » reste au-dessus du
+        // clavier. Pas à texte agrandi : les libellés ne tiendraient pas.
+        val paired = landscape && current.falling && resources.configuration.fontScale <= PAIRED_MAX_FONT_SCALE
+        val row = if (paired) LinearLayout(this).also { actions.addView(it, dp(SIDE_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT) } else actions
         if (blocked == null) {
             if (current.falling) {
-                pauseButton = button(actions, R.string.falling_pause) { togglePause() }
+                pauseButton = button(row, R.string.falling_pause) { togglePause() }
             } else {
-                button(actions, R.string.falling_skip) { skip() }
+                button(row, R.string.falling_skip) { skip() }
             }
         }
-        button(actions, R.string.training_quit) { quit() }
+        button(row, R.string.training_quit) { quit() }
+        if (paired) {
+            for (index in 0 until row.childCount) {
+                val button = row.getChildAt(index)
+                button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                button.setPadding(dp(4), button.paddingTop, dp(4), button.paddingBottom)
+            }
+        }
         // En paysage, les compteurs vont sous les boutons, dans leur colonne : la hauteur va aux mots et au champ, et
         // les boutons restent au-dessus du clavier.
         if (landscape) hud = counters(actions).apply { width = dp(SIDE_WIDTH_DP) }
@@ -280,7 +299,8 @@ class FallingActivity : PracticeActivity() {
         openKeyboard()
         startLoop()
         toldHidden = false
-        watchKeyboard()
+        // Sans champ (mode extrême indisponible), aucun clavier n'est attendu.
+        if (blocked == null) watchKeyboard()
     }
 
     private fun counters(parent: LinearLayout): TextView =
@@ -312,7 +332,7 @@ class FallingActivity : PracticeActivity() {
 
     private fun onTyped(current: FallingGame, typed: String): Int? {
         val shown = letters()
-        if (typed.isNotEmpty() && shown != (played ?: shown.also { played = it })) {
+        if (typed.isNotEmpty() && !played.accept(shown)) {
             // Hors du suivi du champ, que l'arrêt retire de l'écran.
             consumed = false
             scroll.post { if (game === current) stopForLayout() }
@@ -370,6 +390,7 @@ class FallingActivity : PracticeActivity() {
             return
         }
         say(null)
+        toldCramped = false
         current.resume()
         openKeyboard()
         refresh(current)
@@ -452,8 +473,21 @@ class FallingActivity : PracticeActivity() {
         val area = view ?: return false
         val settled = current.state == GameState.RUNNING ||
             (current.state == GameState.COUNTDOWN && current.countdownMs <= FallingGame.COUNTDOWN_MS - SETTLE_MS)
-        if (!keyboardShown || !settled || area.height == 0) return false
-        return !area.hasRoom(hidden = (content.height - scroll.height).coerceAtLeast(0))
+        return settled && noRoom(area)
+    }
+
+    private fun noRoom(area: FallingView): Boolean {
+        val typing = field ?: return false
+        if (!keyboardShown || area.height == 0) return false
+        // Mesuré jusqu'au champ : la place réservée aux messages, dessous, ne compte pas.
+        return !area.hasRoom(hidden = (typing.bottom - scroll.height).coerceAtLeast(0))
+    }
+
+    private fun warnCramped(current: FallingGame) {
+        val area = view ?: return
+        if (toldCramped || game !== current || current.state != GameState.PAUSED || !noRoom(area)) return
+        toldCramped = true
+        say(R.string.falling_cramped_on_resume)
     }
 
     private fun stopForLayout() {
@@ -464,7 +498,7 @@ class FallingActivity : PracticeActivity() {
     private fun finishGame(current: FallingGame) {
         // Relus ici : ils ont pu être effacés pendant la partie.
         val scores = services.fallingScores()
-        val submission = scores.submit(disposition, played ?: letters(), language, current)
+        val submission = scores.submit(disposition, played.value ?: letters(), language, current)
         services.saveFallingScores(scores)
         result = describe(current, submission)
         quit()
@@ -514,6 +548,7 @@ class FallingActivity : PracticeActivity() {
 
     private companion object {
         const val SIDE_WIDTH_DP = 160
+        const val PAIRED_MAX_FONT_SCALE = 1.15f
         const val MESSAGE_LINES = 2
 
         /** Le temps que le clavier finisse de monter avant de mesurer la place. */

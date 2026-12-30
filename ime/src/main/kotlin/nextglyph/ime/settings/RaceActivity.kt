@@ -16,6 +16,7 @@ import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingSentence
 import nextglyph.engine.training.game.Badge
 import nextglyph.engine.training.game.Ghost
+import nextglyph.engine.training.game.PlayedLetters
 import nextglyph.engine.training.game.Race
 import nextglyph.engine.training.game.RaceOutcome
 import nextglyph.engine.training.game.RaceResult
@@ -54,6 +55,7 @@ class RaceActivity : PracticeActivity() {
 
     private var race: Race? = null
     private var ghost: Ghost? = null
+    private val played = PlayedLetters()
     private var mine: Lane? = null
     private var theirs: Lane? = null
 
@@ -119,8 +121,8 @@ class RaceActivity : PracticeActivity() {
 
     private fun state(): String = "${services.gameRecords().serialize()}|${letters()}|${extremeBlock(disposition)}"
 
-    /** Ordre des lettres réglé sur le clavier, comme le service le calcule : il entre dans la clé d'un record. */
-    private fun letters(): LayoutKind = services.settings.layoutFor(SystemLocales.primary(this)?.language)
+    /** Ordre des lettres que le clavier affiche, tel que le service le publie : il entre dans la clé d'un record. */
+    private fun letters(): LayoutKind = services.trainingLayout ?: services.settings.layoutFor(SystemLocales.primary(this)?.language)
 
     /** Les records des phrases retirées ou modifiées ne doivent pas occuper la place des autres. */
     private fun purgeRecords() {
@@ -218,6 +220,7 @@ class RaceActivity : PracticeActivity() {
         }
         ghost = record(sentence)
         race = newRace(sentence)
+        played.reset()
         result = null
         render()
         scroll.scrollTo(0, 0)
@@ -279,6 +282,11 @@ class RaceActivity : PracticeActivity() {
 
     private fun onTyped(sentence: TrainingSentence, typed: String): Int? {
         val current = race ?: return null
+        if (typed.isNotEmpty() && !played.accept(letters())) {
+            // Hors du suivi du champ, que l'arrêt retire de l'écran.
+            scroll.post { if (race === current) stopForLayout() }
+            return R.string.race_layout_changed
+        }
         current.onText(typed)
         scroll.removeCallbacks(tick)
         scroll.post(tick)
@@ -291,6 +299,7 @@ class RaceActivity : PracticeActivity() {
     private fun restart(sentence: TrainingSentence) {
         if (race == null) return
         race = newRace(sentence)
+        played.reset()
         scroll.removeCallbacks(tick)
         race?.let(::showProgress)
     }
@@ -322,9 +331,14 @@ class RaceActivity : PracticeActivity() {
         val outcome = current.result() ?: return
         // Relus ici : ils ont pu être effacés pendant la course.
         val records = services.gameRecords()
-        val submission = records.submit(disposition, letters(), language, sentence, outcome, sentencesOf(language))
+        val submission = records.submit(disposition, played.value ?: letters(), language, sentence, outcome, sentencesOf(language))
         services.saveGameRecords(records)
         result = describe(outcome, submission)
+        quit()
+    }
+
+    private fun stopForLayout() {
+        result = getString(R.string.race_layout_changed)
         quit()
     }
 

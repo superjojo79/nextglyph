@@ -923,3 +923,11 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Après un mot visé manqué** : saisie ignorée 400 ms de temps de jeu, avec un message. Écarté : attendre une espace, que le jeu ne demande pas.
 - **Frappe suivant un mot détruit** : le clavier compose encore ce mot tant que la position du curseur ne lui est pas revenue. Le moteur retire ce préfixe plutôt que de redémarrer la saisie (asynchrone aussi, et qui remettrait le clavier à zéro). Constaté à la lecture du code, non reproduit sur appareil.
 - **Place** : sous 2,4 lignes visibles, passage sans chute plutôt que blocage du paysage ou défilement. Les mots en trop sont retirés et décomptés, pour que la partie garde 20 mots.
+
+## 2026-12-30 — « Mots qui tombent » : seconde revue (#109)
+
+- **Paysage** : une seule ligne réservée aux messages, et le manque de place est mesuré jusqu'au champ. À 100 % sur l'émulateur, la chute et le score passent ; à 200 %, repli sans chute. « Pause » et « Quitter » côte à côte, sinon « Manqué : … » passe sous le clavier.
+- **Pause** : mots masqués. « En pause » les recouvrait quand la surface est basse, et une pause longue permettait de les lire.
+- **Rotation** : la partie n'est pas perdue d'office ; l'avertissement précède « Reprendre », et revenir en portrait conserve le score.
+- **Locale du système** : suivie en entier (`SystemLocaleTracker`), au même endroit pour le changement de configuration et l'ouverture d'un champ. L'espagnol et le néerlandais ne deviennent jamais la langue de départ par la seule langue du système (règle existante de `LexiconLanguage.choose`), inchangé ici.
+- **« Bats ton record »** : même règle que le jeu (`PlayedLetters`).

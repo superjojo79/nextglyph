@@ -38,6 +38,7 @@
     <string name="falling_too_early">Wait for the countdown to end.</string>
     <string name="falling_too_late">The word you were typing is gone: start again.</string>
     <string name="falling_cramped">Not enough room on screen: words no longer fall, and no score is saved.</string>
+    <string name="falling_cramped_on_resume">Not enough room here: resuming would stop the falling, with no score. In landscape, go back to portrait.</string>
     <string name="falling_keyboard_hidden">The on-screen keyboard is hidden: show it to start (with a physical keyboard, turn on \"Show on-screen keyboard\").</string>
     <string name="falling_layout_changed">The keyboard layout changed: game stopped, no score.</string>
 </resources>
