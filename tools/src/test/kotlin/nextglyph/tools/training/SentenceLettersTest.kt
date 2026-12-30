@@ -77,6 +77,12 @@ class SentenceLettersTest {
         }
 
         @Test
+        fun `les lettres a et z bornent l'alphabet reconnu`() {
+            assertThat(SentenceLetters.runs("az za")).containsExactly("az", "za")
+            assertThat(SentenceLetters.letters("az")).isEqualTo(bit('a') or bit('z'))
+        }
+
+        @Test
         fun `une paire répétée ne compte qu'une fois`() {
             val grid = PairIndex(listOf(Pair('a', 'b')))
 
@@ -107,6 +113,34 @@ class SentenceLettersTest {
             assertThat(PairMasks.countNewBits(ab, ab)).isZero()
             PairMasks.orInto(ab, xyz)
             assertThat(PairMasks.countBits(ab)).isEqualTo(2)
+        }
+
+        @Test
+        fun `les lettres a et z isolées forment des suites`() {
+            assertThat(SentenceLetters.runs("a z")).containsExactly("a", "z")
+            assertThat(SentenceLetters.letters("az")).isNotZero()
+        }
+
+        @Test
+        fun `les paires d'une grille sont normalisées, triées et dédupliquées`() {
+            val index = PairIndex(listOf(Pair('b', 'a'), Pair('a', 'b'), Pair('d', 'c')))
+
+            assertThat(index.pairs).containsExactly(Pair('a', 'b'), Pair('c', 'd'))
+            assertThat(index.size).isEqualTo(2)
+            assertThat(index.words).isEqualTo(1)
+            assertThat(index.emptyMask()).isEqualTo(LongArray(1))
+        }
+
+        @Test
+        fun `deux paires distinctes d'une grille ont des bits distincts`() {
+            val index = PairIndex(listOf(Pair('a', 'b'), Pair('c', 'd')))
+
+            val first = index.mask(SentenceLetters.runs("ab"))
+            val second = index.mask(SentenceLetters.runs("cd"))
+
+            assertThat(first[0]).isNotEqualTo(second[0])
+            assertThat(PairMasks.countBits(first)).isEqualTo(1)
+            assertThat(PairMasks.countBits(second)).isEqualTo(1)
         }
     }
 

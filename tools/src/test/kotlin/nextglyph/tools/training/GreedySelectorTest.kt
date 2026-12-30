@@ -89,6 +89,30 @@ class GreedySelectorTest {
 
             assertThat(selection.filter { "stoel" in it.text }).hasSize(GreedySelector.MAX_WORD_REPEATS)
         }
+
+        @Test
+        fun `la troisième phrase d'un mot plafonné est écartée au profit d'une autre`() {
+            val candidates = listOf(
+                CandidatePhrase(1L, "stoel vjk wxyz.", grids),
+                CandidatePhrase(2L, "stoel mnpq r.", grids),
+                CandidatePhrase(3L, "stoel fgh i.", grids),
+                CandidatePhrase(4L, "de ab.", grids),
+            )
+
+            val selection = GreedySelector(grids, candidates).select(3)
+
+            assertThat(selection.map { it.id }).containsExactly(1L, 2L, 4L)
+        }
+
+        @Test
+        fun `deux phrases de gain identique se départagent par identifiant`() {
+            val a = CandidatePhrase(7L, "le chat dort ici.", grids)
+            val b = CandidatePhrase(3L, "le chat dort ici.", grids)
+
+            val selection = GreedySelector(grids, listOf(a, b)).select(1)
+
+            assertThat(selection.single().id).isEqualTo(3L)
+        }
     }
 
     @Nested
@@ -169,6 +193,47 @@ class GreedySelectorTest {
             val candidates = pool("le chat dort ici vite.", "une phrase evite le zoo.", "que veut dire ce mot ?")
 
             assertThat(GreedySelector(grids, candidates).select(3)).hasSize(3)
+        }
+
+        @Test
+        fun `la couverture cumulée se mesure par palier, lettres et paires`() {
+            val index = PairIndex(listOf(Pair('a', 'b'), Pair('c', 'd'), Pair('e', 'f'), Pair('g', 'h')))
+            val a = CandidatePhrase(1L, "ab cd.", listOf(index))
+            val b = CandidatePhrase(2L, "ef gh.", listOf(index))
+
+            val selection = GreedySelector(listOf(index), listOf(a, b)).select(2)
+
+            assertThat(SelectionCoverage.letters(selection, 0)).isZero()
+            assertThat(SelectionCoverage.letters(selection, 1)).isEqualTo(4)
+            assertThat(SelectionCoverage.letters(selection, 2)).isEqualTo(8)
+            assertThat(SelectionCoverage.pairs(selection, 0, 0)).isZero()
+            assertThat(SelectionCoverage.pairs(selection, 0, 1)).isEqualTo(2)
+            assertThat(SelectionCoverage.pairs(selection, 0, 2)).isEqualTo(4)
+        }
+
+        @Test
+        fun `une paire déjà couverte fait pencher la sélection vers une lettre nouvelle`() {
+            val index = PairIndex(
+                ('a'..'k').map { Pair(it, it + 1) } + listOf(Pair('b', 'm')),
+            )
+            val longue = CandidatePhrase(1L, "abcdefghijkl.", listOf(index))
+            val avecLettreNouvelle = CandidatePhrase(2L, "m ab.", listOf(index))
+            val avecPaireNouvelle = CandidatePhrase(3L, "bm.", listOf(index))
+
+            val selection = GreedySelector(listOf(index), listOf(longue, avecLettreNouvelle, avecPaireNouvelle)).select(3)
+
+            // La première phrase couvre a-l et leurs paires ; la deuxième doit chercher
+            // la paire (b, m) encore absente, pas la lettre m seule.
+            assertThat(selection.map { it.id }).containsExactly(1L, 3L, 2L)
+            assertThat(SelectionCoverage.pairs(selection, 0, 3)).isEqualTo(index.size)
+        }
+
+        @Test
+        fun `les mots significatifs d'une phrase excluent les mots courts`() {
+            assertThat(CandidatePhrase(1L, "le chat aboie fort.", grids).words)
+                .containsExactly("chat", "aboie", "fort")
+            assertThat(CandidatePhrase(2L, "abc abc abd.", grids).words).isEmpty()
+            assertThat(CandidatePhrase(3L, "abcd efg.", grids).words).containsExactly("abcd")
         }
     }
 }
