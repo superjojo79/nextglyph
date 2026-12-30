@@ -1529,9 +1529,10 @@ class KeyboardView(context: Context) : View(context) {
         smallPaint.alpha = alpha
         smallPaint.textAlign = Paint.Align.RIGHT
         smallPaint.textSize = smallTextPx
-        val available = keyRect.width() - 2 * SMALL_MARGIN_DP * density
+        // Le coin garde sa marge droite d'origine (6 dp) ; 3 dp restent libres à gauche pour le texte réduit.
+        val available = keyRect.width() - 3 * SMALL_MARGIN_DP * density
         smallPaint.textSize = smallTextPx * LabelFit.scale(available, smallPaint.measureText(label))
-        canvas.drawText(label, keyRect.right - SMALL_MARGIN_DP * density, keyRect.top + smallPaint.textSize, smallPaint)
+        canvas.drawText(label, keyRect.right - 2 * SMALL_MARGIN_DP * density, keyRect.top + smallPaint.textSize, smallPaint)
     }
 
     private fun drawSpace(canvas: Canvas) {
