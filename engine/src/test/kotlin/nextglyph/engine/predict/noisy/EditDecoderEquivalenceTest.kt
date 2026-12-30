@@ -199,5 +199,28 @@ class EditDecoderEquivalenceTest {
             assertThat(tally.pruned).`as`("élagages partiels").isGreaterThan(20)
             assertThat(tally.hypotheses).isGreaterThan(5000)
         }
+
+        @Test
+        fun `le nombre de fautes permis peut changer d'un mot à l'autre`() {
+            val tally = replay(NoisyConfig(), seed = 13) { it.nextInt(3) }
+
+            assertThat(tally.hypotheses).isGreaterThan(500)
+        }
+
+        @Test
+        fun `après l'oubli, la même frappe est recalculée avec le même résultat`() {
+            val lexicon = lexicon(5)
+            val tapModel = NoisyTapModel(KeyboardLayouts.AZERTY, 0.3)
+            val decoder = EditDecoder(lexicon, tapModel, NoisyConfig())
+            val taps = "ainsrt".map { TypedTap(it, 0.1, 0.0) }
+            val first = decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)!!.map { it.word to it.score }
+            decoder.forget()
+
+            assertThat(decoder.cacheSize).isZero()
+            assertThat(decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)!!.map { it.word to it.score }).isEqualTo(first)
+            assertThat(decoder.reused).isZero()
+            decoder.decode("ainsrt", taps, TapSpatialModel.NONE, 2)
+            assertThat(decoder.reused).isEqualTo(7)
+        }
     }
 }
