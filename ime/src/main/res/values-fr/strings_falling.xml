@@ -35,4 +35,9 @@
     <string name="falling_badge_first">Première partie</string>
     <string name="falling_badge_flawless">Tous les mots, sans en manquer un</string>
     <string name="falling_badge_grid">Une partie finie en grille alphabétique</string>
+    <string name="falling_too_early">Attendez la fin du décompte.</string>
+    <string name="falling_too_late">Le mot visé a disparu : recommencez.</string>
+    <string name="falling_cramped">Pas assez de place à l’écran : les mots ne tombent plus, sans score enregistré.</string>
+    <string name="falling_keyboard_hidden">Le clavier à l’écran est masqué : affichez-le pour commencer (avec un clavier physique, activez « Afficher le clavier à l’écran »).</string>
+    <string name="falling_layout_changed">La disposition du clavier a changé : partie arrêtée, sans score.</string>
 </resources>

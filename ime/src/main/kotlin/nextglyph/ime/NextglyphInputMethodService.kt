@@ -198,6 +198,8 @@ class NextglyphInputMethodService : InputMethodService() {
         decimalPolicy = DecimalSeparatorPolicy(decimalPreferred)
         settings = services.settings
         layoutKind = settings.layoutFor(locale?.language)
+        // Publiée dès maintenant : les jeux rangent leurs scores sous la disposition affichée, avant même un premier champ.
+        services.trainingLayout = layoutKind
         fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind, textRowHeightDp = settings.rowHeightDp.toFloat(), wideSpace = wideSpace(), extreme = extremeKind())
         session.setEditConfig(settings.editConfig)
         session.onStateChanged = { state ->
@@ -709,6 +711,7 @@ class NextglyphInputMethodService : InputMethodService() {
         val previous = settings
         settings = services.settings
         val kind = settings.layoutFor(systemLocale()?.language)
+        services.trainingLayout = kind
         session.setEditConfig(settings.editConfig)
         keyboardView?.let { view ->
             view.adaptationMode = settings.adaptationMode
