@@ -12,7 +12,7 @@ import kotlin.math.hypot
  *
  * Construit une fois par géométrie (à la création de la vue ou au changement de taille), jamais à la frappe.
  */
-class ExtremeCells(val geometry: KeyboardGeometry) {
+class ExtremeCells(val geometry: KeyboardGeometry) : TapCells {
 
     private val centerX = DoubleArray(AlphabeticGrid.SIZE)
     private val centerY = DoubleArray(AlphabeticGrid.SIZE)
@@ -39,7 +39,7 @@ class ExtremeCells(val geometry: KeyboardGeometry) {
      * en fraction de sa largeur et de sa hauteur, comme `TapOffset.of` ; `null` si [letter] n'est pas une case de la
      * grille.
      */
-    fun offsetOf(letter: Char, x: Float, y: Float): TapOffset? {
+    override fun offsetOf(letter: Char, x: Float, y: Float): TapOffset? {
         val g = AlphabeticGrid.indexOf(letter)
         if (g < 0) return null
         return TapOffset((x - centerX[g]) / width[g], (y - centerY[g]) / height[g])

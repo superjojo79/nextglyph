@@ -4,6 +4,7 @@ import nextglyph.engine.adapt.TapSpatialModel
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.ngram.NgramFixtures
 import nextglyph.engine.ngram.NgramFormat
 import nextglyph.engine.ngram.NgramFormatException
@@ -51,6 +52,22 @@ class NoisyCorrectorTest {
             val follower = model.next(listOf("le"), 3000).single { it.text == "bonjour" }.probability
             assertThat(c.models).containsExactly(model)
             assertThat(after.logPrior).isCloseTo(ln(0.7 * follower + 0.3 * exp(alone.logPrior)), within(1e-9))
+        }
+
+        @Test
+        fun `deux graphies d'un suivant qui donnent la même clé en britannique s'additionnent`() {
+            val c = corrector(sets = listOf(set("en", "colour" to 2000L, "the" to 5000L, "cat" to 300L)))
+            val tap = taps("colpur", mapOf(3 to -0.45))
+            val alone = c.judge("colpur", tap, none, null, doubleArrayOf(1.0))!!.ranked.single { it.word == "colour" }
+            val model = NgramFixtures.model(listOf("the Color" to 30, "the colour" to 20))
+                .withSpelling(SpellingVariants.parse(sequenceOf("color\tcolour")))
+            c.models = listOf(model)
+
+            val after = c.judge("colpur", tap, none, "the", doubleArrayOf(1.0))!!.ranked.single { it.word == "colour" }
+
+            val followers = model.next(listOf("the"), 3000)
+            assertThat(followers.map { it.text }).containsExactlyInAnyOrder("Colour", "colour")
+            assertThat(after.logPrior).isCloseTo(ln(0.7 * followers.sumOf { it.probability } + 0.3 * exp(alone.logPrior)), within(1e-9))
         }
 
         @Test

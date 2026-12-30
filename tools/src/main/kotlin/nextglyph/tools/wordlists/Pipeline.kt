@@ -1,5 +1,7 @@
 package nextglyph.tools.wordlists
 
+import nextglyph.engine.lexicon.LexiconLanguage
+import nextglyph.engine.text.TextNormalizer
 import nextglyph.tools.data.ManifestException
 import nextglyph.tools.data.ManifestParser
 import java.io.IOException
@@ -104,6 +106,16 @@ data class ListStats(
 /** Orchestration : corpus, listes de mots et statistiques, écrits sous `outputRoot`. */
 class WordListPipeline(private val log: (String) -> Unit = {}) {
 
+    /** Contrôle général : aucune forme américaine sans majuscule n'est absente à la fois du lexique britannique et de la table. */
+    private fun checkNoAmericanFormLost(scowl: List<ScowlEntry>, british: BritishWordList) {
+        val known = british.result.entries.mapTo(HashSet()) { it.display }
+        british.variants.mapTo(known) { it.american }
+        val lost = scowl.filter { it.dialect == ScowlDialect.AMERICAN && it.form.none(Char::isUpperCase) && it.form !in known }
+            .map { it.form }
+            .filter { "'" !in it }
+        check(lost.isEmpty()) { "Formes américaines absentes du lexique britannique et de la table : ${lost.take(20)}" }
+    }
+
     fun run(inputs: WordListInputs, outputRoot: Path) {
         val corpusDir = outputRoot.resolve("corpus")
         val listDir = outputRoot.resolve("wordlists")
@@ -156,6 +168,24 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         )
         finish(Language.EN, enResult.copy(counters = enCounters), english, listDir)
 
+        // Variante britannique (issue #81) : mêmes corpus et abréviations, plus la table des graphies.
+        val british = EnglishWordList.buildBritish(scowl.entries, counter)
+        writeList(listDir.resolve("$BRITISH_ENGLISH.tsv"), Abbreviations.merge(british.result.entries, abbreviationsEn))
+        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.spellingLines())
+        // La fréquence américaine de chaque graphie admise, pour le choix des accents avec une autre langue (`defenses`).
+        val americanFrequencies = enResult.entries.groupingBy { TextNormalizer.normalize(it.display) }.fold(0L) { sum, entry -> sum + entry.frequency }
+        writeLines(
+            listDir.resolve(LexiconLanguage.BRITISH_ACCEPTED),
+            british.accepted.map { "${it.form}\t${it.preferred.orEmpty()}\t${americanFrequencies[TextNormalizer.normalize(it.form)] ?: 0L}" },
+        )
+        checkNoAmericanFormLost(scowl.entries, british)
+        log(
+            "Liste britannique : ${british.result.entries.size} formes SCOWL, " +
+                "${british.variants.count { it.british != null }} couples de graphies, " +
+                "${british.variants.count { it.british == null }} formes américaines sans équivalent, " +
+                "${british.accepted.size} graphies admises sans être proposées",
+        )
+
         for (input in inputs.optional) buildOptional(input, corpusDir, listDir)
 
         log("Corpus mixte")
@@ -205,6 +235,9 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
 
         /** Liste française des formes de Dicollecte (MPL-2.0). */
         const val FRENCH_DICOLLECTE: String = "fr-dicollecte"
+
+        /** Liste de l'anglais britannique (étiquette BCP 47). */
+        const val BRITISH_ENGLISH: String = "en-GB"
     }
 
     private fun prepareCorpus(file: Path, language: Language, corpusDir: Path): PreparedCorpus {

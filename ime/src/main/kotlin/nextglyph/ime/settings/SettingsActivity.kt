@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -31,6 +32,7 @@ import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.ImportReport
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.pack.PackException
 import nextglyph.engine.pack.PackManifest
@@ -78,6 +80,7 @@ class SettingsActivity : Activity() {
     private var dictionariesCheck: Button? = null
     private var dictionariesBusy = false
     private lateinit var languagesSummary: TextView
+    private lateinit var englishVariantBlock: View
     private val languagePackStatus = HashMap<String, TextView>()
     private val languagePackRemove = HashMap<String, Button>()
     private val onlineButtons = ArrayList<Button>()
@@ -260,6 +263,7 @@ class SettingsActivity : Activity() {
             KeyboardSettings.KEY_PREFERRED_LANGUAGE, current.preferredLanguage ?: AUTO,
             listOf(AUTO to R.string.pref_preferred_auto) + LexiconLanguage.SUPPORTED.map { it to languageNameRes(it) },
         )
+        englishVariantChoice(root, current)
 
         section(root, R.string.pref_section_dictionaries, R.string.pref_section_dictionaries_summary, R.string.pref_section_dictionaries_info)
         dictionariesStatus = text(root, getString(R.string.dictionaries_status_original))
@@ -361,6 +365,8 @@ class SettingsActivity : Activity() {
         label(root, R.string.pref_touch_zones, R.string.pref_touch_zones_summary, R.string.pref_touch_zones_info)
         zonesSummary = text(root, "")
         button(root, R.string.pref_heatmap_open) { startActivity(Intent(this, HeatmapActivity::class.java)) }
+        label(root, R.string.pref_training, R.string.pref_training_summary, R.string.pref_training_info)
+        button(root, R.string.pref_training_open) { startActivity(Intent(this, TrainingActivity::class.java)) }
 
         section(root, R.string.pref_section_shortcuts, R.string.pref_section_shortcuts_summary, R.string.pref_section_shortcuts_info)
         shortcutsSummary = text(root, "")
@@ -462,6 +468,28 @@ class SettingsActivity : Activity() {
         else -> R.string.pref_language_nl
     }
 
+    /** « Variante anglaise » (§10.6, issue #81), affichée quand l'anglais est actif. */
+    private fun englishVariantChoice(root: LinearLayout, current: KeyboardSettings) {
+        val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val locales = Resources.getSystem().configuration.locales
+        val selected = current.englishVariantFor(List(locales.size()) { locales.get(it).toLanguageTag() })
+        choice(
+            block, R.string.pref_english_variant, R.string.pref_english_variant_summary, R.string.pref_english_variant_info,
+            KeyboardSettings.KEY_ENGLISH_VARIANT, selected.code,
+            listOf(
+                EnglishVariant.US.code to R.string.pref_english_variant_us,
+                EnglishVariant.UK.code to R.string.pref_english_variant_uk,
+            ),
+        )
+        root.addView(block)
+        englishVariantBlock = block
+        showEnglishVariant(current.languages)
+    }
+
+    private fun showEnglishVariant(languages: List<String>) {
+        englishVariantBlock.visibility = if (LexiconLanguage.ENGLISH in languages) View.VISIBLE else View.GONE
+    }
+
     private fun languagesText(languages: List<String>): String = languages.joinToString(", ") { getString(languageNameRes(it)) }
 
     /**
@@ -484,6 +512,7 @@ class SettingsActivity : Activity() {
                 } else {
                     preferences.edit().putString(KeyboardSettings.KEY_LANGUAGES, KeyboardSettings.serializeLanguages(selected)).apply()
                     languagesSummary.text = languagesText(selected)
+                    showEnglishVariant(selected)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -717,6 +746,7 @@ class SettingsActivity : Activity() {
                 services.learned.clear()
                 services.allHeatmaps.forEach { it.resetDensity() }
                 services.saveHeatmap()
+                services.clearTraining()
                 updateLearnedSummary()
                 Toast.makeText(this, R.string.clear_done, Toast.LENGTH_SHORT).show()
             }

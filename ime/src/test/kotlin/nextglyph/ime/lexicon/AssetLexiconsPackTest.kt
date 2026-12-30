@@ -1,7 +1,9 @@
 package nextglyph.ime.lexicon
 
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconBuilder
 import nextglyph.engine.lexicon.LexiconFormatException
+import nextglyph.engine.lexicon.SpellingVariantsException
 import nextglyph.engine.ngram.NgramFormatException
 import nextglyph.engine.ngram.NgramModelBuilder
 import nextglyph.engine.ngram.NgramPruning
@@ -30,6 +32,27 @@ class AssetLexiconsPackTest {
 
     @Nested
     inner class HappyPath {
+        @Test
+        fun `anglais britannique avec un paquet installé - le lexique britannique de l'application, jamais le paquet`() {
+            val opened = AssetLexicons.openVariant("en", EnglishVariant.UK, { "en-GB de l'application" }) { "paquet" }
+
+            assertThat(opened).isEqualTo("en-GB de l'application")
+        }
+
+        @Test
+        fun `fichiers britanniques lisibles - rendus tels quels, sans avertissement`() {
+            val failures = mutableListOf<Exception>()
+
+            assertThat(AssetLexicons.britishOrNull({ "en-GB" }) { failures += it }).isEqualTo("en-GB")
+            assertThat(failures).isEmpty()
+        }
+
+        @Test
+        fun `anglais américain et autres langues - le chemin habituel`() {
+            assertThat(AssetLexicons.openVariant("en", EnglishVariant.US, { "en-GB" }) { "paquet" }).isEqualTo("paquet")
+            assertThat(AssetLexicons.openVariant("fr", EnglishVariant.UK, { "en-GB" }) { "paquet" }).isEqualTo("paquet")
+        }
+
         @Test
         fun `langues disponibles - embarquées toujours, langues de paquet si leur paquet est installé`() {
             val opened = ArrayList<String>()
@@ -109,6 +132,22 @@ class AssetLexiconsPackTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `fichiers britanniques illisibles - l'anglais américain, et l'erreur est signalée`() {
+            for (error in listOf(FileNotFoundException("en-GB.nglx"), LexiconFormatException("lexique"), SpellingVariantsException("table"))) {
+                val failures = mutableListOf<Exception>()
+
+                val opened = AssetLexicons.openVariant(
+                    "en",
+                    EnglishVariant.UK,
+                    { AssetLexicons.britishOrNull<String>({ throw error }) { failures += it } },
+                ) { "en" }
+
+                assertThat(opened).isEqualTo("en")
+                assertThat(failures).containsExactly(error)
+            }
+        }
+
         @Test
         fun `échec d'une langue embarquée - propagé`() {
             assertThatThrownBy {

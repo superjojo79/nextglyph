@@ -18,8 +18,15 @@ data class ScoredKey(val key: String, val score: Double, val restStart: Int = 0)
  * @property total masse de tous les préfixes candidats pondérés, divisée par la masse totale du
  *   lexique (comparable d'une langue à l'autre) : dénominateur de `P(w)`.
  * @property top meilleurs candidats, par score décroissant (même échelle que [total]).
+ * @property respelled clés de [top] trouvées en récrivant le texte tapé ([nextglyph.engine.lexicon.AcceptedSpellings]).
  */
-class LanguageCandidates(val isWord: Boolean, val knownPrefix: Boolean, val total: Double, val top: List<ScoredKey>)
+class LanguageCandidates(
+    val isWord: Boolean,
+    val knownPrefix: Boolean,
+    val total: Double,
+    val top: List<ScoredKey>,
+    val respelled: Set<String> = emptySet(),
+)
 
 /**
  * Candidats de la validation par espace et de la barre (spec §5.5, §10.4) pour une langue, portés
@@ -36,6 +43,9 @@ class LanguageCandidates(val isWord: Boolean, val knownPrefix: Boolean, val tota
  *   `separator × f(e') / masse(voyelles et h) × fréquence(w)` : la probabilité de l'élision devant
  *   un mot qui l'admet, multipliée par le coût d'une apostrophe omise. Si `r` est lui-même un mot,
  *   seul `e'r` est candidat (`dautre` → `d'autre`, pas `d'autres`), comme au cas 1 du §5.5.
+ *
+ * - **graphies admises** (`-ize` en anglais britannique) : un texte avec `z` qui n'est pas un mot du lexique est aussi
+ *   cherché avec `s` ; seules les formes proposées d'une graphie admise en sortent (`organizr` → `organise`).
  *
  * `P(w) = score(w) / total`, où `total` additionne les masses pondérées de tous les préfixes
  * candidats ; un mot atteint par deux éditions garde son meilleur score (approximation de M0).
@@ -68,7 +78,8 @@ class CandidateSource(
         require(typed.isNotEmpty()) { "Le texte tapé ne doit pas être vide." }
         val distribution = lexicons.distribution(typed)
         val known = !distribution.isUnknownPrefix
-        val isWord = distribution.endProbability > 0.0
+        val inLexicon = distribution.endProbability > 0.0
+        val isWord = inLexicon || lexicons.accepts(typed)
         val sources = ArrayList<Source>()
         if (!isWord) {
             for ((prefix, weightAndMass) in weightedEdits(typed, taps)) sources += Source(prefix, weightAndMass.first, weightAndMass.second)
@@ -95,8 +106,21 @@ class CandidateSource(
                 }
             }
         }
-        val top = best.values.map { it.copy(score = it.score / rootMass) }.sortedWith(SCORE_ORDER).take(k)
-        return LanguageCandidates(isWord, known, total / rootMass, top)
+        val merged = best.values.associateTo(HashMap()) { it.key to it.copy(score = it.score / rootMass) }
+        var mass = total / rootMass
+        val respelled = HashSet<String>()
+        val other = if (inLexicon) null else lexicons.accepted.respell(typed)
+        if (other != null) {
+            for (candidate in lookup(other).top) {
+                if (!lexicons.accepted.isPreferred(candidate.key)) continue
+                val score = merged[candidate.key]?.score ?: 0.0
+                if (candidate.score <= score) continue
+                merged[candidate.key] = candidate
+                mass += candidate.score - score
+                respelled += candidate.key
+            }
+        }
+        return LanguageCandidates(isWord, known, mass, merged.values.sortedWith(SCORE_ORDER).take(k), respelled)
     }
 
     /**

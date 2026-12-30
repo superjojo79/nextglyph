@@ -8,8 +8,9 @@ import java.util.Locale
  * @property name nom du fichier (`fr-lexique.nglx`).
  * @property language code de langue (`fr`).
  * @property caseless ses formes sont des orthographes sans casse (voir [LexiconSet]).
+ * @property tag étiquette BCP 47 écrite dans le fichier (`en-GB` pour la variante britannique).
  */
-data class LexiconFile(val name: String, val language: String, val caseless: Boolean = false) {
+data class LexiconFile(val name: String, val language: String, val caseless: Boolean = false, val tag: String = language) {
     /** Nom sans l'extension `.nglx` : nom de la liste de mots correspondante (`fr-lexique.tsv`). */
     val baseName: String get() = name.removeSuffix(EXTENSION)
 
@@ -46,6 +47,18 @@ object LexiconLanguage {
 
     /** Nombre maximal de langues actives en même temps (réglage « Langues », §10.6). */
     const val MAX_ACTIVE: Int = 3
+
+    /**
+     * Lexique de l'anglais britannique (issue #81) : il remplace `en.nglx`, la langue restant `en`. Il n'est pas
+     * dans [ALL_FILES] : la liste de fichiers des paquets signés (§10.7) est fermée, il vient toujours de l'APK.
+     */
+    val BRITISH_ENGLISH_FILE: LexiconFile = LexiconFile("en-GB.nglx", ENGLISH, tag = "en-GB")
+
+    /** Table des graphies américaine → britannique ([SpellingVariants]), embarquée avec [BRITISH_ENGLISH_FILE]. */
+    const val BRITISH_SPELLINGS: String = "en-GB.variants.tsv"
+
+    /** Graphies en `-ize` admises en anglais britannique ([AcceptedSpellings]), embarquées avec [BRITISH_ENGLISH_FILE]. */
+    const val BRITISH_ACCEPTED: String = "en-GB.accepted.tsv"
 
     /** Vrai si [language] est dans l'APK, faux si elle vient d'un paquet de langue. */
     fun isEmbedded(language: String): Boolean = language in EMBEDDED

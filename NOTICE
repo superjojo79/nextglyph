@@ -69,6 +69,9 @@ OpenTaal Dutch word list (commit b250510)
 Tatoeba-derived English frequencies are distributed in en.nglx together with
 the SCOWL word list (see the Tatoeba entry below). Tatoeba-derived next-word
 models (word-sequence statistics) are distributed in fr.ngrm and en.ngrm.
+Training sentences selected from Tatoeba are distributed in
+ime/src/main/assets/training/fr.tsv, en.tsv, es.tsv and nl.tsv
+(with apostrophes and spaces normalized).
 
 SCOWL 2020.12.07 (pre-expanded word lists, sizes 10 to 70 used)
   https://wordlist.aspell.net/ , https://sourceforge.net/projects/wordlist/
@@ -78,14 +81,84 @@ SCOWL 2020.12.07 (pre-expanded word lists, sizes 10 to 70 used)
   copies and that both that copyright notice and this permission notice appear
   in supporting documentation").
 
-Tatoeba sentences (not distributed; English frequency counts derived from them
-are part of en.nglx, and French and English word-sequence statistics derived
-from them are the next-word models fr.ngrm and en.ngrm)
+  Accent information was taken from the UK Advanced Cryptics Dictionary
+  (UKACD), Copyright (c) J Ross Beresford 1993-1999, All Rights Reserved. The
+  UKACD word list itself (SCOWL sizes 80 and 95) is not used.
+
+  The British and American word lists were created with the VarCon package:
+  Copyright 2000-2016 by Kevin Atkinson and Copyright 2016 by Benjamin Titze,
+  under the same permission notice.
+
+  The inflections were derived with the help of the WordNet database, which is
+  under the following copyright:
+
+  This software and database is being provided to you, the LICENSEE, by
+  Princeton University under the following license.  By obtaining, using
+  and/or copying this software and database, you agree that you have read,
+  understood, and will comply with these terms and conditions.:
+
+  Permission to use, copy, modify and distribute this software and database and
+  its documentation for any purpose and without fee or royalty is hereby
+  granted, provided that you agree to comply with the following copyright
+  notice and statements, including the disclaimer, and that the same appear on
+  ALL copies of the software, database and documentation, including
+  modifications that you make for internal use or for distribution.
+
+  WordNet 1.6 Copyright 1997 by Princeton University.  All rights reserved.
+
+  THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES
+  NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED.  BY WAY OF EXAMPLE, BUT
+  NOT LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES
+  OF MERCHANT- ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF
+  THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD
+  PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+  The name of Princeton University or Princeton may not be used in advertising
+  or publicity pertaining to distribution of the software and/or database.
+  Title to copyright in this software, database and any associated
+  documentation shall at all times remain with Princeton University and
+  LICENSEE agrees to preserve same.
+
+  Since the original word lists come from the Ispell distribution:
+
+  Copyright 1993, Geoff Kuenning, Granada Hills, CA. All rights reserved.
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+  3. All modifications to the source code must be clearly marked as such.
+     Binary redistributions based on modified source code must be clearly
+     marked as modified versions in the documentation and/or other materials
+     provided with the distribution.
+  (clause 4 removed with permission from Geoff Kuenning)
+  5. The name of Geoff Kuenning may not be used to endorse or promote products
+     derived from this software without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED BY GEOFF KUENNING AND CONTRIBUTORS ``AS IS'' AND
+  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL GEOFF KUENNING OR CONTRIBUTORS BE LIABLE FOR
+  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Tatoeba sentences (English frequency counts derived from them are part of
+en.nglx; French and English word-sequence statistics derived from them are
+the next-word models fr.ngrm and en.ngrm; and 200 sentences per language
+selected for the training screen are distributed in
+ime/src/main/assets/training/*.tsv)
   Sentences by the contributors of Tatoeba, https://tatoeba.org/
   License: Creative Commons Attribution 2.0 France
   https://creativecommons.org/licenses/by/2.0/fr/
-  Changes: words counted, word sequences counted and pruned, conversion to a
-  binary format.
+  Changes: derived data only (words counted, word sequences counted and
+  pruned, conversion to a binary format); the training sentences themselves
+  are reproduced with apostrophes and spaces normalized, only selected and
+  ordered.
 
 unicode-emoji-json 0.9.0 (emoji list, ime/src/main/assets/emoji.txt)
   Copyright (c) 2019 Mu-An Chiou, https://github.com/muan/unicode-emoji-json

@@ -182,6 +182,19 @@ class ExtremeTapLearnerTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `une lettre qui a atteint le nombre maximal d'échantillons n'en reçoit plus`() {
+            stage('a')
+            stage('a')
+            stage('b')
+
+            assertThat(learner.confirm("aab", model, settings, maxSamples = 1)).isEqualTo(2)
+            assertThat(model.sampleCount('a')).isEqualTo(1)
+            stage('a')
+            assertThat(learner.confirm("a", model, settings, maxSamples = 1)).isZero()
+            assertThat(learner.size).isZero()
+        }
+
+        @Test
         fun `deux lettres qui diffèrent sont acceptées, trois ne le sont plus`() {
             stage('a', decoded = 'b')
             stage('b', decoded = 'c')

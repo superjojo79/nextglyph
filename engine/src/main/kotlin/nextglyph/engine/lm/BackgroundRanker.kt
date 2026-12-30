@@ -1,5 +1,6 @@
 package nextglyph.engine.lm
 
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.predict.Candidate
 import nextglyph.engine.predict.CandidateRanker
 import java.util.concurrent.Executor
@@ -99,12 +100,17 @@ class BackgroundRanker(
     }
 
     companion object {
-        /** Reclasseur neuronal en arrière-plan avec le modèle [model]. */
-        fun neural(model: NeuralLm, worker: Executor, deliver: (() -> Unit) -> Unit): BackgroundRanker {
+        /** Reclasseur neuronal en arrière-plan avec le modèle [model] (voir [NeuralReranker] pour [spelling]). */
+        fun neural(
+            model: NeuralLm,
+            worker: Executor,
+            deliver: (() -> Unit) -> Unit,
+            spelling: SpellingVariants? = null,
+        ): BackgroundRanker {
             // Propre au fil de calcul : le contexte n'est lu qu'une fois pour toutes les lettres d'un mot.
             var last: Pair<String, NeuralReranker>? = null
             fun reranker(context: String): NeuralReranker {
-                val known = last?.takeIf { it.first == context } ?: (context to NeuralReranker(model, context))
+                val known = last?.takeIf { it.first == context } ?: (context to NeuralReranker(model, context, spelling = spelling))
                 last = known
                 return known.second
             }

@@ -31,12 +31,30 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.test {
-    useJUnitPlatform()
+tasks.withType<Test>().configureEach {
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+}
+
+// Les tests marqués « lexicons » lisent les lexiques construits : ils ne tournent qu'après buildLexicons.
+tasks.test {
+    useJUnitPlatform { excludeTags("lexicons") }
+}
+
+val lexiconTest = tasks.register<Test>("lexiconTest") {
+    group = "verification"
+    description = "Tests du vrai moteur sur les lexiques construits."
+    dependsOn("buildLexicons")
+    inputs.dir(layout.buildDirectory.dir("lexicons"))
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("lexicons") }
+}
+
+tasks.check {
+    dependsOn(lexiconTest)
 }
 
 // Télécharge les données linguistiques listées dans data/sources.json vers build/data/,
@@ -73,13 +91,41 @@ tasks.register<JavaExec>("buildWordLists") {
     outputs.upToDateWhen { false }
 }
 
+// Phrases d'entraînement (issue #107) : 200 phrases par langue (fr, en, es, nl) choisies dans le
+// corpus Tatoeba pour couvrir les lettres rares et les paires voisines des grilles AZERTY, QWERTY
+// et alphabétique du mode extrême (géométrie du moteur). Écrit les fichiers versionnés
+// ime/src/main/assets/training/<langue>.tsv et imprime le rapport de couverture ; déterministe.
+tasks.register<JavaExec>("buildTrainingPhrases") {
+    group = "data"
+    description = "Sélectionne 200 phrases d'entraînement par langue (ime/src/main/assets/training)."
+    dependsOn("buildWordLists")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.training.BuildTrainingPhrasesMainKt")
+    // Quatre corpus Tatoeba (dont l'anglais, environ 2 millions de phrases) passent en mémoire.
+    maxHeapSize = "3g"
+    args(
+        layout.projectDirectory.file("data/sources.json").asFile.path,
+        layout.buildDirectory.dir("data").get().asFile.path,
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.projectDirectory.dir("../ime/src/main/assets/training").asFile.path,
+    )
+    outputs.upToDateWhen { false }
+}
+
 pitest {
     pitestVersion.set(libs.versions.pitest.core)
     junit5PluginVersion.set(libs.versions.pitest.junit5)
     targetClasses.set(listOf("nextglyph.tools.*"))
     // Point d'entrée sans logique (délègue à FetchDataCli) et contrôle de convention.
-    excludedClasses.set(listOf("nextglyph.tools.data.FetchDataMainKt", "nextglyph.tools.wordlists.BuildWordListsMainKt"))
-    excludedTestClasses.set(listOf("nextglyph.tools.TestConventionTest"))
+    excludedClasses.set(
+        listOf(
+            "nextglyph.tools.data.FetchDataMainKt",
+            "nextglyph.tools.wordlists.BuildWordListsMainKt",
+            "nextglyph.tools.training.BuildTrainingPhrasesMainKt",
+        ),
+    )
+    // BritishRealDataTest lit les lexiques construits, absents du job de mutation.
+    excludedTestClasses.set(listOf("nextglyph.tools.TestConventionTest", "nextglyph.tools.wordlists.BritishRealDataTest*"))
     mutators.set(listOf("STRONGER"))
     // Évite les mutants inutiles sur les vérifications de nullité générées par Kotlin.
     avoidCallsTo.set(listOf("kotlin.jvm.internal"))
@@ -699,6 +745,31 @@ pitest {
     excludedClasses.addAll("nextglyph.tools.lm.JudgeAnalysis*", "nextglyph.tools.lm.Counts*", "nextglyph.tools.lm.Measures*")
 }
 
+// Mesure GB1 (issue #81) : variante britannique contre américaine, -PbritishSentences=<N> par groupe (défaut 1 500).
+tasks.register<JavaExec>("analyzeBritish") {
+    group = "data"
+    description = "Mesure GB1 : effet de la variante britannique de l'anglais."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.AnalyzeBritishMainKt")
+    maxHeapSize = "2g"
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("wordlists").get().asFile.path,
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("data/scowl-2020.12.07.tar.gz").get().asFile.path,
+            layout.buildDirectory.file("analysis/GB1-results.md").get().asFile.path,
+            providers.gradleProperty("britishSentences").orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    // Outil de mesure hors ligne (rapport GB1), non livré.
+    excludedClasses.addAll("nextglyph.tools.analysis.AnalyzeBritishMainKt*", "nextglyph.tools.analysis.Tally")
+}
 // ---------------------------------------------------------------------------
 // Découpage de PIT en deux lots pour la CI (-PpitShard=analyses|reste), chacun sur sa machine. Sans la propriété,
 // PIT mute tout le module et applique ses seuils. Avec elle, les seuils ne sont pas vérifiés par lot : la CI les

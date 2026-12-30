@@ -861,3 +861,78 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 **Limites.** Utilisateur simulé, aucun essai sur téléphone.
 
 **Alternative écartée.** Laisser le décodeur corriger seul au-delà de 0,999999 : environ un tiers de fautes corrigées en plus, mais critère dépassé à 4 réglages sur 12 sur le troisième échantillon.
+## 2026-12-30 — Variante britannique de l'anglais (#81)
+
+**Choix.** `en` reste une seule langue ; la variante ne change que le fichier de lexique (`en-GB.nglx`, APK). Deux tables déduites des listes SCOWL l'accompagnent : `en-GB.variants.tsv` (réécriture de lettres ; fréquences et traduction des modèles de mot suivant et neuronal) et `en-GB.accepted.tsv` (graphies justes mais non proposées : `-ize`, `judgment`, `gray`). Le format des paquets signés ne change pas.
+
+**Variante par défaut.** Américain pour `en` sans région, `en-US` et ses territoires, `en-CA`, `en-PH` ; britannique pour toute autre région anglophone, `en-001`, `en-150` et `en-BE` compris.
+
+**Graphies admises.** Une graphie juste au Royaume-Uni n'est jamais corrigée en un autre mot ; la forme en `-ise` reste proposée, et une faute dans un mot en `z` va vers elle. Toute graphie américaine appariée tapée juste (`gray`, `armor`, `airplane`) est gardée telle quelle, sans être proposée : ne l'admettre que pour les noms la faisait changer en un autre mot (`armor` → `armorial`, `centered` → `entered`). Conséquence acceptée : `armor` ne devient plus seul `armour`, qui est offert dans la barre. Un mot à majuscule qui est un nom connu n'est traduit dans aucun sens (`Matt`, `Tyre`).
+
+**Alternatives écartées.** Modèles `.ngrm`/`.nglm` britanniques : le corpus britannique est trop mince et l'APK grossirait. Table VarCon complète : absente de l'archive, ce serait une nouvelle source. Ajouter `en-GB.nglx` aux paquets : la liste de fichiers est fermée, les applications déjà installées refuseraient le paquet. Mettre les graphies admises dans le lexique à basse fréquence : elles seraient proposées et pèseraient sur les corrections.
+
+**Conséquence.** L'appariement est partiel et le lexique britannique ne suit pas les mises à jour de dictionnaires. Mesures : `docs/analysis/GB1-anglais-britannique.md`.
+## 2026-12-30 — Écran d'entraînement et calibration plafonnée (#107)
+
+### Contexte
+
+L'issue #107 demande un écran de recopie avec le vrai clavier, sur les trois dispositions, dont les frappes aident le démarrage à froid sans prendre le pas sur la frappe naturelle.
+
+### Décision
+
+- **Champ piloté par `privateImeOptions`**, accepté seulement si le paquet du champ et l'UID de l'application affichée sont les nôtres. Aucun réglage n'est modifié. Écarté : changer temporairement les réglages (à restaurer après un arrêt brutal).
+- **Profil incognito dans ce champ** (`InputProfile.forTraining`), la disposition restant choisie avec le profil d'origine : tout ce qui apprend ou compte se ferme d'un coup.
+- **Pas de `NO_SUGGESTIONS`** sur le champ, qui ferait sortir du mode extrême ; le soulignement du correcteur est coupé par la vue.
+- **Plafond de 20 frappes par touche** (le poids a priori du modèle spatial). Au-delà, naturelles ou non, l'entraînement n'ajoute rien.
+
+### Mesures
+
+Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, sans modèle de langue : 40 utilisateurs, 100 frappes recopiées par lettre, 40 frappes d'évaluation par lettre (code de `TrainingCapSimulationTest`, valeurs affichées par une impression temporaire, `gradlew :engine:test --tests nextglyph.engine.training.TrainingCapSimulationTest*`). Part de lettres fausses, en %, à froid / après 20 / 100 / 300 frappes naturelles par lettre :
+
+| Plafond | Recopie fidèle | Recopie au biais inversé (pire cas) | Recopie sans biais |
+|---|---|---|---|
+| sans entraînement | 12,06 / 9,41 / 7,99 / 7,55 | 12,06 / 9,41 / 7,99 / 7,55 | 12,06 / 9,41 / 7,99 / 7,55 |
+| 10 | 9,93 / 8,83 / 7,90 / 7,55 | 15,17 / 11,06 / 8,42 / 7,72 | 12,10 / 9,78 / 8,13 / 7,62 |
+| **20** | 9,04 / 8,48 / 7,86 / 7,53 | 16,95 / 12,51 / 8,93 / 7,89 | 12,18 / 10,19 / 8,30 / 7,70 |
+| 40 | 8,41 / 8,19 / 7,76 / 7,53 | 19,05 / 14,70 / 9,99 / 8,29 | 12,18 / 10,64 / 8,69 / 7,86 |
+| 80 | 7,99 / 7,91 / 7,72 / 7,56 | 20,67 / 17,17 / 11,84 / 9,01 | 12,21 / 11,08 / 9,23 / 8,18 |
+| aucun | 7,94 / 7,86 / 7,78 / 7,55 | 20,86 / 17,45 / 12,07 / 9,14 | 12,20 / 11,21 / 9,40 / 8,26 |
+
+À froid, 20 garde 73 % du gain d'une recopie fidèle sans plafond (10 n'en garde que 52 %). Le prix : une recopie qui ne ressemble pas à la frappe habituelle coûte, au pire, 4,9 points à froid (8,8 sans plafond), 0,9 après 100 frappes naturelles par lettre et 0,3 après 300 ; une recopie soignée, sans le biais habituel, coûte 0,8 point après 20. Ces chiffres comparent des plafonds : ils ne mesurent pas un gain sur une personne réelle.
+
+### Limites
+
+- Aucune mesure sur téléphone ; écran essayé sur émulateur seulement.
+- Collage : le clavier n'a plus d'outil d'insertion dans ce champ et le champ refuse le collage ; en dernier recours, tout changement ajoutant deux lettres ou chiffres d'un coup invalide la phrase. Écarté : un seuil plus haut, qui laisserait passer les mots courts. Une saisie qui écrit plusieurs lettres à la fois (dictée d'un autre service) est refusée de même.
+
+## 2026-12-30 — Entraînement : ce que la mesure retient ou refuse (#107, revue)
+
+- **Erreurs corrigées** : comptées comme la baisse de la distance entre le texte et le début de la phrase attendue, pas caractère par caractère, pour qu'une lettre insérée au milieu ne fasse pas recompter les fautes qui la suivent. Les fautes créées en effaçant des lettres justes au milieu du texte sont « pardonnées » quand on les répare.
+- **Pauses** : chaque intervalle entre deux changements compte pour 5 s au plus (`TypingStats.PAUSE_MS`). À la différence des mesures de saisie (§15.4), l'intervalle est plafonné et non écarté.
+- **Phrase incomplète** : moins de la moitié tapée, la validation est refusée. Écarté : la compter avec ses erreurs, une validation d'un seul caractère n'ayant pas de durée et sortant donc du score.
+- **Disposition affichée** : le clavier dit s'il montre la disposition extrême ; sinon rien n'est compté et la phrase recommence.
+
+## 2026-12-30 — « Bats ton record » : ce qu'est un record, ce qui est gardé (#108)
+
+- **Un record est une course entière** : le temps par mot gardé est celui de la meilleure course, pas le minimum de chaque mot pris séparément. Le fantôme rejoue ainsi le rythme d'une seule course réelle, chaque mot étiré de la pénalité de cette course (un peu plus lent que le chronomètre d'alors s'il y avait des fautes), et la somme des mots suffit à comparer. Le joueur, lui, avance au temps brut : le bilan explique la pénalité. Écarté : les minima indépendants, qui donnent un fantôme jamais réalisé et demandent de stocker en plus le meilleur temps total.
+- **Temps net** : temps mesuré divisé par la part de frappes justes (équivalent, à phrase égale, à la vitesse × (1 − part d'erreurs) de l'entraînement). La même part s'applique à tous les mots. Une course bâclée puis corrigée ne gagne donc pas. Au-delà de 10 % d'erreurs, elle ne compte pas du tout.
+- **Arrêt automatique** quand le texte est juste, sans bouton « Valider » : un mot faux ne peut améliorer aucun temps.
+- **Pause** : plus de 5 s entre deux changements (`TypingStats.PAUSE_MS`), ou écran quitté, disqualifie la course au lieu de plafonner l'intervalle comme à l'entraînement. La lecture de la phrase avant la première lettre est libre.
+- **Rotation** : la course recommence, le clavier changeant de géométrie.
+- **Pas de date** : les records sont rangés par clé ; pas de série de jours ni d'historique. Le badge de l'alphabet se déduit des records existants, sans donnée de plus.
+- **Stockage** : une chaîne dans les préférences d'entraînement, déjà exclues des sauvegardes et vidées par « Effacer les données apprises ».
+- **Empreinte de la phrase** : chaque record porte le CRC-32 du texte. Un fichier de phrases révisé qui réutilise un numéro ne fait pas courir contre le temps d'un autre texte. Toute retouche, même de ponctuation, oublie le record : plus simple et plus sûr que de décider ce qui change la frappe. Les records périmés sont purgés à l'ouverture du jeu.
+- **AZERTY et QWERTY** entrent dans la clé, sauf en grille alphabétique : les temps d'un ordre des lettres ne disent rien de l'autre.
+- **Clavier physique refusé** dans le champ d'entraînement et de jeu, sur les seuls périphériques non virtuels : sans cela, un record « grille alphabétique » se taperait sur un clavier Bluetooth.
+- **Socle commun** : `PracticeActivity` porte le champ protégé, le choix du clavier et les règles de disposition, partagés par l'entraînement et le jeu.
+## Phrases d'entraînement : sélection gloutonne sur la couverture des touches (2026-12-30)
+
+**Constat.** L'écran d'entraînement (issue #107) fait recopier des phrases pour calibrer les frappes et mesurer la vitesse par disposition ; d'après NC2, l'entraînement ne sert qu'au démarrage à froid (une centaine de mots). L'ordre des phrases compte donc : les premières doivent couvrir le clavier au plus vite.
+
+**Décision.** 200 phrases par langue (fr, en, es, nl) tirées des corpus Tatoeba déjà gérés par `tools/` et versionnées dans `ime/src/main/assets/training/<langue>.tsv` (une ligne `identifiant<TAB>phrase`, ordre de sélection, CC BY 2.0 FR, attribution dans `NOTICE`). Sélection gloutonne : gain d'une phrase = 10 × somme des poids de rareté des lettres a–z nouvelles + 100 × nombre de paires de touches voisines nouvelles sur les trois grilles (AZERTY, QWERTY du moteur, grille alphabétique du mode extrême, géométrie lue dans `engine`, jamais copiée) ; poids de rareté = 100 + 900 × (fmax − f) / fmax sur la présence dans le bassin ; départage par plus petit identifiant ; bassin trié par identifiant. Voisinage : mêmes rangées aux rectangles qui se touchent, ou rangées adjacentes avec chevauchement horizontal strictement positif (ε = 10⁻⁴). Filtres structurels : 4 à 9 mots, 20 à 60 caractères, phrase complète, ponctuation simple, sans chiffre ni URL, sans nom propre probable (majuscule hors début de phrase, « I » anglais excepté), mots connus de la liste de la langue ; sujets sensibles (sexe, violence, insultes, mort, religion, politique) exclus par des listes de mots par langue dans le code (`BannedWords`) ; 60 phrases exclues après relecture manuelle, par identifiant motivé (`ExcludedSentences`). Anti quasi-doublons : un même mot d'au moins 4 lettres ne peut apparaître que dans 2 phrases choisies (`MAX_WORD_REPEATS`, repli déterministe si le bassin est épuisé). Le texte distribué est celui du corpus, apostrophes et espaces normalisées par `PhraseRules.clean`.
+
+**Mesure** (rapport complet : `docs/analysis/E1-phrases-entrainement.md`). Les 26 lettres sont couvertes dès les 10 premières phrases dans les quatre langues. Paires voisines couvertes après 10 / 50 / 200 phrases : fr 26→35/44 (AZERTY), en 28→40/44, es 22→26/44, nl 27→36/44 ; la couverture plafonne dès 50 phrases car les paires restantes n'apparaissent dans aucune phrase admissible (lettres rares de la langue) ou seulement dans des phrases bloquées par le plafond anti quasi-doublons, qui coûte au plus 2 paires sur les 50 premières mais environ 9 paires à 200 (fr AZERTY 44→35) : compromis assumé, les sessions réelles sont courtes. Deux exécutions de `:tools:buildTrainingPhrases` donnent des fichiers identiques octet pour octet.
+
+**Limites.** Le plafond des paires dépend du bassin filtré, pas de la sélection ; la rareté est mesurée sur la présence dans le bassin, pas dans la langue en général. Les filtres de mots interdits sont imparfaits par nature (formes fléchies manquantes) ; la relecture manuelle corrige ce qui passe entre les mailles, au prix d'une itération à chaque ajout de mot.
+
+**Alternatives écartées.** Tirage aléatoire pondéré (couverture des 10 premières phrases non garantie) ; sélection par programmation linéaire (dépendance nouvelle interdite, gain marginal) ; phrases synthétiques (hors licence Tatoeba, moins naturelles).

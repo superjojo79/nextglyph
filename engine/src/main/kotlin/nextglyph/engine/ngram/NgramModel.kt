@@ -1,6 +1,7 @@
 package nextglyph.engine.ngram
 
 import nextglyph.engine.lexicon.LexiconAlphabet
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.text.TextNormalizer
 import java.nio.ByteBuffer
 
@@ -30,6 +31,8 @@ class NgramModel private constructor(
     val trigramCount: Int,
     private val blobLength: Int,
     private val confusionLength: Int,
+    /** Graphies de l'utilisateur quand elles diffèrent de celles du corpus (anglais britannique, issue #81). */
+    private val spelling: SpellingVariants? = null,
 ) {
     private val wordOffsets = NgramFormat.FIXED_HEADER_SIZE + languageTag.length
     private val blob = wordOffsets + 4 * (vocabularySize + 1)
@@ -45,6 +48,15 @@ class NgramModel private constructor(
     private class ConfusionTable(val forms: List<String>, val entries: Int, val entryCount: Int) {
         val entrySize: Int get() = 2 + 2 * forms.size
     }
+
+    /**
+     * Vue de ce modèle (même tampon, rien n'est copié) pour une autre graphie que celle du corpus : les mots du
+     * contexte sont cherchés sous leur graphie américaine et les propositions rendues sous celle de [spelling].
+     */
+    fun withSpelling(spelling: SpellingVariants): NgramModel = NgramModel(
+        buffer, base, size, languageTag, vocabularySize, bigramCount, trigramContextCount, trigramCount,
+        blobLength, confusionLength, spelling,
+    )
 
     /** Taille du fichier en octets. */
     val sizeInBytes: Int get() = size
@@ -83,8 +95,18 @@ class NgramModel private constructor(
 
         return scores.entries
             .sortedWith(compareByDescending<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
+            .asSequence()
+            .mapNotNull { entry -> displayed(entry.key)?.let { NextWord(it, entry.value) } }
+            // Deux graphies du corpus peuvent donner la même forme : la mieux classée reste.
+            .distinctBy { it.text }
             .take(limit)
-            .map { NextWord(display(it.key), it.value) }
+            .toList()
+    }
+
+    /** Forme proposée pour le mot [id], ou `null` s'il n'existe pas dans la graphie de l'utilisateur. */
+    private fun displayed(id: Int): String? {
+        val word = display(id)
+        return if (spelling == null) word else spelling.localize(word)
     }
 
     /** Vrai si [word] (clé normalisée) est dans le vocabulaire. */
@@ -176,7 +198,7 @@ class NgramModel private constructor(
     private fun idOf(word: String): Int {
         if (word == START) return NgramFormat.START_ID
         val key = try {
-            TextNormalizer.normalize(word)
+            TextNormalizer.normalize(spelling?.toAmerican(word) ?: word)
         } catch (_: IllegalArgumentException) {
             return -1
         }
