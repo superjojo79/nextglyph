@@ -11,6 +11,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -88,6 +89,11 @@ import java.util.Locale
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import nextglyph.engine.training.KeyCells
+import nextglyph.engine.training.LanguageOverride
+import nextglyph.engine.training.TrainingFieldOptions
+import nextglyph.engine.training.TrainingTap
+import nextglyph.engine.training.forTraining
 
 /**
  * Service de méthode de saisie : câble la vue ([KeyboardView]) et l'éditeur du champ
@@ -146,6 +152,10 @@ class NextglyphInputMethodService : InputMethodService() {
 
     // Champ courant : clavier, comportement de la session et clé (paquet + id) pour le séparateur décimal.
     private var fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind)
+
+    /** Options du champ d'entraînement de l'application (issue #107), `null` partout ailleurs. */
+    private var training: TrainingFieldOptions? = null
+    private val languageOverride = LanguageOverride()
     private var field = SessionField.DEFAULT
     private var fieldKey = FieldKey("", 0)
     private var fieldInputType = 0
@@ -289,6 +299,7 @@ class NextglyphInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        if (::services.isInitialized) services.trainingExtremeShown = { null }
         clipboard?.removePrimaryClipChangedListener(clipListener)
         services.saveStats()
         services.saveHeatmap()
@@ -330,13 +341,20 @@ class NextglyphInputMethodService : InputMethodService() {
 
             override fun onLayerKey(key: Key, offset: TapOffset?) = settled { session.onLayerKey(key, offset) }
 
-            override fun onExtremeTap(tap: ExtremeTapInfo) = settled { session.onExtremeTap(tap) }
+            override fun onExtremeTap(tap: ExtremeTapInfo) = settled {
+                session.onExtremeTap(tap)
+                publishTrainingTap { TrainingTap.extreme(tap) }
+            }
+
+            override fun onLetterTap(geometry: KeyboardGeometry, x: Float, y: Float, letter: Char) = settled {
+                publishTrainingTap { TrainingTap.normal(KeyCells(geometry), x, y, letter) }
+            }
 
             override fun onPopup(action: PopupAction) = settled { runPopup(action) }
 
             private fun runPopup(action: PopupAction) = when (action) {
                 is PopupAction.Text -> onPopupText(action.text)
-                is PopupAction.LockLanguage -> session.lockLanguage(action.language)
+                is PopupAction.LockLanguage -> languageOverride.userLock(session, action.language)
                 PopupAction.CapsLock -> session.toggleCapsLock()
                 PopupAction.FreeLock -> session.onFreeKeyLongPress()
                 is PopupAction.ClassicLayout -> switchClassic(action.enabled)
@@ -456,9 +474,10 @@ class NextglyphInputMethodService : InputMethodService() {
         val keepClassic = restarting && fieldKeyboard.classic && key == fieldKey && info.inputType == fieldInputType
         fieldKey = key
         fieldInputType = info.inputType
+        setTraining(trainingOptions(info))
         val profile = InputProfileResolver.resolve(info.inputType, info.imeOptions, info.privateImeOptions, settings.ignoreNoSuggestions)
         val enter = EnterBehaviorResolver.resolve(info.imeOptions, info.inputType)
-        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
+        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind(), tools = training == null)
             .withClassic(keepClassic)
         pcModifiers.reset()
         showModifiers()
@@ -478,7 +497,10 @@ class NextglyphInputMethodService : InputMethodService() {
         glideTyper?.let { typer -> glideWorker?.execute(typer::forget) }
         session.onFinishInput()
         handler.removeCallbacks(save)
-        if (::services.isInitialized) services.learned.saveIfChanged()
+        if (::services.isInitialized) {
+            services.learned.saveIfChanged()
+            setTraining(null)
+        }
         super.onFinishInput()
     }
 
@@ -497,13 +519,23 @@ class NextglyphInputMethodService : InputMethodService() {
     /** Applique [fieldKeyboard] : comportement de la session, disposition et libellé de `↵`. */
     private fun startField(enter: EnterBehavior, selStart: Int, selEnd: Int) {
         glideQueue?.cancel()
-        field = SessionField(fieldKeyboard.profile, enter, settings.autocommit, settings.prudence, settings.nextWord)
+        // Champ d'entraînement : la disposition suit le profil d'origine, la session ne corrige et n'apprend rien.
+        val profile = fieldKeyboard.profile.let { if (training == null) it else it.forTraining() }
+        field = SessionField(profile, enter, settings.autocommit, settings.prudence, settings.nextWord)
+        session.textShortcuts = if (training == null) services.shortcuts.shortcuts else null
+        if (training != null) {
+            services.trainingLayout = fieldKeyboard.main.kind
+            services.trainingExtremeShown = { keyboardView?.takeIf { it.extremeShown }?.let { extremeKind() } }
+        }
         keyboardView?.let { view ->
             view.setKeyboard(fieldKeyboard, EnterKeyLabel.of(enter))
             view.resetAdaptation()
             view.adaptationAllowed = field.adaptation
         }
         session.onStartInput(field, selStart, selEnd)
+        applyExtremeLearning()
+        applyTrainingLanguage()
+        keyboardView?.reportLetterTaps = training?.let { it.calibrate && it.disposition.extremeKind == null } == true
         applyGlide()
     }
 
@@ -519,6 +551,8 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Échappatoire « Disposition classique » (§4) : bascule, ou retour à la disposition du champ. */
     private fun switchClassic(enabled: Boolean) {
+        // La disposition d'un champ d'entraînement est imposée : la mesure porte sur elle.
+        if (training != null) return
         val next = fieldKeyboard.withClassic(enabled)
         if (next === fieldKeyboard) return
         session.onFinishInput()
@@ -682,6 +716,7 @@ class NextglyphInputMethodService : InputMethodService() {
         resetLanguage = false
         session.setPredictors(stack, preferredLanguage().takeIf { it in stack.languages } ?: stack.languages.first())
         session.setNextWordModels(nextWordModels)
+        applyTrainingLanguage()
         rebuildGlideTyper()
         keyboardView?.let { view ->
             view.languages = stack.languages
@@ -708,7 +743,7 @@ class NextglyphInputMethodService : InputMethodService() {
             settings.extreme != previous.extreme || settings.extremeLayout != previous.extremeLayout
         ) {
             layoutKind = kind
-            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
+            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace(), extremeKind(), tools = training == null)
             session.onFinishInput()
             startField(field.enter, -1, -1)
         }
@@ -976,8 +1011,36 @@ class NextglyphInputMethodService : InputMethodService() {
         }
     }
 
-    /** Disposition du mode extrême (§5.15) si le réglage « Extrême (expérimental) » est actif, sinon `null`. */
-    private fun extremeKind(): ExtremeLayoutKind? = if (settings.extreme) settings.extremeLayout else null
+    /**
+     * Disposition du mode extrême (§5.15) : celle du champ d'entraînement, s'il y en a un (`null` pour le clavier
+     * normal), sinon celle des réglages si « Extrême (expérimental) » est actif.
+     */
+    private fun extremeKind(): ExtremeLayoutKind? {
+        training?.let { return it.disposition.extremeKind }
+        return if (settings.extreme) settings.extremeLayout else null
+    }
+
+    /**
+     * Options d'entraînement du champ (issue #107), acceptées seulement si le champ est celui de cette application :
+     * paquet annoncé **et** identifiant de processus appelant. Une autre application ne peut rien déclencher.
+     */
+    private fun trainingOptions(info: EditorInfo): TrainingFieldOptions? =
+        TrainingFieldOptions.accept(info.privateImeOptions, info.packageName, currentInputBinding?.uid, packageName, Process.myUid())
+
+    private fun setTraining(options: TrainingFieldOptions?) {
+        training = options
+        services.trainingField = options
+        if (options == null) services.trainingExtremeShown = { null }
+    }
+
+    private fun applyTrainingLanguage() {
+        languageOverride.apply(session, training?.language, session.predictor?.languages.orEmpty())
+    }
+
+    /** Frappe transmise à l'écran d'entraînement, seulement dans un champ qui calibre. */
+    private fun publishTrainingTap(tap: () -> TrainingTap) {
+        if (training?.calibrate == true) services.trainingTapListener?.invoke(tap())
+    }
 
     /** « Espace large » (§5.1) : réglage actif et écran d'au moins 400 dp de large. */
     private fun wideSpace(): Boolean =

@@ -19,6 +19,8 @@ TARGETS=(
   "ByteCodecFuzzTest readAtMostReturnsBoundedPrefix"
   "StoredStateFuzzTest arbitraryHeatmapNeverThrows"
   "StoredStateFuzzTest arbitraryCountersNeverThrow"
+  "StoredStateFuzzTest arbitraryTrainingResultsNeverThrow"
+  "StoredStateFuzzTest arbitraryGameRecordsNeverThrow"
 )
 
 selected=0

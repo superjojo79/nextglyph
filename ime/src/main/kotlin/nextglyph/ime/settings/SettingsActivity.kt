@@ -365,6 +365,8 @@ class SettingsActivity : Activity() {
         label(root, R.string.pref_touch_zones, R.string.pref_touch_zones_summary, R.string.pref_touch_zones_info)
         zonesSummary = text(root, "")
         button(root, R.string.pref_heatmap_open) { startActivity(Intent(this, HeatmapActivity::class.java)) }
+        label(root, R.string.pref_training, R.string.pref_training_summary, R.string.pref_training_info)
+        button(root, R.string.pref_training_open) { startActivity(Intent(this, TrainingActivity::class.java)) }
 
         section(root, R.string.pref_section_shortcuts, R.string.pref_section_shortcuts_summary, R.string.pref_section_shortcuts_info)
         shortcutsSummary = text(root, "")
@@ -744,6 +746,7 @@ class SettingsActivity : Activity() {
                 services.learned.clear()
                 services.allHeatmaps.forEach { it.resetDensity() }
                 services.saveHeatmap()
+                services.clearTraining()
                 updateLearnedSummary()
                 Toast.makeText(this, R.string.clear_done, Toast.LENGTH_SHORT).show()
             }

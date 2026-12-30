@@ -184,6 +184,21 @@ class KeyHeatmap {
         private const val SEPARATOR = ";"
         private const val FIELD = ","
 
+        /**
+         * Carte sans densité, pour dessiner des parts d'erreurs déjà comptées par lettre (résultats d'entraînement,
+         * issue #107) : [taps] et [errors], 26 valeurs positives, `a` à `z`.
+         *
+         * @throws IllegalArgumentException si un tableau n'a pas 26 valeurs ou en contient une négative.
+         */
+        fun ofLetterCounts(taps: IntArray, errors: IntArray): KeyHeatmap {
+            require(taps.size == LETTERS && errors.size == LETTERS) { "Il faut $LETTERS valeurs par tableau." }
+            require(taps.all { it >= 0 } && errors.all { it >= 0 }) { "Les compteurs doivent être positifs ou nuls." }
+            val map = KeyHeatmap()
+            taps.copyInto(map.taps)
+            errors.copyInto(map.errors)
+            return map
+        }
+
         /** Lit une forme enregistrée ; tolérante : absente, d'une autre version, abîmée ou incohérente, donne une carte vide. */
         fun parse(stored: String?): KeyHeatmap {
             val map = KeyHeatmap()

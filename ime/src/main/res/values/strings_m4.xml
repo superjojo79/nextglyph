@@ -80,7 +80,7 @@
     <string name="pref_export">Export dictionary (TSV)</string>
     <string name="pref_import">Import a dictionary (TSV)</string>
     <string name="pref_clear">Erase learned data</string>
-    <string name="clear_confirm">Learned words, rejected corrections and the typing model will be erased. This cannot be undone.</string>
+    <string name="clear_confirm">Learned words, rejected corrections, the typing model, training results, game records and badges will be erased. This cannot be undone.</string>
     <string name="clear_action">Erase</string>
     <string name="clear_done">Learned data erased.</string>
     <string name="export_done">Dictionary exported.</string>

@@ -91,12 +91,39 @@ tasks.register<JavaExec>("buildWordLists") {
     outputs.upToDateWhen { false }
 }
 
+// Phrases d'entraînement (issue #107) : 200 phrases par langue (fr, en, es, nl) choisies dans le
+// corpus Tatoeba pour couvrir les lettres rares et les paires voisines des grilles AZERTY, QWERTY
+// et alphabétique du mode extrême (géométrie du moteur). Écrit les fichiers versionnés
+// ime/src/main/assets/training/<langue>.tsv et imprime le rapport de couverture ; déterministe.
+tasks.register<JavaExec>("buildTrainingPhrases") {
+    group = "data"
+    description = "Sélectionne 200 phrases d'entraînement par langue (ime/src/main/assets/training)."
+    dependsOn("buildWordLists")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.training.BuildTrainingPhrasesMainKt")
+    // Quatre corpus Tatoeba (dont l'anglais, environ 2 millions de phrases) passent en mémoire.
+    maxHeapSize = "3g"
+    args(
+        layout.projectDirectory.file("data/sources.json").asFile.path,
+        layout.buildDirectory.dir("data").get().asFile.path,
+        layout.buildDirectory.dir("wordlists").get().asFile.path,
+        layout.projectDirectory.dir("../ime/src/main/assets/training").asFile.path,
+    )
+    outputs.upToDateWhen { false }
+}
+
 pitest {
     pitestVersion.set(libs.versions.pitest.core)
     junit5PluginVersion.set(libs.versions.pitest.junit5)
     targetClasses.set(listOf("nextglyph.tools.*"))
     // Point d'entrée sans logique (délègue à FetchDataCli) et contrôle de convention.
-    excludedClasses.set(listOf("nextglyph.tools.data.FetchDataMainKt", "nextglyph.tools.wordlists.BuildWordListsMainKt"))
+    excludedClasses.set(
+        listOf(
+            "nextglyph.tools.data.FetchDataMainKt",
+            "nextglyph.tools.wordlists.BuildWordListsMainKt",
+            "nextglyph.tools.training.BuildTrainingPhrasesMainKt",
+        ),
+    )
     // BritishRealDataTest lit les lexiques construits, absents du job de mutation.
     excludedTestClasses.set(listOf("nextglyph.tools.TestConventionTest", "nextglyph.tools.wordlists.BritishRealDataTest*"))
     mutators.set(listOf("STRONGER"))

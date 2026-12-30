@@ -105,6 +105,16 @@ class StringResourcesTest {
         }
 
         @Test
+        fun `l'effacement des données apprises annonce l'entraînement, cité sous le vrai nom du bouton`() {
+            for ((languageTexts, word) in listOf(english to "training", french to "entraînement")) {
+                assertThat(languageTexts.getValue("clear_confirm").text).contains(word)
+                val button = languageTexts.getValue("pref_clear").text
+                val info = languageTexts.getValue("pref_training_info").text.replace('\u00A0', ' ')
+                assertThat(info).contains(button)
+            }
+        }
+
+        @Test
         fun `la description du bouton d'information porte le nom du réglage`() {
             assertThat(placeholders(english.getValue("pref_info_description").text)).containsExactly("%1\$s")
             assertThat(placeholders(french.getValue("pref_info_description").text)).containsExactly("%1\$s")

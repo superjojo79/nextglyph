@@ -881,6 +881,9 @@ class InputSession(
         }
     }
 
+    /** Langue verrouillée, ou `null` en mode automatique ou sans prédicteur. */
+    val lockedLanguage: String? get() = language?.locked
+
     /** Menu de l'espace : verrouille [code], ou revient au mode automatique si `null` (§10.6). */
     fun lockLanguage(code: String?) {
         val current = language ?: return
@@ -1336,10 +1339,22 @@ class InputSession(
                 else -> bar(p, following)
             }
             if (offered != null) nextWordBar = false
-            val sign = if (predictor != null && p != null) predictor.contextSign(p.word, before, lang!!) else KeyboardState.DEFAULT_SIGN
+            val sign = dynamicSign(before, p?.word)
             KeyboardState(bar, p?.spaceLabel?.let { "$SPACE_SYMBOL $it" }, languageLabel(lang), shift, prefix, languageVersion, free.mode, sign, contextSigns())
         }
         onStateChanged?.invoke(state)
+    }
+
+    /**
+     * Signe de la touche dynamique (§5.15), dès qu'un prédicteur existe : un champ d'entraînement (§5.17) ne propose
+     * rien mais garde l'apostrophe après une élision. [typed] : mot en cours déjà lu par la prédiction.
+     */
+    private fun dynamicSign(before: CharSequence?, typed: String?): String {
+        val lang = language ?: return KeyboardState.DEFAULT_SIGN
+        if (selectionLength > 0) return KeyboardState.DEFAULT_SIGN
+        val predictor = predictorFor(before) ?: return KeyboardState.DEFAULT_SIGN
+        val word = typed ?: WordPrefix.currentWord(before, 0, elisionLanguage()).orEmpty()
+        return predictor.contextSign(word, before, lang)
     }
 
     /** Signes du menu de la touche dynamique (§5.15) : les plus utilisés d'abord, sauf en incognito. */

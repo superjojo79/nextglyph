@@ -28,7 +28,7 @@ done < engine/build/fuzz-classpath.txt
 runtime=${runtime#:}
 
 for target in Lexicon NgramModel LearnedDataBytes LearnedDataSections LearnedDataStream \
-              ByteReader ReadAtMost Heatmap Counters; do
+              ByteReader ReadAtMost Heatmap Counters TrainingResults GameRecords; do
   launcher="$OUT/$target"
   cat > "$launcher" <<LAUNCHER
 #!/bin/bash
