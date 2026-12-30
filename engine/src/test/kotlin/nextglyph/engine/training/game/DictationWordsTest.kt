@@ -64,6 +64,18 @@ class DictationWordsTest {
         }
 
         @Test
+        fun `un accord que rien ne fait entendre n'est pas dicte`() {
+            fun dictated(id: Long, text: String, language: String = "fr") =
+                DictationWords.candidates(TrainingSentence(id, text), language).map { it.word }
+
+            assertThat(dictated(3459, "Tu m'as trouvée où personne ne cherchait.")).contains("personne").doesNotContain("trouvée")
+            assertThat(dictated(3177, "Quand je me suis réveillé j'étais triste.")).contains("triste").doesNotContain("réveillé")
+            // Le mot reste dictable dans une autre phrase, et sous le même numéro dans une autre langue.
+            assertThat(dictated(1, "Tu l'as trouvée hier.")).contains("trouvée")
+            assertThat(dictated(3459, "Tu as trouvee hier.", "nl")).contains("trouvee")
+        }
+
+        @Test
         fun `les homophones sont propres a la langue`() {
             assertThat(words("Put it over there now.", "en")).containsExactly("over")
             assertThat(words("Put it over there now.", "fr")).containsExactly("over", "there")

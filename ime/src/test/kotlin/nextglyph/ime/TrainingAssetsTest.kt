@@ -55,6 +55,18 @@ class TrainingAssetsTest {
                 assertThat(TrainingSentences.parse(content)).describedAs(language).hasSize(lines)
             }
         }
+
+        @Test
+        fun `les accords inaudibles relevés dans le corpus français ne sont pas dictés`() {
+            val sentences = TrainingSentences.parse(content("fr")).associateBy { it.id }
+            // Numéros relevés à la main (DictationWords) : un changement du corpus doit faire relire la liste.
+            for ((id, word) in mapOf(3459L to "trouvée", 3177L to "réveillé")) {
+                val sentence = requireNotNull(sentences[id]) { "Phrase $id absente du corpus français." }
+
+                assertThat(sentence.text).contains(word)
+                assertThat(DictationWords.candidates(sentence, "fr").map { it.word }).doesNotContain(word)
+            }
+        }
     }
 
     @Nested
