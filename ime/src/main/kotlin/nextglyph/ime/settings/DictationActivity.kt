@@ -371,11 +371,14 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         typingBlock(typing(current), blocked)
         // Trois boutons et un très grand texte ne tiennent pas sur une ligne.
         if (resources.configuration.fontScale > LARGE_TEXT) actions.orientation = LinearLayout.VERTICAL
+        // En paysage, trois boutons l'un sous l'autre passent sous le clavier : les deux derniers vont côte à côte.
+        var last = actions
         if (blocked == null) {
             listen = button(actions, R.string.dictation_listen) { listenAgain() }
-            button(actions, R.string.dictation_skip) { skip() }
+            if (landscape) last = LinearLayout(this).also(actions::addView)
+            button(last, R.string.dictation_skip) { skip() }
         }
-        button(actions, R.string.training_quit) { quit() }
+        button(last, R.string.training_quit) { quit() }
         refresh(current)
         openKeyboard()
     }
