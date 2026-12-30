@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_english_variant">English variant</string>
+    <string name="pref_english_variant_summary">American or British spelling for English words.</string>
+    <string name="pref_english_variant_info">Chooses the English dictionary: American (color, realize, center) or British (colour, realise, centre). English remains a single language: your learned words are kept. By default it follows the system language (British for the United Kingdom, Ireland, Australia, New Zealand, South Africa and India). The British dictionary is always the one shipped with the app, even if you installed a newer dictionary package, and it does not know the -ize spellings.</string>
+    <string name="pref_english_variant_us">American (US)</string>
+    <string name="pref_english_variant_uk">British (UK)</string>
+</resources>

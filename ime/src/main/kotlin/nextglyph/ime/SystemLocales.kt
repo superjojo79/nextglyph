@@ -24,6 +24,9 @@ object SystemLocales {
             Resources.getSystem().configuration.locales
         }
 
+    /** Les balises BCP 47 des langues du système, la préférée d'abord. */
+    fun tags(context: Context): List<String> = list(context).let { locales -> List(locales.size()) { locales.get(it).toLanguageTag() } }
+
     /** La langue préférée du système, `null` si la liste est vide. */
     fun primary(context: Context): Locale? = list(context).let { if (it.isEmpty) null else it.get(0) }
 }

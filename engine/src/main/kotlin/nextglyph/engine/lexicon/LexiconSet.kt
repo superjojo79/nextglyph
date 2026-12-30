@@ -37,8 +37,13 @@ import java.util.Locale
  * Immuable et sans état : utilisable depuis plusieurs fils d'exécution comme [Lexicon].
  *
  * @param caseless membres de [members] dont les formes sont des orthographes sans casse.
+ * @param accepted graphies admises sans être proposées ([AcceptedSpellings]).
  */
-class LexiconSet(members: List<Lexicon>, caseless: Collection<Lexicon> = emptyList()) {
+class LexiconSet(
+    members: List<Lexicon>,
+    caseless: Collection<Lexicon> = emptyList(),
+    val accepted: AcceptedSpellings = AcceptedSpellings.NONE,
+) {
 
     /** Les lexiques fusionnés, dans l'ordre fourni. */
     val members: List<Lexicon> = members.toList()
@@ -67,7 +72,7 @@ class LexiconSet(members: List<Lexicon>, caseless: Collection<Lexicon> = emptyLi
     val totalMass: Double = members.sumOf { it.distribution("").totalMass }
 
     /** Un nouvel ensemble avec [lexicon] en plus (dictionnaire personnel, contacts). */
-    operator fun plus(lexicon: Lexicon): LexiconSet = LexiconSet(members + lexicon, caseless)
+    operator fun plus(lexicon: Lexicon): LexiconSet = LexiconSet(members + lexicon, caseless, accepted)
 
     /**
      * Distribution de la lettre suivant [prefix] dans le lexique union : masses additionnées
@@ -93,8 +98,13 @@ class LexiconSet(members: List<Lexicon>, caseless: Collection<Lexicon> = emptyLi
     /** Masse des mots commençant par [prefix], tous membres confondus (0 si inconnu) ; voir [Lexicon.prefixMass]. */
     fun prefixMass(prefix: String): Double = members.sumOf { it.prefixMass(prefix) }
 
-    /** Vrai si [key] est une clé (un mot) d'au moins un membre. */
-    fun containsKey(key: String): Boolean = members.any { it.displayForms(key).isNotEmpty() }
+    /** Vrai si [key] est une clé (un mot) d'au moins un membre, ou une graphie admise ([accepts]). */
+    fun containsKey(key: String): Boolean = hasForms(key) || accepts(key)
+
+    /** Vrai si [key] est une graphie admise, sans forme proposée ou dont la forme proposée est un mot d'un membre. */
+    fun accepts(key: String): Boolean = key in accepted && accepted.preferredOf(key)?.let(::hasForms) != false
+
+    private fun hasForms(key: String): Boolean = members.any { it.displayForms(key).isNotEmpty() }
 
     /**
      * Les formes d'affichage de la clé [key], fréquences additionnées entre membres, par

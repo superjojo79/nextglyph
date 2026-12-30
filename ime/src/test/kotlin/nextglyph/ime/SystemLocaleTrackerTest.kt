@@ -1,5 +1,6 @@
 package nextglyph.ime
 
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.ime.settings.KeyboardSettings
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -8,10 +9,10 @@ import java.util.Locale
 
 class SystemLocaleTrackerTest {
 
-    private val french = Locale.forLanguageTag("fr-FR")
-    private val english = Locale.forLanguageTag("en-US")
-    private val spanish = Locale.forLanguageTag("es-ES")
-    private val dutch = Locale.forLanguageTag("nl-NL")
+    private val french = listOf("fr-FR")
+    private val english = listOf("en-US")
+    private val spanish = listOf("es-ES")
+    private val dutch = listOf("nl-NL")
     private val settings = KeyboardSettings(languages = listOf("es", "nl"))
 
     @Nested
@@ -26,8 +27,22 @@ class SystemLocaleTrackerTest {
         }
 
         @Test
+        fun `la variante anglaise suit une locale anglaise secondaire`() {
+            val before = listOf("fr-FR", "en-US")
+            val after = listOf("fr-FR", "en-GB")
+            val tracker = SystemLocaleTracker(before)
+
+            val change = tracker.follow(after, KeyboardSettings(), null)
+
+            // La première langue ne bouge pas : le changement doit pourtant être signalé, pour recharger le lexique.
+            assertThat(change).isEqualTo(SystemLocaleChange(decimal = ',', startLanguageChanged = false))
+            assertThat(KeyboardSettings().englishVariantFor(before)).isEqualTo(EnglishVariant.US)
+            assertThat(KeyboardSettings().englishVariantFor(after)).isEqualTo(EnglishVariant.UK)
+        }
+
+        @Test
         fun `de l'espagnol au neerlandais, la langue de depart reste celle des reglages`() {
-            // Une langue de paquet n'est jamais choisie par la langue du systeme (LexiconLanguage.choose).
+            // Une langue de paquet n'est jamais choisie par la langue du système (LexiconLanguage.choose).
             val change = SystemLocaleTracker(spanish).follow(dutch, settings, null)
 
             assertThat(change).isEqualTo(SystemLocaleChange(decimal = ',', startLanguageChanged = false))
@@ -35,9 +50,9 @@ class SystemLocaleTrackerTest {
 
         @Test
         fun `le separateur decimal suit la region et non la seule langue`() {
-            val tracker = SystemLocaleTracker(Locale.forLanguageTag("fr-BE"))
+            val tracker = SystemLocaleTracker(listOf("fr-BE"))
 
-            val change = tracker.follow(Locale.forLanguageTag("fr-CH"), settings, null)
+            val change = tracker.follow(listOf("fr-CH"), settings, null)
 
             assertThat(change?.decimal).isEqualTo(DecimalSeparators.preferred(Locale.forLanguageTag("fr-CH")))
             assertThat(change?.startLanguageChanged).isFalse()
@@ -47,10 +62,10 @@ class SystemLocaleTrackerTest {
     @Nested
     inner class ErrorCases {
         @Test
-        fun `une locale inchangee ne demande rien`() {
+        fun `une liste inchangee ne demande rien`() {
             val tracker = SystemLocaleTracker(spanish)
 
-            assertThat(tracker.follow(Locale.forLanguageTag("es-ES"), settings, null)).isNull()
+            assertThat(tracker.follow(listOf("es-ES"), settings, null)).isNull()
         }
 
         @Test
@@ -69,7 +84,7 @@ class SystemLocaleTrackerTest {
         fun `sans locale au depart, la premiere connue est un changement, une seule fois`() {
             val tracker = SystemLocaleTracker()
 
-            assertThat(tracker.follow(null, settings, null)).isNull()
+            assertThat(tracker.follow(emptyList(), settings, null)).isNull()
             assertThat(tracker.follow(french, KeyboardSettings(), null)?.startLanguageChanged).isTrue()
             assertThat(tracker.follow(french, KeyboardSettings(), null)).isNull()
         }

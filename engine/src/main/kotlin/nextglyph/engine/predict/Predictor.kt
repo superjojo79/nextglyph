@@ -188,6 +188,7 @@ class Predictor(
         // Langue dominante et ses candidats : la barre leur réserve ses cases (§5.4).
         val dominantIndex = languages.indexOf(language.dominant)
         var dominantKeys = emptySet<String>()
+        val respelled = HashSet<String>()
         for (i in sets.indices) {
             val pi = weights[i]
             if (pi <= 0.0) continue
@@ -198,6 +199,7 @@ class Predictor(
             }
             if (i == dominantIndex) dominantKeys = found.top.mapTo(HashSet()) { it.key }
             isWord = isWord || found.isWord
+            respelled += found.respelled
             total += pi * found.total
             for (c in found.top) {
                 val previous = scores[c.key]
@@ -244,7 +246,9 @@ class Predictor(
         // sinon la correction du moteur. Sans frappes, sans mots à portée ou hors budget, le moteur décide.
         val engineFix = top != null && topEdit == null && !isCompletionOrSign(key, top.key)
         val alignedTaps = spatialTaps?.alignedTo(key)
-        val judged = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
+        // Un `z` voulu (graphie admise récrite) n'est pas une faute de position : le moteur garde la main.
+        val deliberate = top != null && top.key in respelled
+        val judged = if (settings.autocommitEnabled && !literal && !isWord && !deliberate && alignedTaps != null && (!dominant || engineFix)) {
             noisy.judge(key, alignedTaps, spatialTaps.spatial, context, weights)
         } else {
             null
@@ -307,7 +311,7 @@ class Predictor(
         val words = barWords(key, shown, scores.values, editsByKey.keys, dominantIndex, dominantKeys) {
             display(raw, it, active, activeWeights, sentenceSet)
         }
-        val bar = bar(raw, span, key, case, result, words, active, activeWeights, offered, elided)
+        val bar = bar(raw, span, key, case, result, words, active, activeWeights, offered, elided, sentenceSet)
         // Faute probable laissée telle quelle (correction retenue ou sous le seuil) : à ne pas apprendre aussitôt.
         val held = case == SpaceCase.LITERAL && verdict != null && (dominant || verdict.posterior >= HELD_POSTERIOR)
         return Prediction(raw, key, case, result, shown, bar, language.sentenceLanguage, span, held)
@@ -549,7 +553,7 @@ class Predictor(
     fun evidence(key: String, order: List<String> = languages): DoubleArray {
         val f = DoubleArray(order.size) { i ->
             val set = sets[languages.indexOf(order[i])]
-            set.displayForms(key).sumOf { it.frequency.toDouble() } / set.totalMass
+            set.displayForms(set.accepted.preferredOf(key) ?: key).sumOf { it.frequency.toDouble() } / set.totalMass
         }
         val sum = f.sum()
         if (sum > 0.0) for (i in f.indices) f[i] /= sum
@@ -745,6 +749,7 @@ class Predictor(
         activeWeights: List<Double>,
         offered: List<String>,
         elided: String?,
+        sentenceSet: LexiconSet,
     ): SuggestionBar {
         val list = ArrayList<Suggestion>(BAR_SIZE + 2)
         val seen = HashSet<String>()
@@ -758,13 +763,14 @@ class Predictor(
                 if (replaces) add(Suggestion(raw, isTyped = true))
                 if (elided != null) add(Suggestion(elided))
                 for (text in offered) add(Suggestion(text))
-                for (variant in variants(raw, key, active, activeWeights)) add(Suggestion(variant))
+                for (variant in variants(raw, key, active, activeWeights, sentenceSet)) add(Suggestion(variant))
             }
             SpaceCase.DOMINANT -> {
                 add(Suggestion(inserted, highlighted = true))
                 add(Suggestion(typed, isTyped = true))
             }
-            else -> Unit
+            // Sigle ou mot technique laissé tel quel (`ARMOR`) : la graphie de la variante reste proposée.
+            else -> preferredSpelling(raw, key, sentenceSet)?.let { add(Suggestion(it)) }
         }
         // La forme élidée (`j'`, `qu'`) vient avant les complétions : elle se tape ainsi d'un seul appui.
         if (elided != null) add(Suggestion(elided))
@@ -812,12 +818,13 @@ class Predictor(
 
     /**
      * Variantes d'un mot tapé, proposées dans la barre sans jamais être insérées automatiquement :
-     * ses autres formes d'affichage (`a` → `à`), l'élision française qu'il peut cacher (`jaime` →
+     * la forme proposée d'une graphie admise dans la langue de la phrase (`armor` → `armour`), ses autres formes d'affichage (`a` → `à`), l'élision française qu'il peut cacher (`jaime` →
      * `j'aime`) et les mots obtenus en insérant une apostrophe ou un trait d'union (`its` → `it's`,
      * `well` → `we'll`).
      */
-    private fun variants(raw: String, key: String, active: List<LexiconSet>, activeWeights: List<Double>): List<String> {
+    private fun variants(raw: String, key: String, active: List<LexiconSet>, activeWeights: List<Double>, sentenceSet: LexiconSet): List<String> {
         val result = ArrayList<String>()
+        preferredSpelling(raw, key, sentenceSet)?.let { result += it }
         for (set in active) {
             for (entry in set.displayForms(key)) {
                 if (DisplayForms.isPlausibleCase(entry.form)) result += DisplayForms.applyTypedCase(entry.form, raw)
@@ -840,6 +847,14 @@ class Predictor(
             }
         }
         return result
+    }
+
+    /** Forme proposée par [set] pour la graphie admise de clé [key], dans la casse de [raw] ; `null` sans elle. */
+    private fun preferredSpelling(raw: String, key: String, set: LexiconSet): String? {
+        val preferred = set.accepted.preferredOf(key) ?: return null
+        val forms = set.displayForms(preferred)
+        val form = forms.firstOrNull { it.form == preferred } ?: forms.maxByOrNull { it.frequency }
+        return form?.let { DisplayForms.applyTypedCase(it.form, raw) }
     }
 
     private fun observedKeys(text: String): List<String> {
