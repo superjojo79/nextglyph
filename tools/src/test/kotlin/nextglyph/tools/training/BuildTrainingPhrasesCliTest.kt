@@ -4,6 +4,7 @@ import nextglyph.tools.wordlists.Language
 import nextglyph.tools.wordlists.WordFilter
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -48,11 +49,20 @@ class BuildTrainingPhrasesCliTest {
         dataDir = Files.createDirectories(temp.resolve("data"))
         wordlistsDir = Files.createDirectories(temp.resolve("wordlists"))
         outputDir = temp.resolve("output")
-        val sources = StringBuilder()
         for (language in listOf(Language.FR, Language.EN, Language.ES, Language.NL)) {
             val fileName = "${language.code}-sentences.tsv.bz2"
             writeBzip2(dataDir.resolve(fileName), validSentences(language, PhraseRules.PHRASES_PER_LANGUAGE + 40), language)
             writeWordList(wordlistsDir.resolve("${language.code}.tsv"), vocabulary.getValue(language))
+        }
+        manifest = temp.resolve("sources.json")
+        writeManifest(Language.FR, Language.EN, Language.ES, Language.NL)
+    }
+
+    /** Écrit le manifeste des sources Tatoeba des langues données. */
+    private fun writeManifest(vararg languages: Language) {
+        val sources = StringBuilder()
+        for (language in languages) {
+            val fileName = "${language.code}-sentences.tsv.bz2"
             if (sources.isNotEmpty()) sources.append(",")
             sources.append(
                 "{\"id\":\"tatoeba-${language.tatoebaCode}-sentences\",\"language\":\"${language.code}\",\"need\":\"c\"," +
@@ -60,7 +70,6 @@ class BuildTrainingPhrasesCliTest {
                     "\"size\":1,\"license\":\"CC BY 2.0 FR\"}",
             )
         }
-        manifest = temp.resolve("sources.json")
         Files.writeString(manifest, "{\"sources\":[$sources]}", Charsets.UTF_8)
     }
 
@@ -113,6 +122,42 @@ class BuildTrainingPhrasesCliTest {
                     .isEqualTo(String(first.getValue(key), Charsets.UTF_8))
             }
         }
+
+        @Test
+        fun `le rapport donne la couverture par langue, grille et palier`() {
+            val out = log()
+
+            BuildTrainingPhrasesCli.run(args(), out.stream, err().stream)
+
+            val text = out.text()
+            assertThat(text).contains("Couverture des lettres a-z (sur 26) :")
+            assertThat(text).contains("Paires de lettres voisines couvertes (sur le total de la grille) :")
+            // Deux lignes vides séparent les deux tableaux du reste de la sortie,
+            // plus l'élément vide final dû au dernier retour à la ligne.
+            assertThat(text.split(Regex("\r?\n")).count { it.isEmpty() }).isEqualTo(3)
+            assertThat(text).contains("| langue | 10 phrases | 50 phrases | 200 phrases |")
+            assertThat(text).contains("|---| --- | --- | --- |")
+            assertThat(text).contains("| langue | grille | 10 phrases | 50 phrases | 200 phrases |")
+            assertThat(text).contains("|---|---| --- | --- | --- |")
+            for (code in listOf("fr", "en", "es", "nl")) {
+                assertThat(text).containsPattern("\\| $code \\| \\d+/26 \\| \\d+/26 \\| \\d+/26 \\|")
+                assertThat(text).containsPattern("\\| $code \\| azerty \\| \\d+/\\d+ \\| \\d+/\\d+ \\| \\d+/\\d+ \\|")
+                assertThat(text).containsPattern("\\| $code \\| alphabetique \\| \\d+/\\d+ \\| \\d+/\\d+ \\| \\d+/\\d+ \\|")
+            }
+        }
+
+        @Test
+        fun `la progression par langue est tracée sur la sortie`() {
+            val out = log()
+
+            BuildTrainingPhrasesCli.run(args(), out.stream, err().stream)
+
+            val text = out.text()
+            assertThat(text).contains("Langue fr : lecture de")
+            assertThat(text).contains("Langue nl : lecture de")
+            assertThat(text).contains("200 phrases écrites (bassin : 240)")
+            assertThat(text).contains("240 distinctes, 0 exclues à la main, 240 candidates")
+        }
     }
 
     @Nested
@@ -120,16 +165,33 @@ class BuildTrainingPhrasesCliTest {
 
         @Test
         fun `mauvais nombre d'arguments`() {
-            val code = BuildTrainingPhrasesCli.run(arrayOf("a", "b"), log().stream, err().stream)
+            val err = err()
+
+            val code = BuildTrainingPhrasesCli.run(arrayOf("a", "b"), log().stream, err.stream)
 
             assertThat(code).isEqualTo(BuildTrainingPhrasesCli.EXIT_USAGE)
+            assertThat(err.text()).contains("Usage")
         }
 
         @Test
         fun `manifeste introuvable`() {
-            val code = BuildTrainingPhrasesCli.run(arrayOf(temp.resolve("absent.json").toString(), "a", "b", "c"), log().stream, err().stream)
+            val err = err()
+
+            val code = BuildTrainingPhrasesCli.run(arrayOf(temp.resolve("absent.json").toString(), "a", "b", "c"), log().stream, err.stream)
 
             assertThat(code).isEqualTo(BuildTrainingPhrasesCli.EXIT_FAILURE)
+            assertThat(err.text()).contains("Manifeste introuvable")
+        }
+
+        @Test
+        fun `source tatoeba absente du manifeste`() {
+            writeManifest(Language.FR, Language.EN, Language.ES)
+            val err = err()
+
+            val code = BuildTrainingPhrasesCli.run(args(), log().stream, err.stream)
+
+            assertThat(code).isEqualTo(BuildTrainingPhrasesCli.EXIT_FAILURE)
+            assertThat(err.text()).contains("absente du manifeste")
         }
 
         @Test
@@ -214,6 +276,74 @@ class BuildTrainingPhrasesCliTest {
 
             assertThat(code).isEqualTo(BuildTrainingPhrasesCli.EXIT_OK)
         }
+
+        @Test
+        fun `une phrase exclue à la main n'entre jamais dans la sélection`() {
+            val valid = validSentences(Language.FR, PhraseRules.PHRASES_PER_LANGUAGE + 40)
+            val withExcluded = valid.dropLast(1).mapIndexed { index, text -> (index + 1L) to text } +
+                listOf(3701L to valid.last())
+            writeBzip2WithIds(dataDir.resolve("fr-sentences.tsv.bz2"), withExcluded, Language.FR)
+            val out = log()
+
+            val code = BuildTrainingPhrasesCli.run(args(), out.stream, err().stream)
+
+            assertThat(code).isEqualTo(BuildTrainingPhrasesCli.EXIT_OK)
+            assertThat(out.text()).contains("1 exclues à la main")
+            val ids = Files.readAllLines(outputDir.resolve("fr.tsv"), Charsets.UTF_8)
+                .map { it.substringBefore('\t').toLong() }
+            assertThat(ids).hasSize(PhraseRules.PHRASES_PER_LANGUAGE)
+            assertThat(ids).doesNotContain(3701L)
+        }
+
+        @Test
+        fun `loadPool dédoublonne, écarte les exclues et compte les rejets`() {
+            val indexes = TrainingGrids.all().map { PairIndex.of(it) }
+            val sentences = listOf(
+                1L to "le chat dort dans un grand jardin.",
+                2L to "le chat dort dans un grand jardin.",
+                3L to "la guerre dort, le chat court vite.",
+                4L to "le petit chien dort dans le grand jardin.",
+                3590L to "le chat dort ici, vite et bien.",
+            )
+            val file = dataDir.resolve("mini.tsv.bz2")
+            writeBzip2WithIds(file, sentences, Language.FR)
+            val out = log()
+
+            val pool = BuildTrainingPhrasesCli.loadPool(file, Language.FR, wordKeys(Language.FR), indexes, out.stream)
+
+            assertThat(pool.map { it.id }).containsExactly(1L, 4L)
+            val text = out.text()
+            assertThat(text).contains("5 phrases lues, 4 distinctes, 1 exclues à la main, 2 candidates")
+            assertThat(text).contains("mot interdit : sujet sensible : 1")
+        }
+
+        @Test
+        fun `readWordKeys ignore les lignes vides et les mots refusés`() {
+            Files.write(wordlistsDir.resolve("fr.tsv"), listOf("le\t5", "", "chat\t3", "12\t1"), Charsets.UTF_8)
+
+            val keys = BuildTrainingPhrasesCli.readWordKeys(wordlistsDir.resolve("fr.tsv"))
+
+            assertThat(keys).containsExactlyInAnyOrder("le", "chat")
+        }
+
+        @Test
+        fun `readWordKeys refuse une liste sans mot acceptable`() {
+            Files.write(wordlistsDir.resolve("fr.tsv"), listOf("", "12\t1"), Charsets.UTF_8)
+
+            assertThatThrownBy { BuildTrainingPhrasesCli.readWordKeys(wordlistsDir.resolve("fr.tsv")) }
+                .isInstanceOf(TrainingPhrasesException::class.java)
+                .hasMessageContaining("Liste de mots vide")
+        }
+
+        @Test
+        fun `writeTsv crée les dossiers parents et écrit des lignes LF`() {
+            val indexes = TrainingGrids.all().map { PairIndex.of(it) }
+            val path = outputDir.resolve("a").resolve("b").resolve("fr.tsv")
+
+            BuildTrainingPhrasesCli.writeTsv(path, listOf(CandidatePhrase(7L, "le chat dort ici.", indexes)))
+
+            assertThat(String(Files.readAllBytes(path), Charsets.UTF_8)).isEqualTo("7\tle chat dort ici.\n")
+        }
     }
 
     // ------------------------------------------------------------------
@@ -262,10 +392,14 @@ class BuildTrainingPhrasesCliTest {
     }
 
     private fun writeBzip2(path: Path, sentences: List<String>, language: Language) {
+        writeBzip2WithIds(path, sentences.mapIndexed { index, text -> (index + 1L) to text }, language)
+    }
+
+    private fun writeBzip2WithIds(path: Path, sentences: List<Pair<Long, String>>, language: Language) {
         val bytes = ByteArrayOutputStream()
         BZip2CompressorOutputStream(bytes).use { stream ->
-            for ((index, sentence) in sentences.withIndex()) {
-                stream.write("${index + 1}\t${language.tatoebaCode}\t$sentence\n".toByteArray(Charsets.UTF_8))
+            for ((id, sentence) in sentences) {
+                stream.write("$id\t${language.tatoebaCode}\t$sentence\n".toByteArray(Charsets.UTF_8))
             }
         }
         Files.write(path, bytes.toByteArray())
