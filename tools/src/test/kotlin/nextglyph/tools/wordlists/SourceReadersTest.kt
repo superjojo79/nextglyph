@@ -68,7 +68,7 @@ class SourceReadersTest {
             assertThat(result.entries).containsExactlyInAnyOrder(
                 ScowlEntry("the", 10, ScowlCategory.WORD),
                 ScowlEntry("of", 10, ScowlCategory.WORD),
-                ScowlEntry("color", 35, ScowlCategory.WORD),
+                ScowlEntry("color", 35, ScowlCategory.WORD, ScowlDialect.AMERICAN),
                 ScowlEntry("Monday", 50, ScowlCategory.WORD),
                 ScowlEntry("Paris", 60, ScowlCategory.WORD),
                 ScowlEntry("don't", 10, ScowlCategory.CONTRACTION),
@@ -167,7 +167,7 @@ class SourceReadersTest {
 
         @Test
         fun `SCOWL - aucune liste reconnue`() {
-            val files = ArchiveFixtures.scowlFiles("final/british-words.10" to "colour\n", "README" to "x")
+            val files = ArchiveFixtures.scowlFiles("final/canadian-words.10" to "colour\n", "README" to "x")
 
             assertThatThrownBy { ScowlReader.read(files, 70) }
                 .isInstanceOf(WordListException::class.java).hasMessageContaining("SCOWL")

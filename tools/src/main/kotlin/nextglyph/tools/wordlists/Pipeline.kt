@@ -1,5 +1,6 @@
 package nextglyph.tools.wordlists
 
+import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.tools.data.ManifestException
 import nextglyph.tools.data.ManifestParser
 import java.io.IOException
@@ -156,6 +157,16 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         )
         finish(Language.EN, enResult.copy(counters = enCounters), english, listDir)
 
+        // Variante britannique (issue #81) : mêmes corpus et abréviations, plus la table des graphies.
+        val british = EnglishWordList.buildBritish(scowl.entries, counter)
+        writeList(listDir.resolve("$BRITISH_ENGLISH.tsv"), Abbreviations.merge(british.result.entries, abbreviationsEn))
+        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.variants.map { "${it.american}\t${it.british.orEmpty()}" })
+        log(
+            "Liste britannique : ${british.result.entries.size} formes SCOWL, " +
+                "${british.variants.count { it.british != null }} couples de graphies, " +
+                "${british.variants.count { it.british == null }} formes américaines sans équivalent",
+        )
+
         for (input in inputs.optional) buildOptional(input, corpusDir, listDir)
 
         log("Corpus mixte")
@@ -205,6 +216,9 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
 
         /** Liste française des formes de Dicollecte (MPL-2.0). */
         const val FRENCH_DICOLLECTE: String = "fr-dicollecte"
+
+        /** Liste de l'anglais britannique (étiquette BCP 47). */
+        const val BRITISH_ENGLISH: String = "en-GB"
     }
 
     private fun prepareCorpus(file: Path, language: Language, corpusDir: Path): PreparedCorpus {

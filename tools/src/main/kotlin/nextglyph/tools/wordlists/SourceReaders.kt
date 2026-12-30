@@ -114,8 +114,12 @@ object DicollecteReader {
 
 enum class ScowlCategory { WORD, CONTRACTION, ABBREVIATION }
 
-data class ScowlEntry(val form: String, val level: Int, val category: ScowlCategory)
+/** Orthographe d'une liste SCOWL : commune (`english-*`), propre à l'américain ou propre au britannique. */
+enum class ScowlDialect { COMMON, AMERICAN, BRITISH }
 
+data class ScowlEntry(val form: String, val level: Int, val category: ScowlCategory, val dialect: ScowlDialect = ScowlDialect.COMMON)
+
+/** [skippedAboveLevel] ne compte pas les listes britanniques (statistiques de `en` inchangées). */
 data class ScowlWords(val entries: List<ScowlEntry>, val skippedAboveLevel: Int, val files: Int)
 
 /**
@@ -124,7 +128,7 @@ data class ScowlWords(val entries: List<ScowlEntry>, val skippedAboveLevel: Int,
  */
 object ScowlReader {
 
-    private val FILE_NAME = Regex("(?:^|/)final/(english|american)-(words|upper|proper-names|contractions|abbreviations)\\.(\\d+)$")
+    private val FILE_NAME = Regex("(?:^|/)final/(english|american|british)-(words|upper|proper-names|contractions|abbreviations)\\.(\\d+)$")
 
     fun isScowlFile(name: String): Boolean = FILE_NAME.containsMatchIn(name)
 
@@ -137,6 +141,11 @@ object ScowlReader {
             val match = FILE_NAME.find(name) ?: continue
             used++
             val level = match.groupValues[3].toInt()
+            val dialect = when (match.groupValues[1]) {
+                "american" -> ScowlDialect.AMERICAN
+                "british" -> ScowlDialect.BRITISH
+                else -> ScowlDialect.COMMON
+            }
             val category = when (match.groupValues[2]) {
                 "contractions" -> ScowlCategory.CONTRACTION
                 "abbreviations" -> ScowlCategory.ABBREVIATION
@@ -145,7 +154,11 @@ object ScowlReader {
             for (raw in String(bytes, Charsets.ISO_8859_1).lineSequence()) {
                 val form = raw.trim()
                 if (form.isEmpty()) continue
-                if (level > maxLevel) skipped++ else entries += ScowlEntry(canonicalApostrophes(form), level, category)
+                if (level <= maxLevel) {
+                    entries += ScowlEntry(canonicalApostrophes(form), level, category, dialect)
+                } else if (dialect != ScowlDialect.BRITISH) {
+                    skipped++
+                }
             }
         }
         if (used == 0) throw WordListException("Aucune liste SCOWL (final/english-words.NN...) dans l'archive")

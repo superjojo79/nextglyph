@@ -138,6 +138,33 @@ class PipelineTest {
         }
 
         @Test
+        fun `anglais britannique - liste et table à part, en identique octet pour octet`(@TempDir dir: Path) {
+            val inputs = createInputs(dir)
+            WordListPipeline().run(inputs, dir.resolve("sans"))
+            val scowl = dir.resolve("data/scowl-british.tar.gz")
+            ArchiveFixtures.tarGz(
+                scowl,
+                ArchiveFixtures.scowlFiles(
+                    "s/final/english-words.10" to "I\nthe\n",
+                    "s/final/english-words.20" to "see\n",
+                    "s/final/english-words.95" to "zzz\n",
+                    "s/final/british-words.10" to "colour\n",
+                    "s/final/british-words.95" to "yyy\n",
+                ),
+            )
+
+            WordListPipeline().run(inputs.copy(scowlTarGz = scowl), dir.resolve("avec"))
+
+            for (file in listOf("en.tsv", "en-stats.txt")) {
+                assertThat(Files.readAllBytes(dir.resolve("avec/wordlists/$file")))
+                    .isEqualTo(Files.readAllBytes(dir.resolve("sans/wordlists/$file")))
+            }
+            assertThat(Files.readAllLines(dir.resolve("avec/wordlists/en-GB.tsv")).map { it.substringBefore('\t') })
+                .contains("colour", "the", "see")
+            assertThat(dir.resolve("avec/wordlists/en-GB.variants.tsv")).exists()
+        }
+
+        @Test
         fun `couverture - mots les plus fréquents et occurrences`() {
             val test = listOf("Le chat dort.", "Le chien dort.", "Le chat mange xyz")
 

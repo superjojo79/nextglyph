@@ -54,6 +54,21 @@ class BuildLexiconsCliTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `la variante britannique est construite sous son étiquette, avec sa table`(@TempDir dir: Path) {
+            inputs(dir)
+            write(dir.resolve("lists/en-GB.tsv"), "colour\t100", "the\t10")
+            write(dir.resolve("lists/en-GB.variants.tsv"), "color\tcolour")
+
+            assertThat(run(dir, Captured())).isZero()
+
+            val british = Lexicon.load(ByteBuffer.wrap(Files.readAllBytes(dir.resolve("out/en-GB.nglx"))))
+            assertThat(british.languageTag).isEqualTo("en-GB")
+            assertThat(british.displayForms("colour").map { it.form }).containsExactly("colour")
+            assertThat(Files.readAllLines(dir.resolve("out/en-GB.variants.tsv"))).containsExactly("color\tcolour")
+            assertThat(Files.readString(dir.resolve("out/report.md"))).contains("| en-GB |")
+        }
+
+        @Test
         fun `écrit les lexiques rechargeables, le français séparé par licence, et le rapport`(@TempDir dir: Path) {
             inputs(dir)
             val captured = Captured()

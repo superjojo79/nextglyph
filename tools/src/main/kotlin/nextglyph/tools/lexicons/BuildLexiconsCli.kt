@@ -11,6 +11,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
 /**
@@ -43,7 +44,8 @@ class BuildLexiconsCli(
         val outDir = Paths.get(args[2])
         return try {
             Files.createDirectories(outDir)
-            val measures = languages.flatMap(LexiconLanguage::files).map { build(it, wordlists, corpus, outDir, out) }
+            val measures = files(wordlists).map { build(it, wordlists, corpus, outDir, out) }
+            copySpellings(wordlists, outDir)
             Files.writeString(outDir.resolve(REPORT_NAME), LexiconReport.render(measures, sizeBudget))
             val tooBig = LexiconReport.sizesByLanguage(measures).filter { it.value > sizeBudget }
             tooBig.forEach { (language, size) -> err.println("Lexiques $language : $size octets, au-delà du budget de $sizeBudget octets.") }
@@ -60,13 +62,28 @@ class BuildLexiconsCli(
         }
     }
 
+    /** Fichiers des [languages], plus la variante britannique quand `buildWordLists` a écrit sa liste. */
+    private fun files(wordlists: Path): List<LexiconFile> {
+        val files = languages.flatMap(LexiconLanguage::files)
+        val british = LexiconLanguage.BRITISH_ENGLISH_FILE
+        val hasBritish = LexiconLanguage.ENGLISH in languages && Files.isRegularFile(wordlists.resolve("${british.baseName}.tsv"))
+        return if (hasBritish) files + british else files
+    }
+
+    private fun copySpellings(wordlists: Path, outDir: Path) {
+        val spellings = wordlists.resolve(LexiconLanguage.BRITISH_SPELLINGS)
+        if (LexiconLanguage.ENGLISH in languages && Files.isRegularFile(spellings)) {
+            Files.copy(spellings, outDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
     private fun build(file: LexiconFile, wordlists: Path, corpus: Path, outDir: Path, out: PrintStream): LexiconMeasure {
         val language = Language.entries.first { it.code == file.language }
         val tsv = wordlists.resolve("${file.baseName}.tsv")
         val testFile = corpus.resolve("${language.code}-test.txt")
         out.println("Lexique ${file.baseName} : lecture de $tsv")
         val entries = WordListTsv.parse(Files.readAllLines(tsv), tsv.fileName.toString())
-        val compiled = LexiconCompiler.compile(language.code, entries)
+        val compiled = LexiconCompiler.compile(file.tag, entries)
         val target = outDir.resolve(file.name)
         Files.write(target, compiled.bytes)
 
@@ -80,7 +97,7 @@ class BuildLexiconsCli(
         val latency = if (prefixes.isEmpty()) null else LexiconBenchmark.distributionLatency(loaded, prefixes, nanoTime)
         out.println("  ${loaded.keyCount} clés, ${loaded.formCount} formes, ${loaded.sizeInBytes} octets, ${compiled.skippedForms.size} formes ignorées")
         return LexiconMeasure(
-            languageTag = language.code,
+            languageTag = file.tag,
             fileName = target.fileName.toString(),
             keyCount = loaded.keyCount,
             formCount = loaded.formCount,
