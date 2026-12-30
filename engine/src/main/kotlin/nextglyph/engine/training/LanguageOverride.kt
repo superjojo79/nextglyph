@@ -10,6 +10,12 @@ class LanguageOverride {
 
     private var active = false
     private var previous: String? = null
+    private var inTrainingField = false
+
+    /** Verrou choisi par l'utilisateur (menu de l'espace) : ignoré dans un champ d'entraînement, qui impose sa langue. */
+    fun userLock(session: InputSession, code: String?) {
+        if (!inTrainingField) session.lockLanguage(code)
+    }
 
     /**
      * À appeler à chaque champ et après chaque installation des prédicteurs de [session], dont les langues sont
@@ -17,6 +23,7 @@ class LanguageOverride {
      * les prédicteurs ne sont pas prêts ([available] vide).
      */
     fun apply(session: InputSession, wanted: String?, available: List<String>) {
+        inTrainingField = wanted != null
         if (available.isEmpty()) return
         if (wanted != null && wanted in available) {
             if (!active) {

@@ -67,6 +67,22 @@ class LanguageOverrideTest {
         }
 
         @Test
+        fun `le menu de l'espace ne change pas la langue d'un champ d'entraînement`() {
+            val session = session()
+            override.apply(session, "en", languages)
+
+            override.userLock(session, "fr")
+            assertThat(session.lockedLanguage).isEqualTo("en")
+            override.userLock(session, null)
+            assertThat(session.lockedLanguage).isEqualTo("en")
+
+            // Dès le champ suivant, le menu agit de nouveau.
+            override.apply(session, null, languages)
+            override.userLock(session, "fr")
+            assertThat(session.lockedLanguage).isEqualTo("fr")
+        }
+
+        @Test
         fun `un champ ordinaire ne touche pas au verrou de l'utilisateur`() {
             val session = session()
             session.lockLanguage("en")

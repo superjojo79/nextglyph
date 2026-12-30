@@ -321,7 +321,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
             private fun runPopup(action: PopupAction) = when (action) {
                 is PopupAction.Text -> onPopupText(action.text)
-                is PopupAction.LockLanguage -> session.lockLanguage(action.language)
+                is PopupAction.LockLanguage -> languageOverride.userLock(session, action.language)
                 PopupAction.CapsLock -> session.toggleCapsLock()
                 PopupAction.FreeLock -> session.onFreeKeyLongPress()
                 is PopupAction.ClassicLayout -> switchClassic(action.enabled)
