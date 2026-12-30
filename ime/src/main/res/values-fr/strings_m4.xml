@@ -82,7 +82,7 @@
     <string name="pref_export">Exporter le dictionnaire (TSV)</string>
     <string name="pref_import">Importer un dictionnaire (TSV)</string>
     <string name="pref_clear">Effacer les données apprises</string>
-    <string name="clear_confirm">Mots appris, corrections refusées et modèle de frappe seront effacés. Cette action est définitive.</string>
+    <string name="clear_confirm">Mots appris, corrections refusées, modèle de frappe et résultats d\'entraînement seront effacés. Cette action est définitive.</string>
     <string name="clear_action">Effacer</string>
     <string name="clear_done">Données apprises effacées.</string>
     <string name="export_done">Dictionnaire exporté.</string>

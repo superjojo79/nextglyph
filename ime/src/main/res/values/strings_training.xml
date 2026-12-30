@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Typing practice (issue #107). -->
+    <string name="pref_training">Typing practice</string>
+    <string name="pref_training_summary">Copy a few sentences to measure your speed and give the keyboard a head start.</string>
+    <string name="pref_training_info">Copy five sentences with NextGlyph, on the normal keyboard or in extreme mode. Speed and errors are shown for each layout. Nothing is corrected or suggested, and no word is learned. Your taps may slightly adjust the touch zones, only while a key has seen few taps: ordinary typing then takes over. Only totals per key and per layout are kept, never the text; “Erase learned data” erases them.</string>
+    <string name="pref_training_open">Open typing practice</string>
+    <string name="training_title">Typing practice</string>
+    <string name="training_intro">Copy five sentences with NextGlyph. Capitals, accents and punctuation don\'t count. Nothing is corrected or suggested. Mistakes you erase still count.</string>
+    <string name="training_keyboard_not_current">NextGlyph is not the current keyboard.</string>
+    <string name="training_keyboard_choose">Choose keyboard</string>
+    <string name="training_keyboard_enable">Enable NextGlyph</string>
+    <string name="training_disposition">Layout to practise</string>
+    <string name="training_language">Language</string>
+    <string name="training_extreme_landscape">Extreme mode only works in portrait. Hold the phone upright.</string>
+    <string name="training_extreme_talkback">Extreme mode is not available with TalkBack.</string>
+    <string name="training_no_calibration">“Learn my taps in extreme mode” is off: this session will not adjust touch zones.</string>
+    <string name="training_no_sentences">There are no practice sentences for this language.</string>
+    <string name="training_start">Start</string>
+    <string name="training_results">Results: %1$s</string>
+    <string name="training_no_result">No completed session yet.</string>
+    <string name="training_last">Last session: %1$s words per minute, %2$s errors.</string>
+    <string name="training_best">Best session: %1$s words per minute, %2$s errors.</string>
+    <string name="training_keys_legend">Red: share of attempts where the key was missed, over all sessions. Grey and a dash: too few attempts to tell (under %1$d).</string>
+    <string name="training_privacy">Only totals are kept on this device, per key and per layout: never the text, the order of your taps or when you typed.</string>
+    <string name="training_progress">Sentence %1$d of %2$d</string>
+    <string name="training_field">Copy the sentence here</string>
+    <string name="training_validate">Next</string>
+    <string name="training_quit">Quit</string>
+    <string name="training_empty">Type the whole sentence before going on.</string>
+    <string name="training_bulk">Text was inserted in one go, so this sentence does not count. Type it again.</string>
+    <string name="training_other_layout">The keyboard is not showing the chosen layout: the sentence starts again.</string>
+    <string name="training_inactive">The NextGlyph keyboard is not active in this field. Tap the field and type again.</string>
+    <string name="training_done">Session complete: %1$s words per minute, %2$s errors.</string>
+</resources>

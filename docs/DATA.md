@@ -170,7 +170,7 @@ Les prénoms (INSEE, SSA) et les communes et pays (GeoNames, INSEE COG) ne sont 
 >
 > **Lexique des formes fléchies (Dicollecte)** v7.7 : même attribution et même licence MPL-2.0 que les dictionnaires orthographiques ci-dessus.
 >
-> **Tatoeba** (corpus non distribué ; les fréquences anglaises qui en sont dérivées figurent dans `en.nglx`, et les modèles de mot suivant français et anglais dérivés de ses phrases dans `fr.ngrm` et `en.ngrm`) : phrases des contributeurs de Tatoeba, https://tatoeba.org/ — licence CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+> **Tatoeba** (corpus complet non distribué ; les fréquences anglaises qui en sont dérivées figurent dans `en.nglx`, les modèles de mot suivant français et anglais dérivés de ses phrases dans `fr.ngrm` et `en.ngrm`, et 200 phrases d'entraînement par langue, redistribuées avec apostrophes et espaces normalisées, dans `ime/src/main/assets/training/`) : phrases des contributeurs de Tatoeba, https://tatoeba.org/ — licence CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
 
 ## Fichiers de données distribués
 
@@ -192,6 +192,14 @@ Réserves à lever avant la première publication :
 - **SCOWL** : voir la remarque sur la mention COCA (relecture juridique).
 - **Prototype web** : `prototype/data/fr.json` et `en.json` (générés par `:tools:exportPrototypeData`) sont un sous-ensemble des mêmes données ; ils portent les mêmes licences, ne sont pas versionnés et ne sont pas distribués. Le prototype n'est pas livré aux utilisateurs.
 
+### Phrases d'entraînement (issue #107)
+
+`ime/src/main/assets/training/{fr,en,es,nl}.tsv` : 200 phrases d'entraînement par langue pour l'écran d'entraînement (calibration des frappes et mesure de vitesse), **versionnées dans git** (environ 8 Ko chacune). Une ligne par phrase : `identifiant Tatoeba<TAB>phrase`, sans en-tête, dans l'ordre de sélection, UTF-8 et fins de ligne LF.
+
+Régénération déterministe : `./gradlew :tools:buildTrainingPhrases` (données déjà téléchargées par `fetchData`, listes de mots construites par `buildWordLists` ; la tâche imprime le rapport de couverture recopié dans `docs/analysis/E1-phrases-entrainement.md`). Sélection gloutonne maximisant la couverture des lettres rares et des paires de touches voisines sur les grilles AZERTY, QWERTY et alphabétique du mode extrême (géométrie du moteur). Filtres structurels : 4 à 9 mots, 20 à 60 caractères, phrase complète, ponctuation simple, sans chiffre ni URL, sans nom propre probable, mots connus de la liste de la langue ; sujets sensibles (sexe, violence, insultes, mort, religion, politique) exclus par des listes de mots en code, puis relecture manuelle complète, exclusions par identifiant dans `ExcludedSentences` (`tools/src/main/kotlin/nextglyph/tools/training/PhraseRules.kt`).
+
+Les phrases sont redistribuées avec **apostrophes et espaces normalisées** (sélection, ordre de sélection ; `PhraseRules.clean` redresse les apostrophes et normalise les espaces, sans autre modification du texte) : licence **CC BY 2.0 FR**, attribution « Tatoeba » dans `NOTICE`.
+
 ## Émojis
 
 L'asset `ime/src/main/assets/emoji.txt` (environ 42 Ko, versionné) liste les émojis du panneau (§5.11) : une ligne `groupe<TAB>émoji<TAB>version`, dans l'ordre Unicode, sans le groupe « composants ».
@@ -205,7 +213,7 @@ Régénération : extraire l'archive puis `./gradlew :tools:buildEmoji -PemojiJs
 ## Points d'attention pour F-Droid
 
 - **Reproductibilité des sommes de contrôle.** Les exports Tatoeba sont écrasés chaque semaine : après quelques jours, `fetchData` échoue sur l'empreinte (comportement voulu). La recette F-Droid ne doit pas en dépendre. Solution retenue : chaque source de `sources.json` a un champ `mirrors` vers une copie figée, pièce jointe de la release `donnees-2026-11-19` du dépôt (publiée le 2026-11-20 par le workflow « Instantané des données », licences compatibles avec la redistribution) ; `fetchData` essaie les miroirs avant l'URL officielle et vérifie l'empreinte dans tous les cas. Toutes les sources sont figées, pas seulement Tatoeba : le zip Lexique a été modifié en place le 17 novembre 2026. Procédure : [PUBLISHING.md](PUBLISHING.md), §1.
-- **Le corpus Tatoeba n'est pas distribué** dans l'APK : il ne sert qu'à l'analyse du §15.1, à calculer des fréquences et à construire les modèles de mot suivant (`.ngrm`, données dérivées distribuées). L'attribution est quand même conservée.
+- **Le corpus Tatoeba n'est pas distribué** dans l'APK, à l'exception des 200 phrases d'entraînement par langue de `ime/src/main/assets/training/` (redistribuées sous CC BY 2.0 FR, attribution dans `NOTICE`) : il ne sert qu'à l'analyse du §15.1, à calculer des fréquences et à construire les modèles de mot suivant (`.ngrm`, données dérivées distribuées). L'attribution est quand même conservée.
 - **CC BY-SA (Lexique)** : le lexique binaire dérivé est une adaptation ; il doit être livré comme fichier de données distinct, sous CC BY-SA 4.0, avec attribution et mention des modifications. **MPL-2.0 (Dicollecte)** : même principe, avec le texte de la licence fourni et les fichiers sources MPL disponibles. Ne pas fusionner ces données dans un fichier unique sous Apache-2.0.
 - **SCOWL** : l'avis de copyright doit figurer dans toute copie ; la mention COCA mérite une relecture juridique.
 - Aucune permission réseau dans l'APK : le téléchargement n'a lieu que dans le build (`tools/`), jamais sur l'appareil.

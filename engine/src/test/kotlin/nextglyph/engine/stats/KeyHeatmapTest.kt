@@ -26,6 +26,17 @@ class KeyHeatmapTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `des compteurs par lettre se dessinent sans densité`() {
+            val taps = IntArray(26).also { it[0] = 7 }
+            val errors = IntArray(26).also { it[0] = 2 }
+
+            val a = KeyHeatmap.ofLetterCounts(taps, errors).keys().first { it.letter == 'a' }
+
+            assertThat(a.taps).isEqualTo(7)
+            assertThat(a.errors).isEqualTo(2)
+        }
+
+        @Test
         fun `une frappe incrémente les frappes de la touche et la bonne case`() {
             val map = KeyHeatmap()
 
@@ -234,6 +245,20 @@ class KeyHeatmapTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `des compteurs par lettre incomplets ou négatifs sont refusés`() {
+            val zero = IntArray(26)
+            for ((taps, errors) in listOf(
+                IntArray(25) to zero,
+                zero to IntArray(27),
+                IntArray(26) { -1 } to zero,
+                zero to IntArray(26) { -1 },
+            )) {
+                org.assertj.core.api.Assertions.assertThatThrownBy { KeyHeatmap.ofLetterCounts(taps, errors) }
+                    .isInstanceOf(IllegalArgumentException::class.java)
+            }
+        }
+
+        @Test
         fun `incognito, mot de passe et pavé numérique ne comptent rien`() {
             val map = KeyHeatmap()
 
@@ -427,6 +452,11 @@ class KeyHeatmapTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `des compteurs tous nuls donnent une carte vide`() {
+            assertThat(KeyHeatmap.ofLetterCounts(IntArray(26), IntArray(26)).isEmpty).isTrue()
+        }
+
         @Test
         fun `les bords -0,5 et 0,5 sont acceptés dans les cases extrêmes`() {
             val map = KeyHeatmap()

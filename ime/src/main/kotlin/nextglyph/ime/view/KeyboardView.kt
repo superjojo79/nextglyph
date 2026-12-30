@@ -110,6 +110,12 @@ class KeyboardView(context: Context) : View(context) {
          */
         fun onExtremeTap(tap: ExtremeTapInfo) {}
 
+        /**
+         * Frappe d'une lettre du clavier normal, annoncée **juste avant** [onKey] quand [reportLetterTaps] est vrai
+         * (champ d'entraînement, issue #107) : point ([x], [y]) dans la géométrie au repos [geometry] et lettre décodée.
+         */
+        fun onLetterTap(geometry: KeyboardGeometry, x: Float, y: Float, letter: Char) {}
+
         /** Case choisie dans un menu d'appui long. */
         fun onPopup(action: PopupAction)
 
@@ -191,6 +197,9 @@ class KeyboardView(context: Context) : View(context) {
 
     /** Vrai si les frappes du mode extrême peuvent être apprises ([ExtremeTapInfo.informative]) ; elles sont toujours décrites à l'écouteur. */
     var extremeLearning: Boolean = false
+
+    /** Vrai dans un champ d'entraînement du clavier normal : chaque frappe de lettre est annoncée ([Listener.onLetterTap]). */
+    var reportLetterTaps: Boolean = false
 
     /** Cases de la géométrie au repos des frappes du mode extrême, recalculées quand la géométrie change. */
     private var extremeCells: ExtremeCells? = null
@@ -423,6 +432,9 @@ class KeyboardView(context: Context) : View(context) {
         return if (extremeLayout != null && ExtremeActivation.isActive(true, isPortrait, touchExploration)) extremeLayout else fieldKeyboard.main
     }
 
+    /** Vrai si les lettres sont affichées dans la disposition du mode extrême. */
+    val extremeShown: Boolean get() = lettersLayout === fieldKeyboard.extremeLayout
+
     /** Mode extrême effectivement actif sur la couche affichée. */
     private fun activeExtreme(): ExtremeKeyboard? = if (symbolsShown) null else extreme
 
@@ -520,7 +532,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun hints(layout: KeyboardLayout, menu: SymbolsMenu, hasMenus: Boolean): Array<Array<String?>> =
         layout.rows.map { row ->
-            Array(row.keys.size) { k -> if (hasMenus) KeyPopups.hint(row.keys[k], menu, emoji = fieldKeyboard.showsBar) else null }
+            Array(row.keys.size) { k -> if (hasMenus) KeyPopups.hint(row.keys[k], menu, emoji = fieldKeyboard.showsBar && fieldKeyboard.tools) else null }
         }.toTypedArray()
 
     private fun labels(layout: KeyboardLayout, upper: Boolean): Array<Array<String>> = layout.rows.map { row ->
@@ -564,7 +576,7 @@ class KeyboardView(context: Context) : View(context) {
         if (layoutsChanged || labelChanged) prepareLabels()
         if (layoutsChanged) accessibility.invalidateNodes()
         // Pas de barre (mot de passe, pavés, URL) : pas de tiroir. Un changement de disposition ou de réglage le laisse ouvert.
-        if (!keyboard.showsBar) setDrawerOpen(false, animate = false)
+        if (!keyboard.showsBar || !keyboard.tools) setDrawerOpen(false, animate = false)
         refreshDrawer()
         updateClipChip()
         val newBar = if (keyboard.showsBar) KeyboardMetrics.SUGGESTION_BAR_DP * density else 0f
@@ -765,7 +777,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Recompose les cases du tiroir (mode, disposition, profil) ; le tiroir reste ouvert. */
     private fun refreshDrawer() {
         val items = KeyPopups.drawer(
-            fieldKeyboard.showsBar, fieldKeyboard.symbols != null, adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu,
+            fieldKeyboard.showsBar && fieldKeyboard.tools, fieldKeyboard.symbols != null, adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu,
         )
         if (items == drawerItems) return
         drawerItems = items
@@ -822,7 +834,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Libellé de la puce (début du texte, tronqué) et sa largeur réservée, ou aucune puce. */
     private fun updateClipChip() {
         val text = recentClipText
-        if (text == null || width <= 0 || !fieldKeyboard.showsBar) {
+        if (text == null || width <= 0 || !fieldKeyboard.showsBar || !fieldKeyboard.tools) {
             clipChipLabel = null
             clipChipPx = 0f
         } else {
@@ -983,6 +995,7 @@ class KeyboardView(context: Context) : View(context) {
             val rest = restGeometry ?: return false
             if (id < 0 || id >= count) return false
             if (id == toggleId) {
+                if (drawerButtonPx <= 0f) return false
                 out.set(0, 0, drawerButtonPx.toInt(), barPx.toInt())
                 return true
             }
@@ -1311,7 +1324,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawBar(canvas: Canvas) {
-        if (fieldKeyboard.showsBar) drawToggle(canvas)
+        if (drawerButtonPx > 0f) drawToggle(canvas)
         advanceDrawer(now())
         // Suggestions et puce sont masquées une fois le tiroir ouvert ; elles restent calculées.
         if (drawerProgress < 1f) {
@@ -1417,7 +1430,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** Largeur du bouton `>` / `<`, nulle sans barre. */
-    private val drawerButtonPx: Float get() = if (fieldKeyboard.showsBar) DRAWER_BUTTON_DP * density else 0f
+    private val drawerButtonPx: Float get() = if (fieldKeyboard.showsBar && fieldKeyboard.tools) DRAWER_BUTTON_DP * density else 0f
 
     /** Largeur réservée à la puce `📋` (nulle sans puce), à droite de la barre. */
     private val chipPx: Float get() = if (fieldKeyboard.showsBar && clipChipLabel != null) clipChipPx else 0f
@@ -1774,7 +1787,10 @@ class KeyboardView(context: Context) : View(context) {
                 }
                 pointerUp(now)
                 invalidate()
-                if (target != null && !swipeUp) describeExtremeTap(x, y - layerTopPx, decoded, rest)
+                if (target != null && !swipeUp) {
+                    describeExtremeTap(x, y - layerTopPx, decoded, rest)
+                    if (reportLetterTaps) describeLetterTap(x, y - layerTopPx, decoded, rest)
+                }
                 if (target != null) dispatch(target, swipeUp, if (swipeUp) null else offset)
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -1921,6 +1937,14 @@ class KeyboardView(context: Context) : View(context) {
         listener?.onExtremeTap(ExtremeTapInfo(cells, x, y, letter, informative))
     }
 
+    /** Annonce la frappe de lettre ([x], [y]) du clavier normal, dans la géométrie au repos [rest] (issue #107). */
+    private fun describeLetterTap(x: Float, y: Float, decoded: DecodedTap?, rest: KeyboardGeometry) {
+        if (extreme != null || symbolsShown) return
+        val key = decoded?.key ?: return
+        if (key.kind != KeyKind.LETTER) return
+        listener?.onLetterTap(rest, x, y, key.label.singleOrNull() ?: return)
+    }
+
     private fun dispatch(key: Key, upper: Boolean, offset: TapOffset?) {
         when (key.kind) {
             KeyKind.SYMBOLS -> {
@@ -2011,7 +2035,7 @@ class KeyboardView(context: Context) : View(context) {
         if (fieldKeyboard.symbols == null) return emptyList()
         val menu = if (symbolsShown) SymbolsMenu.NONE else fieldKeyboard.symbolsMenu
         val bar = fieldKeyboard.showsBar
-        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar, accentLanguages = languages, signs = contextSigns)
+        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar && fieldKeyboard.tools, accentLanguages = languages, signs = contextSigns)
     }
 
     private fun openPopup() {

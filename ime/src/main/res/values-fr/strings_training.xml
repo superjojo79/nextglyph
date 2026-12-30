@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Entraînement à la frappe (issue #107). -->
+    <string name="pref_training">Entraînement à la frappe</string>
+    <string name="pref_training_summary">Recopiez quelques phrases pour mesurer votre vitesse et aider le clavier à démarrer.</string>
+    <string name="pref_training_info">Recopiez cinq phrases avec NextGlyph, sur le clavier normal ou en mode extrême. La vitesse et les erreurs sont présentées pour chaque disposition. Rien n\'est corrigé ni proposé, et aucun mot n\'est appris. Vos frappes peuvent ajuster un peu les zones de frappe, seulement tant qu\'une touche en a reçu peu&#160;: la frappe ordinaire prend ensuite le relais. Seuls des totaux par touche et par disposition sont gardés, jamais le texte&#160;; «&#160;Effacer les données apprises&#160;» les supprime.</string>
+    <string name="pref_training_open">Ouvrir l\'entraînement</string>
+    <string name="training_title">Entraînement</string>
+    <string name="training_intro">Recopiez cinq phrases avec NextGlyph. Majuscules, accents et ponctuation ne comptent pas. Rien n\'est corrigé ni proposé. Les fautes effacées comptent aussi.</string>
+    <string name="training_keyboard_not_current">NextGlyph n\'est pas le clavier courant.</string>
+    <string name="training_keyboard_choose">Choisir le clavier</string>
+    <string name="training_keyboard_enable">Activer NextGlyph</string>
+    <string name="training_disposition">Disposition à travailler</string>
+    <string name="training_language">Langue</string>
+    <string name="training_extreme_landscape">Le mode extrême ne fonctionne qu\'en portrait. Tenez le téléphone droit.</string>
+    <string name="training_extreme_talkback">Le mode extrême n\'est pas disponible avec TalkBack.</string>
+    <string name="training_no_calibration">«&#160;Apprendre mes frappes en mode extrême&#160;» est désactivé&#160;: cette séance n\'ajustera pas les zones de frappe.</string>
+    <string name="training_no_sentences">Aucune phrase d\'entraînement pour cette langue.</string>
+    <string name="training_start">Commencer</string>
+    <string name="training_results">Résultats&#160;: %1$s</string>
+    <string name="training_no_result">Aucune séance terminée.</string>
+    <string name="training_last">Dernière séance&#160;: %1$s mots par minute, %2$s d\'erreurs.</string>
+    <string name="training_best">Meilleure séance&#160;: %1$s mots par minute, %2$s d\'erreurs.</string>
+    <string name="training_keys_legend">Rouge&#160;: part des essais où la touche a été manquée, toutes séances confondues. Gris et tiret&#160;: moins de %1$d essais, trop peu pour conclure.</string>
+    <string name="training_privacy">Seuls des totaux sont gardés sur cet appareil, par touche et par disposition&#160;: jamais le texte, l\'ordre de vos frappes ni le moment où vous avez tapé.</string>
+    <string name="training_progress">Phrase %1$d sur %2$d</string>
+    <string name="training_field">Recopiez la phrase ici</string>
+    <string name="training_validate">Phrase suivante</string>
+    <string name="training_quit">Quitter</string>
+    <string name="training_empty">Tapez la phrase entière avant de continuer.</string>
+    <string name="training_bulk">Du texte a été inséré d\'un bloc : la phrase ne compte pas. Recommencez-la en la tapant.</string>
+    <string name="training_other_layout">Le clavier n\'affiche pas la disposition choisie : la phrase recommence.</string>
+    <string name="training_inactive">Le clavier NextGlyph n\'est pas actif dans ce champ. Touchez le champ et recommencez.</string>
+    <string name="training_done">Séance terminée&#160;: %1$s mots par minute, %2$s d\'erreurs.</string>
+</resources>

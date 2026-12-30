@@ -69,6 +69,9 @@ OpenTaal Dutch word list (commit b250510)
 Tatoeba-derived English frequencies are distributed in en.nglx together with
 the SCOWL word list (see the Tatoeba entry below). Tatoeba-derived next-word
 models (word-sequence statistics) are distributed in fr.ngrm and en.ngrm.
+Training sentences selected from Tatoeba are distributed in
+ime/src/main/assets/training/fr.tsv, en.tsv, es.tsv and nl.tsv
+(with apostrophes and spaces normalized).
 
 SCOWL 2020.12.07 (pre-expanded word lists, sizes 10 to 70 used)
   https://wordlist.aspell.net/ , https://sourceforge.net/projects/wordlist/
@@ -78,14 +81,18 @@ SCOWL 2020.12.07 (pre-expanded word lists, sizes 10 to 70 used)
   copies and that both that copyright notice and this permission notice appear
   in supporting documentation").
 
-Tatoeba sentences (not distributed; English frequency counts derived from them
-are part of en.nglx, and French and English word-sequence statistics derived
-from them are the next-word models fr.ngrm and en.ngrm)
+Tatoeba sentences (English frequency counts derived from them are part of
+en.nglx; French and English word-sequence statistics derived from them are
+the next-word models fr.ngrm and en.ngrm; and 200 sentences per language
+selected for the training screen are distributed in
+ime/src/main/assets/training/*.tsv)
   Sentences by the contributors of Tatoeba, https://tatoeba.org/
   License: Creative Commons Attribution 2.0 France
   https://creativecommons.org/licenses/by/2.0/fr/
-  Changes: words counted, word sequences counted and pruned, conversion to a
-  binary format.
+  Changes: derived data only (words counted, word sequences counted and
+  pruned, conversion to a binary format); the training sentences themselves
+  are reproduced with apostrophes and spaces normalized, only selected and
+  ordered.
 
 unicode-emoji-json 0.9.0 (emoji list, ime/src/main/assets/emoji.txt)
   Copyright (c) 2019 Mu-An Chiou, https://github.com/muan/unicode-emoji-json

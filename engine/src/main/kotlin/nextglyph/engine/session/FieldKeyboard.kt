@@ -45,6 +45,11 @@ class FieldKeyboard private constructor(
     private val textRowHeightDp: Float,
     val wideSpace: Boolean,
     val extremeKind: ExtremeLayoutKind? = null,
+    /**
+     * Outils du clavier qui insèrent autre chose qu'une frappe : tiroir `>`, émojis, presse-papiers et sa puce,
+     * panneaux Navigation et PC, échappatoire « Classique ». Retirés des champs d'entraînement (issue #107).
+     */
+    val tools: Boolean = true,
 ) {
     val profile: InputProfile = if (classic) InputProfileResolver.classic(requested) else requested
 
@@ -70,6 +75,7 @@ class FieldKeyboard private constructor(
 
     val symbolsMenu: SymbolsMenu = when {
         classic -> SymbolsMenu.BACK_FROM_CLASSIC
+        !tools && canUseClassic -> SymbolsMenu.QUICK_PUNCTUATION
         canUseClassic -> SymbolsMenu.QUICK_PUNCTUATION_AND_CLASSIC
         else -> SymbolsMenu.NONE
     }
@@ -79,6 +85,8 @@ class FieldKeyboard private constructor(
         append('/').append(profile.numberSigned).append('/').append(profile.numberDecimal).append('/').append(decimalLabel)
         append('/').append(profile.dateTimeVariant).append('/').append(widen)
         append('/').append(if (extremeLayout != null) extremeKind else null)
+        // Un panneau resté ouvert se referme en arrivant dans un champ sans outils.
+        append('/').append(tools)
     }
 
     /**
@@ -86,14 +94,14 @@ class FieldKeyboard private constructor(
      * celui demandé, ou si le profil n'a pas de disposition compacte.
      */
     fun withClassic(enabled: Boolean): FieldKeyboard =
-        if (enabled == classic || !canUseClassic) this else FieldKeyboard(requested, enabled, kind, decimalLabel, textRowHeightDp, wideSpace, extremeKind)
+        if (enabled == classic || !canUseClassic) this else FieldKeyboard(requested, enabled, kind, decimalLabel, textRowHeightDp, wideSpace, extremeKind, tools)
 
     /**
      * Le même champ avec le séparateur décimal [label] (appris par `DecimalSeparatorPolicy`, §8.1) ; `this` si
      * c'est déjà le sien.
      */
     fun withDecimalLabel(label: Char): FieldKeyboard =
-        if (label == decimalLabel) this else FieldKeyboard(requested, classic, kind, label, textRowHeightDp, wideSpace, extremeKind)
+        if (label == decimalLabel) this else FieldKeyboard(requested, classic, kind, label, textRowHeightDp, wideSpace, extremeKind, tools)
 
     companion object {
         /**
@@ -104,6 +112,7 @@ class FieldKeyboard private constructor(
          * @param textRowHeightDp hauteur des rangées hors pavés (réglage, §13).
          * @param wideSpace réglage « Espace large » actif et écran assez large (§5.1).
          * @param extreme disposition du mode extrême choisie, ou `null` si le réglage « Extrême » n'est pas actif (§5.15).
+         * @param tools faux dans un champ d'entraînement ([tools]).
          */
         fun of(
             profile: InputProfile,
@@ -112,6 +121,7 @@ class FieldKeyboard private constructor(
             textRowHeightDp: Float = KeyboardMetrics.DEFAULT_ROW_HEIGHT_DP,
             wideSpace: Boolean = false,
             extreme: ExtremeLayoutKind? = null,
-        ): FieldKeyboard = FieldKeyboard(profile, false, kind, decimalLabel, textRowHeightDp, wideSpace, extreme)
+            tools: Boolean = true,
+        ): FieldKeyboard = FieldKeyboard(profile, false, kind, decimalLabel, textRowHeightDp, wideSpace, extreme, tools)
     }
 }
