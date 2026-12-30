@@ -295,10 +295,11 @@ class KeyboardView(context: Context) : View(context) {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val letterTextPx = textPx(LETTER_TEXT_SP)
     private val functionTextPx = textPx(FUNCTION_TEXT_SP)
+    private val smallTextPx = textPx(SMALL_TEXT_SP)
     private val barTextPx = textPx(BAR_TEXT_SP)
     private val letterPaint = labelPaint(letterTextPx)
     private val functionPaint = labelPaint(functionTextPx)
-    private val smallPaint = labelPaint(textPx(SMALL_TEXT_SP))
+    private val smallPaint = labelPaint(smallTextPx)
     private val barPaint = labelPaint(barTextPx)
     private val barBoldPaint = labelPaint(barTextPx).apply { typeface = Typeface.DEFAULT_BOLD }
     private val letterBaseline = baselineOffset(letterPaint)
@@ -1141,8 +1142,7 @@ class KeyboardView(context: Context) : View(context) {
         if (width <= 0 || barTexts.isEmpty()) return
         val slot = barSlotPx() - 2 * BAR_PADDING_DP * density
         for (i in barTexts.indices) {
-            val measured = barBoldPaint.measureText(barTexts[i])
-            barScales[i] = if (measured <= slot || measured == 0f) 1f else maxOf(MIN_BAR_SCALE, slot / measured)
+            barScales[i] = LabelFit.scale(slot, barBoldPaint.measureText(barTexts[i]), MIN_BAR_SCALE)
         }
     }
 
@@ -1421,10 +1421,10 @@ class KeyboardView(context: Context) : View(context) {
     /** Libellé centré dans [rect], réduit s'il est trop long pour la case (« Classique »). */
     private fun drawFittedLabel(canvas: Canvas, label: String, rect: RectF) {
         val paint = if (label.length <= 2) letterPaint else functionPaint
-        paint.textSize = if (paint === letterPaint) letterTextPx else functionTextPx
+        val sizePx = if (paint === letterPaint) letterTextPx else functionTextPx
+        paint.textSize = sizePx
         val available = rect.width() - 2 * SMALL_MARGIN_DP * density
-        val measured = paint.measureText(label)
-        if (measured > available) paint.textSize *= maxOf(MIN_BAR_SCALE, available / measured)
+        paint.textSize = sizePx * LabelFit.scale(available, paint.measureText(label), MIN_BAR_SCALE)
         paint.alpha = Color.alpha(labelColor)
         canvas.drawText(label, rect.centerX(), rect.centerY() + baselineOffset(paint), paint)
     }
@@ -1497,41 +1497,58 @@ class KeyboardView(context: Context) : View(context) {
         val paint = if (large) letterPaint else functionPaint
         // Seul le libellé des lettres change d'échelle ; la ligne de base suit la taille du texte.
         val scale = if (letter) labelScale else 1f
-        val baseline = (if (paint === letterPaint) letterBaseline else functionBaseline) * scale
-        paint.textSize = (if (paint === letterPaint) letterTextPx else functionTextPx) * scale
+        val baseBaseline = if (paint === letterPaint) letterBaseline else functionBaseline
+        val sizePx = (if (paint === letterPaint) letterTextPx else functionTextPx) * scale
+        paint.textSize = sizePx
+        // Texte système agrandi (issue #142) : un libellé plus large que sa touche est réduit pour y tenir.
+        val available = keyRect.width() - 2 * KEY_LABEL_MARGIN_DP * density
+        val fit = LabelFit.scale(available, paint.measureText(label))
+        paint.textSize = sizePx * fit
         paint.alpha = (Color.alpha(labelColor) * KeyStyle.labelOpacity(opacity)).toInt()
-        canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baseline, paint)
+        canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baseBaseline * scale * fit, paint)
         // Saisie libre verrouillée : le cadenas reste affiché sur `✦` (§5.15).
         if (key.kind == KeyKind.FREE && free == FreeMode.LOCKED) {
-            smallPaint.alpha = Color.alpha(labelColor)
-            canvas.drawText(KeyPopups.FREE_LOCK_LABEL, keyRect.right - SMALL_MARGIN_DP * 2 * density, keyRect.top + smallPaint.textSize, smallPaint)
+            drawCornerLabel(canvas, KeyPopups.FREE_LOCK_LABEL, Color.alpha(labelColor))
             return
         }
         // Majuscule verrouillée : affichée en permanence sur `?123` / `ABC` (§5.7).
         if (shift == ShiftState.LOCKED && (key.kind == KeyKind.SYMBOLS || key.kind == KeyKind.LETTERS)) {
-            smallPaint.alpha = Color.alpha(labelColor)
-            canvas.drawText(CAPS_LOCK, keyRect.right - SMALL_MARGIN_DP * 2 * density, keyRect.top + smallPaint.textSize, smallPaint)
+            drawCornerLabel(canvas, CAPS_LOCK, Color.alpha(labelColor))
             return
         }
         // Indice du menu d'appui long, dans le coin (contraste ≥ 3:1, comme l'indicateur de langue).
         val hint = (if (symbolsShown) symbolHints else mainHints).getOrNull(row)?.getOrNull(index) ?: return
-        smallPaint.alpha = KeyStyle.LANGUAGE_ALPHA
-        canvas.drawText(hint, keyRect.right - SMALL_MARGIN_DP * 2 * density, keyRect.top + smallPaint.textSize, smallPaint)
+        drawCornerLabel(canvas, hint, KeyStyle.LANGUAGE_ALPHA)
+    }
+
+    /**
+     * Petit libellé du coin supérieur droit d'une touche (cadenas, majuscule verrouillée, indice d'appui long) :
+     * aligné à droite et réduit s'il dépasse la largeur de la touche (issue #142).
+     */
+    private fun drawCornerLabel(canvas: Canvas, label: String, alpha: Int) {
+        smallPaint.alpha = alpha
+        smallPaint.textAlign = Paint.Align.RIGHT
+        smallPaint.textSize = smallTextPx
+        val available = keyRect.width() - 2 * SMALL_MARGIN_DP * density
+        smallPaint.textSize = smallTextPx * LabelFit.scale(available, smallPaint.measureText(label))
+        canvas.drawText(label, keyRect.right - SMALL_MARGIN_DP * density, keyRect.top + smallPaint.textSize, smallPaint)
     }
 
     private fun drawSpace(canvas: Canvas) {
         val label = spaceLabel
         if (label != null) {
-            functionPaint.textSize = functionTextPx
             functionPaint.alpha = Color.alpha(labelColor)
+            functionPaint.textSize = functionTextPx
             val available = keyRect.width() - 2 * SMALL_MARGIN_DP * density
-            val measured = functionPaint.measureText(label)
-            if (measured > available) functionPaint.textSize = functionTextPx * maxOf(MIN_BAR_SCALE, available / measured)
+            functionPaint.textSize = functionTextPx * LabelFit.scale(available, functionPaint.measureText(label))
             canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baselineOffset(functionPaint), functionPaint)
             functionPaint.textSize = functionTextPx
         }
         val language = languageLabel ?: return
         smallPaint.alpha = KeyStyle.LANGUAGE_ALPHA
+        // Le coin des touches a pu laisser le petit pinceau aligné à droite et réduit.
+        smallPaint.textAlign = Paint.Align.CENTER
+        smallPaint.textSize = smallTextPx
         val y = if (label != null) keyRect.bottom - SMALL_MARGIN_DP * density else keyRect.centerY() + baselineOffset(smallPaint)
         canvas.drawText(language, keyRect.centerX(), y, smallPaint)
     }
@@ -2119,6 +2136,9 @@ class KeyboardView(context: Context) : View(context) {
         private const val BAR_TEXT_SP = 16f
         private const val BAR_PADDING_DP = 3f
         private const val SMALL_MARGIN_DP = 3f
+
+        /** Marge horizontale de chaque côté d'un libellé de touche, en plus du retrait de la touche (issue #142). */
+        private const val KEY_LABEL_MARGIN_DP = 1f
         private const val MIN_BAR_SCALE = 0.6f
         private const val POPUP_ITEM_DP = 40f
         private const val POPUP_WIDE_DP = 64f
