@@ -27,6 +27,7 @@ class TrainingRunTest {
         @Test
         fun `les phrases se suivent jusqu'à la fin de la séance`() {
             val run = run()
+            assertThat(run.sentences).isEqualTo(two)
             assertThat(run.sentence.id).isEqualTo(1)
 
             run.type("un")

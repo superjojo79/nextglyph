@@ -27,7 +27,7 @@ class TrainingResultsTest {
     inner class HappyPath {
         @Test
         fun `la dernière et la meilleure séance sont gardées, avec les compteurs par lettre`() {
-            results.record(listOf(outcome(101, attempts = 10, misses = 2)))
+            assertThat(results.record(listOf(outcome(101, attempts = 10, misses = 2)))).isTrue()
             results.record(listOf(outcome(51, errors = 10, attempts = 5, misses = 1)))
 
             assertThat(results.sessions).isEqualTo(2)

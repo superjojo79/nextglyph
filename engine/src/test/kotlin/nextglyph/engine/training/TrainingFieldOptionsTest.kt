@@ -25,6 +25,7 @@ class TrainingFieldOptionsTest {
                     val options = TrainingFieldOptions(disposition, "nl", calibrate)
 
                     assertThat(parse(options.encode())).isEqualTo(options)
+                    assertThat(parse(options.encode())?.calibrate).isEqualTo(calibrate)
                 }
             }
         }

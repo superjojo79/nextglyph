@@ -29,7 +29,7 @@ class TrainingSentencesTest {
         fun `une séance compte cinq phrases`() {
             val many = (1L..8L).map { TrainingSentence(it, "x") }
 
-            assertThat(TrainingSentences.pick(many, 0)).hasSize(5)
+            assertThat(TrainingSentences.pick(many, 0).map { it.text }).containsExactly("x", "x", "x", "x", "x")
         }
     }
 
