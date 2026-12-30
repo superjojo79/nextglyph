@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- “Beat your record” game (issue #108). -->
+    <string name="race_open">Beat your record</string>
+    <string name="race_title">Beat your record</string>
+    <string name="race_intro">Copy one sentence as fast as you can. The clock starts with the first letter and stops as soon as every word is right. Capitals, accents and punctuation don\'t count.</string>
+    <string name="race_setup">Layout: %1$s. Language: %2$s.</string>
+    <string name="race_record">Record: %1$s s, corrections included.</string>
+    <string name="race_no_record">No record yet: the first race has no ghost.</string>
+    <string name="race_previous">Previous</string>
+    <string name="race_previous_description">Previous sentence</string>
+    <string name="race_next">Next</string>
+    <string name="race_next_description">Next sentence</string>
+    <string name="race_again">Play again</string>
+    <string name="race_restart">Restart</string>
+    <string name="race_you">Your words: %1$d of %2$d</string>
+    <string name="race_ghost">Record words: %1$d of %2$d</string>
+    <string name="race_no_ghost">First race: no ghost.</string>
+    <string name="race_not_right">Something is still wrong: fix it to finish.</string>
+    <string name="race_result">Time: %1$s s, corrections included (%2$s net words per minute, %3$s errors).</string>
+    <string name="race_first_record">First record on this sentence.</string>
+    <string name="race_beaten">Record beaten by %1$s s.</string>
+    <string name="race_not_beaten">Record not beaten: it is %1$s s.</string>
+    <string name="race_interrupted">Race interrupted (more than 5 s without typing, or screen left): the record does not change.</string>
+    <string name="race_too_many_errors" formatted="false">More than 10% errors: the record does not change.</string>
+    <string name="race_new_badge">New badge: %1$s.</string>
+    <string name="race_badges">Badges</string>
+    <string name="race_badge_earned">%1$s: earned</string>
+    <string name="race_badge_missing">%1$s: not yet</string>
+    <string name="race_badge_first">First race</string>
+    <string name="race_badge_beaten">Record beaten</string>
+    <string name="race_badge_flawless">Race without a mistake</string>
+    <string name="race_badge_alphabet">All 26 letters on the alphabetical grid</string>
+    <string name="race_privacy">For each sentence, layout and language, only the time of each word of your best race is kept, on this device: no text, no date, no history. “Erase learned data” erases it. Game typing never adjusts the keyboard.</string>
+</resources>

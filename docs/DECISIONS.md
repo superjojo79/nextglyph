@@ -877,3 +877,14 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Pauses** : chaque intervalle entre deux changements compte pour 5 s au plus (`TypingStats.PAUSE_MS`). À la différence des mesures de saisie (§15.4), l'intervalle est plafonné et non écarté.
 - **Phrase incomplète** : moins de la moitié tapée, la validation est refusée. Écarté : la compter avec ses erreurs, une validation d'un seul caractère n'ayant pas de durée et sortant donc du score.
 - **Disposition affichée** : le clavier dit s'il montre la disposition extrême ; sinon rien n'est compté et la phrase recommence.
+
+## 2026-12-30 — « Bats ton record » : ce qu'est un record, ce qui est gardé (#108)
+
+- **Un record est une course entière** : le temps par mot gardé est celui de la meilleure course, pas le minimum de chaque mot pris séparément. Le fantôme rejoue ainsi un rythme réellement tenu, et la somme des mots suffit à comparer. Écarté : les minima indépendants, qui donnent un fantôme jamais réalisé et demandent de stocker en plus le meilleur temps total.
+- **Temps net** : temps mesuré divisé par la part de frappes justes (équivalent, à phrase égale, à la vitesse × (1 − part d'erreurs) de l'entraînement). La même part s'applique à tous les mots. Une course bâclée puis corrigée ne gagne donc pas. Au-delà de 10 % d'erreurs, elle ne compte pas du tout.
+- **Arrêt automatique** quand le texte est juste, sans bouton « Valider » : un mot faux ne peut améliorer aucun temps.
+- **Pause** : plus de 5 s entre deux changements (`TypingStats.PAUSE_MS`), ou écran quitté, disqualifie la course au lieu de plafonner l'intervalle comme à l'entraînement. La lecture de la phrase avant la première lettre est libre.
+- **Rotation** : la course recommence, le clavier changeant de géométrie.
+- **Pas de date** : les records sont rangés par clé ; pas de série de jours ni d'historique. Le badge de l'alphabet se déduit des records existants, sans donnée de plus.
+- **Stockage** : une chaîne dans les préférences d'entraînement, déjà exclues des sauvegardes et vidées par « Effacer les données apprises ».
+- **Socle commun** : `PracticeActivity` porte le champ protégé, le choix du clavier et les règles de disposition, partagés par l'entraînement et le jeu.

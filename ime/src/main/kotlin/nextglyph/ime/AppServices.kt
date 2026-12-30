@@ -18,6 +18,7 @@ import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingResults
 import nextglyph.engine.training.TrainingTap
+import nextglyph.engine.training.game.GameRecords
 import nextglyph.ime.contacts.ContactsRepository
 import nextglyph.ime.contacts.ContactsSource
 import nextglyph.ime.learn.LearnedStore
@@ -159,7 +160,14 @@ class AppServices private constructor(context: Context) {
         trainingPreferences.edit().putInt(KEY_TRAINING_CURSOR + language, cursor).apply()
     }
 
-    /** « Effacer les données apprises » : résultats d'entraînement et rang des phrases. */
+    /** Records et badges des jeux (#108), dans le même fichier : exclus des sauvegardes et effacés avec l'entraînement. */
+    fun gameRecords(): GameRecords = GameRecords.parse(trainingPreferences.getString(KEY_GAME_RECORDS, null))
+
+    fun saveGameRecords(records: GameRecords) {
+        trainingPreferences.edit().putString(KEY_GAME_RECORDS, records.serialize()).apply()
+    }
+
+    /** « Effacer les données apprises » : résultats d'entraînement, rang des phrases, records et badges des jeux. */
     fun clearTraining() {
         trainingPreferences.edit().clear().apply()
     }
@@ -203,6 +211,7 @@ class AppServices private constructor(context: Context) {
         const val TRAINING_PREFERENCES = "nextglyph_training"
         private const val KEY_TRAINING_RESULTS = "results_"
         private const val KEY_TRAINING_CURSOR = "cursor_"
+        private const val KEY_GAME_RECORDS = "game_records"
         private const val KEY_STATS = "typing_stats"
         private const val KEY_HEATMAP = "key_heatmap"
         private const val KEY_HEATMAP_EXTREME_CLASSIC = "key_heatmap_extreme_classic"

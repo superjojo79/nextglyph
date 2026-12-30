@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Jeu « Bats ton record » (issue #108). -->
+    <string name="race_open">Bats ton record</string>
+    <string name="race_title">Bats ton record</string>
+    <string name="race_intro">Recopiez une phrase le plus vite possible. Le chronomètre part à la première lettre et s’arrête dès que tous les mots sont justes. Majuscules, accents et ponctuation ne comptent pas.</string>
+    <string name="race_setup">Disposition : %1$s. Langue : %2$s.</string>
+    <string name="race_record">Record : %1$s s, corrections comprises.</string>
+    <string name="race_no_record">Pas encore de record : la première course se fait sans fantôme.</string>
+    <string name="race_previous">Précédente</string>
+    <string name="race_previous_description">Phrase précédente</string>
+    <string name="race_next">Suivante</string>
+    <string name="race_next_description">Phrase suivante</string>
+    <string name="race_again">Rejouer</string>
+    <string name="race_restart">Recommencer</string>
+    <string name="race_you">Vos mots : %1$d sur %2$d</string>
+    <string name="race_ghost">Mots du record : %1$d sur %2$d</string>
+    <string name="race_no_ghost">Première course : pas de fantôme.</string>
+    <string name="race_not_right">Il reste une faute : corrigez-la pour finir.</string>
+    <string name="race_result">Temps : %1$s s, corrections comprises (%2$s mots par minute nets, %3$s d’erreurs).</string>
+    <string name="race_first_record">Premier record sur cette phrase.</string>
+    <string name="race_beaten">Record battu de %1$s s.</string>
+    <string name="race_not_beaten">Record non battu : il est de %1$s s.</string>
+    <string name="race_interrupted">Course interrompue (plus de 5 s sans taper, ou écran quitté) : le record ne change pas.</string>
+    <string name="race_too_many_errors" formatted="false">Plus de 10 % d’erreurs : le record ne change pas.</string>
+    <string name="race_new_badge">Nouveau badge : %1$s.</string>
+    <string name="race_badges">Badges</string>
+    <string name="race_badge_earned">%1$s : obtenu</string>
+    <string name="race_badge_missing">%1$s : à obtenir</string>
+    <string name="race_badge_first">Première course</string>
+    <string name="race_badge_beaten">Record battu</string>
+    <string name="race_badge_flawless">Course sans faute</string>
+    <string name="race_badge_alphabet">Les 26 lettres en grille alphabétique</string>
+    <string name="race_privacy">Pour chaque phrase, disposition et langue, seul le temps de chaque mot de votre meilleure course est gardé sur cet appareil : ni texte, ni date, ni historique. « Effacer les données apprises » le supprime. La frappe de jeu ne règle jamais le clavier.</string>
+</resources>

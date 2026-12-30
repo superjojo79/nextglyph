@@ -53,5 +53,12 @@
             android:exported="false"
             android:label="@string/training_title"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Jeu « Bats ton record » (issue #108) : ouvert depuis l'entraînement, jamais depuis une autre application. -->
+        <activity
+            android:name=".settings.RaceActivity"
+            android:exported="false"
+            android:label="@string/race_title"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
