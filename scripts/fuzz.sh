@@ -21,6 +21,7 @@ TARGETS=(
   "StoredStateFuzzTest arbitraryCountersNeverThrow"
   "StoredStateFuzzTest arbitraryTrainingResultsNeverThrow"
   "StoredStateFuzzTest arbitraryGameRecordsNeverThrow"
+  "StoredStateFuzzTest arbitraryFallingScoresNeverThrow"
 )
 
 selected=0

@@ -7,6 +7,7 @@ import com.code_intelligence.jazzer.junit.FuzzTest;
 import nextglyph.engine.stats.KeyHeatmap;
 import nextglyph.engine.stats.TypingStats;
 import nextglyph.engine.training.TrainingResults;
+import nextglyph.engine.training.game.FallingScores;
 import nextglyph.engine.training.game.GameRecords;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Fuzzing des états enregistrés en texte (carte de chaleur, compteurs de saisie, résultats d'entraînement, records
- * des jeux) : la lecture est tolérante, elle ne lève jamais d'exception et ce qu'elle accepte se réécrit à l'identique.
+ * et meilleurs scores des jeux) : la lecture est tolérante, elle ne lève jamais d'exception et ce qu'elle accepte se réécrit à l'identique.
  */
 class StoredStateFuzzTest {
 
@@ -36,8 +37,19 @@ class StoredStateFuzzTest {
                 + "normal;QWERTY;en;558035;0;400,0,650";
     }
 
+    private static String validFallingScores() {
+        return "f1;first_game,grid\nextreme_alphabetic;-;fr;slow;420\n"
+                + "normal;QWERTY;en;fast;1";
+    }
+
     @Nested
     class HappyPath {
+        @Test
+        @DisplayName("des meilleurs scores de jeu se relisent à l'identique")
+        void fallingScoresRoundTrip() {
+            assertThat(FallingScores.Companion.parse(validFallingScores()).serialize()).isEqualTo(validFallingScores());
+        }
+
         @Test
         @DisplayName("des résultats d'entraînement se relisent à l'identique")
         void trainingResultsRoundTrip() {
@@ -97,6 +109,14 @@ class StoredStateFuzzTest {
             String serialized = GameRecords.Companion.parse(FuzzInputs.text(data, validGameRecords())).serialize();
 
             assertThat(GameRecords.Companion.parse(serialized).serialize()).isEqualTo(serialized);
+        }
+
+        @FuzzTest(maxDuration = "30s")
+        @DisplayName("des meilleurs scores arbitraires ne lèvent aucune exception et se réécrivent de façon stable")
+        void arbitraryFallingScoresNeverThrow(FuzzedDataProvider data) {
+            String serialized = FallingScores.Companion.parse(FuzzInputs.text(data, validFallingScores())).serialize();
+
+            assertThat(FallingScores.Companion.parse(serialized).serialize()).isEqualTo(serialized);
         }
     }
 

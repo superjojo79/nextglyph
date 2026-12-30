@@ -124,4 +124,14 @@ public final class ClusterFuzzTargets {
             new StoredStateFuzzTest().new ErrorCases().arbitraryGameRecordsNeverThrow(data);
         }
     }
+
+    /** {@link StoredStateFuzzTest}, meilleurs scores de « mots qui tombent ». */
+    public static final class FallingScores {
+        private FallingScores() {
+        }
+
+        public static void fuzzerTestOneInput(FuzzedDataProvider data) {
+            new StoredStateFuzzTest().new ErrorCases().arbitraryFallingScoresNeverThrow(data);
+        }
+    }
 }
