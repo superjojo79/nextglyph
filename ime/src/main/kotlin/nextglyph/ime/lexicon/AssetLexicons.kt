@@ -1,9 +1,12 @@
 package nextglyph.ime.lexicon
 
 import android.content.res.AssetManager
+import nextglyph.engine.lexicon.AcceptedSpellings
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.Lexicon
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.pack.InstalledPack
 import nextglyph.engine.pack.PackFormat
@@ -14,7 +17,7 @@ import java.nio.channels.FileChannel
 
 /**
  * Lexiques embarqués dans l'APK (`assets/fr-lexique.nglx`, `assets/fr-dicollecte.nglx`,
- * `assets/en.nglx`, produits par `:tools:buildLexicons`). Ils sont stockés non compressés
+ * `assets/en.nglx`, `assets/en-GB.nglx`, produits par `:tools:buildLexicons`). Ils sont stockés non compressés
  * (`noCompress` dans la configuration Gradle) : chaque fichier est projeté en mémoire (`mmap`) à
  * l'endroit où il se trouve dans l'APK, sans copie ni lecture complète. Les modèles de mot suivant
  * (`assets/fr.ngrm`, `assets/en.ngrm`, #51) sont projetés de la même façon.
@@ -29,16 +32,30 @@ import java.nio.channels.FileChannel
  * [openNextWords] ; un paquet de langue illisible est signalé à [onPackFailure] et la langue est ignorée, sans
  * toucher aux autres.
  *
+ * Variante britannique (issue #81) : avec [englishVariant] = UK, le lexique de `en` est toujours `en-GB.nglx` de
+ * l'APK, même si un paquet est installé (la liste de fichiers des paquets, §10.7, est fermée). Le modèle de mot
+ * suivant reste `en.ngrm` (du paquet ou de l'APK), vu à travers la table des graphies. Si le lexique ou l'une des tables
+ * britanniques est illisible, l'anglais repart tout entier en américain et [onBritishFailure] reçoit l'erreur.
+ *
  * @param pack paquet de base installé (`PackStore.current()`), ou `null` pour n'utiliser que les assets.
  * @param languagePacks paquets de langue installés, par code de langue.
  * @param onPackFailure rappel d'un échec de lecture du paquet pour une langue (journalisation).
+ * @param englishVariant variante de l'anglais choisie (§10.6).
+ * @param onBritishFailure rappel d'un échec de lecture des fichiers britanniques (journalisation).
  */
 class AssetLexicons(
     private val assets: AssetManager,
     private val pack: InstalledPack? = null,
     private val languagePacks: Map<String, InstalledPack> = emptyMap(),
     private val onPackFailure: (String, Exception) -> Unit = { _, _ -> },
+    private val englishVariant: EnglishVariant = EnglishVariant.US,
+    private val onBritishFailure: (Exception) -> Unit = {},
 ) {
+
+    /** Lexique et table des graphies britanniques, lus ensemble ; `null` si l'un des fichiers est illisible. */
+    private val british: British? by lazy { britishOrNull(::loadBritish, onBritishFailure) }
+
+    private class British(val set: LexiconSet, val spellings: SpellingVariants)
 
     /**
      * Ouvre les fichiers de [language] (`fr` : un par licence) et les fusionne en un [LexiconSet].
@@ -48,6 +65,21 @@ class AssetLexicons(
      * @throws IllegalArgumentException si la langue n'a pas de lexique embarqué.
      */
     fun openSet(language: String): LexiconSet {
+        return openVariant(language, englishVariant, { british?.set }) { openStandard(language) }
+    }
+
+    private fun loadBritish(): British {
+        val british = LexiconLanguage.assemble(LexiconLanguage.ENGLISH, listOf(open(LexiconLanguage.BRITISH_ENGLISH_FILE.name)))
+        val accepted = assets.open(LexiconLanguage.BRITISH_ACCEPTED).bufferedReader(Charsets.UTF_8).use {
+            AcceptedSpellings.parse(it.lineSequence())
+        }
+        val spellings = assets.open(LexiconLanguage.BRITISH_SPELLINGS).bufferedReader(Charsets.UTF_8).use {
+            SpellingVariants.parse(it.lineSequence())
+        }
+        return British(LexiconSet(british.members, british.caseless, accepted), spellings)
+    }
+
+    private fun openStandard(language: String): LexiconSet {
         val names = LexiconLanguage.files(language).map { it.name }
         if (!LexiconLanguage.isEmbedded(language)) {
             val installed = languagePacks[language] ?: throw IOException("Paquet de langue « $language » non installé.")
@@ -67,6 +99,9 @@ class AssetLexicons(
      */
     fun openAll(languages: List<String>): Map<String, LexiconSet> =
         openAvailable(languages, languagePacks.keys, ::openSet, onPackFailure)
+
+    /** Table des graphies de l'anglais britannique, lue dans l'APK ; `null` si l'anglais repart en américain. */
+    fun britishSpellings(): SpellingVariants? = british?.spellings
 
     /** Ouvre le fichier d'asset [fileName]. */
     fun open(fileName: String): Lexicon =
@@ -97,7 +132,7 @@ class AssetLexicons(
             try {
                 val name = nextWordFileName(language)
                 val languagePack = languagePacks[language]
-                models[language] = if (languagePack != null) {
+                val model = if (languagePack != null) {
                     loadNextWordFile(languagePack.file(name))
                 } else {
                     preferPack(
@@ -107,6 +142,8 @@ class AssetLexicons(
                         onPackFailure,
                     )
                 }
+                val spellings = if (usesBritish(language, englishVariant)) britishSpellings() else null
+                models[language] = spellings?.let(model::withSpelling) ?: model
             } catch (error: Exception) {
                 onFailure(language, error)
             }
@@ -115,6 +152,26 @@ class AssetLexicons(
     }
 
     companion object {
+        /** Vrai si [language] s'écrit à la britannique avec la variante [variant]. */
+        fun usesBritish(language: String, variant: EnglishVariant): Boolean =
+            language == LexiconLanguage.ENGLISH && variant == EnglishVariant.UK
+
+        /**
+         * Ouvre [british] pour l'anglais britannique, même si un paquet est installé, sinon [standard] ; [standard] aussi
+         * quand [british] ne donne rien.
+         */
+        fun <T : Any> openVariant(language: String, variant: EnglishVariant, british: () -> T?, standard: () -> T): T =
+            (if (usesBritish(language, variant)) british() else null) ?: standard()
+
+        /** Résultat de [load], ou `null` après avoir signalé son erreur à [onFailure]. */
+        fun <T : Any> britishOrNull(load: () -> T, onFailure: (Exception) -> Unit): T? =
+            try {
+                load()
+            } catch (error: Exception) {
+                onFailure(error)
+                null
+            }
+
         /**
          * Ouvre avec [open] chaque langue de [languages] qui est disponible : les langues embarquées toujours (leur échec se
          * propage), les langues de paquet seulement si leur paquet est dans [installed] (leur échec est signalé à

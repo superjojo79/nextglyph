@@ -7,22 +7,23 @@ import java.util.Locale
 data class SystemLocaleChange(val decimal: Char, val startLanguageChanged: Boolean)
 
 /**
- * Suit la locale **complète** du système : le séparateur décimal et la langue de départ en dépendent, même entre deux
- * langues qui ont la même disposition. Non thread-safe : fil de l'interface.
+ * Suit la liste **complète** des langues du système (balises BCP 47, la préférée d'abord) : le séparateur décimal et
+ * la langue de départ dépendent de la première, même entre deux langues qui ont la même disposition, et la variante
+ * anglaise de la première locale anglaise, qui peut venir après. Non thread-safe : fil de l'interface.
  */
-class SystemLocaleTracker(locale: Locale? = null) {
+class SystemLocaleTracker(tags: List<String> = emptyList()) {
 
-    private var tag = locale?.toLanguageTag()
+    private var followed = tags
 
-    /** `null` si [locale] est celle déjà suivie : rien n'est à refaire. */
-    fun follow(locale: Locale?, settings: KeyboardSettings, subtypeTag: String?): SystemLocaleChange? {
-        val previous = tag
-        val current = locale?.toLanguageTag()
-        if (current == previous) return null
-        tag = current
+    /** `null` si [tags] est la liste déjà suivie : rien n'est à refaire. */
+    fun follow(tags: List<String>, settings: KeyboardSettings, subtypeTag: String?): SystemLocaleChange? {
+        val previous = followed
+        if (tags == previous) return null
+        followed = tags
+        val primary = tags.firstOrNull()
         return SystemLocaleChange(
-            decimal = DecimalSeparators.preferred(locale),
-            startLanguageChanged = settings.preferredFor(subtypeTag, current) != settings.preferredFor(subtypeTag, previous),
+            decimal = DecimalSeparators.preferred(primary?.let(Locale::forLanguageTag)),
+            startLanguageChanged = settings.preferredFor(subtypeTag, primary) != settings.preferredFor(subtypeTag, previous.firstOrNull()),
         )
     }
 }

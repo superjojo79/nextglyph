@@ -54,6 +54,37 @@ class BuildLexiconsCliTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `la variante britannique est construite sous son étiquette, avec sa table`(@TempDir dir: Path) {
+            inputs(dir)
+            write(dir.resolve("lists/en-GB.tsv"), "colour\t100", "the\t10")
+            write(dir.resolve("lists/en-GB.variants.tsv"), "color\tcolour")
+            write(dir.resolve("lists/en-GB.accepted.tsv"), "colourize\tcolourise")
+
+            assertThat(run(dir, Captured())).isZero()
+
+            val british = Lexicon.load(ByteBuffer.wrap(Files.readAllBytes(dir.resolve("out/en-GB.nglx"))))
+            assertThat(british.languageTag).isEqualTo("en-GB")
+            assertThat(british.displayForms("colour").map { it.form }).containsExactly("colour")
+            assertThat(Files.readAllLines(dir.resolve("out/en-GB.variants.tsv"))).containsExactly("color\tcolour")
+            assertThat(Files.readAllLines(dir.resolve("out/en-GB.accepted.tsv"))).containsExactly("colourize\tcolourise")
+            assertThat(Files.readString(dir.resolve("out/report.md"))).contains("| en-GB |")
+        }
+
+        @Test
+        fun `sans l'anglais parmi les langues, ni lexique britannique ni tables`(@TempDir dir: Path) {
+            inputs(dir)
+            write(dir.resolve("lists/en-GB.tsv"), "colour\t100")
+            write(dir.resolve("lists/en-GB.variants.tsv"), "color\tcolour")
+            write(dir.resolve("lists/en-GB.accepted.tsv"), "colourize\tcolourise")
+
+            assertThat(run(dir, Captured(), BuildLexiconsCli(languages = listOf("fr"), nanoTime = counter()))).isZero()
+
+            assertThat(dir.resolve("out/en-GB.nglx")).doesNotExist()
+            assertThat(dir.resolve("out/en-GB.variants.tsv")).doesNotExist()
+            assertThat(dir.resolve("out/en-GB.accepted.tsv")).doesNotExist()
+        }
+
+        @Test
         fun `écrit les lexiques rechargeables, le français séparé par licence, et le rapport`(@TempDir dir: Path) {
             inputs(dir)
             val captured = Captured()

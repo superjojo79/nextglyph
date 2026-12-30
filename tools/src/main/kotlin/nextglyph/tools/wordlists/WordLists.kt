@@ -63,7 +63,7 @@ object FrenchWordList {
     const val EXCLUSION_DUPLICATE = "forme en double fusionnée"
 
     fun scaled(perMillion: Double): Long =
-        if (perMillion.isNaN() || perMillion <= 0.0) FLOOR else (perMillion * SCALE).roundToLong().coerceIn(FLOOR, MAX_FREQUENCY)
+        if (perMillion.isNaN()) FLOOR else (perMillion * SCALE).roundToLong().coerceIn(FLOOR, MAX_FREQUENCY)
 
     /** Listes françaises séparées par licence : une par source (`docs/DATA.md`). */
     data class Split(val lexique: WordListResult, val dicollecte: WordListResult)
@@ -114,9 +114,9 @@ object FrenchWordList {
             val perMillion = lexique[lower]
             val owner = if (lower in forms) lower else null
             for (form in forms) {
-                val fromLexique = perMillion != null && (owner == null || form == owner)
-                if (!fromLexique) floored++
-                candidates += form to (if (perMillion != null && fromLexique) scaled(perMillion) else FLOOR)
+                val own = perMillion.takeIf { owner == null || form == owner }
+                if (own == null) floored++
+                candidates += form to (own?.let(::scaled) ?: FLOOR)
             }
         }
         val entries = filterEntries(candidates, log)
@@ -187,8 +187,40 @@ object EnglishWordList {
      * Un premier mot de phrase capitalisé (`The`, `Tom`) est compté pour la forme d'affichage
      * correspondante : `the` si le lexique n'a pas `The`, sinon `The`.
      * Un possessif en `'s` (hors contractions) jamais vu dans le corpus est exclu.
+     *
+     * Les listes britanniques sont ignorées : l'anglais américain est `english-*` + `american-*`.
      */
-    fun build(scowl: List<ScowlEntry>, counter: TokenCounter): WordListResult {
+    fun build(scowl: List<ScowlEntry>, counter: TokenCounter): WordListResult =
+        assemble(scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.AMERICAN }, counter, emptyMap())
+
+    /**
+     * Anglais britannique (`en-GB`, issue #81) : `english-*` + `british-*`, sans les formes propres à `american-*`.
+     *
+     * Tatoeba mêle les deux orthographes et l'américaine y domine : une forme propre au britannique reçoit en plus
+     * les occurrences de la forme propre à l'américain qui lui correspond (`favourite` ← `favorite`, voir
+     * [BritishVariant]), avant le plafond de niveau et l'a priori, qui restent les siens.
+     */
+    fun buildBritish(
+        scowl: List<ScowlEntry>,
+        counter: TokenCounter,
+        rules: List<Pair<String, String>> = BritishVariant.RULES,
+    ): BritishWordList {
+        val variants = BritishVariant.variants(scowl, rules)
+        val borrowed = variants.mapNotNull { variant -> variant.british?.let { it to variant.american } }
+            .groupBy({ it.first }, { it.second })
+        val entries = scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.BRITISH } +
+            BritishVariant.americanNames(scowl, variants)
+        val contextPairs = BritishVariant.contextPairs(scowl)
+        return BritishWordList(
+            assemble(entries, counter, borrowed),
+            variants,
+            BritishVariant.accepted(scowl, variants),
+            contextPairs,
+            BritishVariant.knownNames(scowl, variants, contextPairs),
+        )
+    }
+
+    private fun assemble(scowl: List<ScowlEntry>, counter: TokenCounter, borrowed: Map<String, List<String>>): WordListResult {
         val log = ExclusionLog()
         val levels = LinkedHashMap<String, Int>()
         val contractions = HashSet<String>()
@@ -198,11 +230,14 @@ object EnglishWordList {
             levels[entry.form] = if (previous == null) entry.level else minOf(previous, entry.level)
             if (entry.category == ScowlCategory.CONTRACTION) contractions += entry.form
         }
-        val counts = levels.keys.associateWith { form ->
+        fun occurrences(form: String): Long {
             val capitalized = form.replaceFirstChar { it.uppercase(Locale.ROOT) }
             val initialOfCapitalized =
                 if (capitalized != form && capitalized !in levels) counter.initialOccurrences(capitalized) else 0L
-            counter.occurrences(form) + initialOfCapitalized
+            return counter.occurrences(form) + initialOfCapitalized
+        }
+        val counts = levels.keys.associateWith { form ->
+            occurrences(form) + borrowed[form].orEmpty().sumOf(::occurrences)
         }
         val candidates = levels.map { (form, level) -> form to cappedOccurrences(counts.getValue(form), level) + prior(level) }
         val capped = levels.count { (form, level) -> cappedOccurrences(counts.getValue(form), level) < counts.getValue(form) }
