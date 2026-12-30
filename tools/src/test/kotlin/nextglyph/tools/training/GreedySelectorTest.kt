@@ -73,6 +73,22 @@ class GreedySelectorTest {
             val quelconques = candidates.take(10)
             assertThat(coverage).isGreaterThan(SelectionCoverage.letters(quelconques, 10))
         }
+
+        @Test
+        fun `un mot significatif ne revient que dans deux phrases choisies`() {
+            val candidates = pool(
+                "de stoel is daar.",
+                "de stoel staat hier.",
+                "een stoel is rood.",
+                "mijn stoel is mooi.",
+                "de kat slaapt veel.",
+                "het boek is dik.",
+            )
+
+            val selection = GreedySelector(grids, candidates).select(4)
+
+            assertThat(selection.filter { "stoel" in it.text }).hasSize(GreedySelector.MAX_WORD_REPEATS)
+        }
     }
 
     @Nested
@@ -105,6 +121,24 @@ class GreedySelectorTest {
 
             assertThat(selector.select(0)).isEmpty()
             assertThat(LetterWeights.of(emptyList())).containsOnly(LetterWeights.MIN_WEIGHT)
+        }
+
+        @Test
+        fun `le plafond de répétition est ignoré quand le bassin n'offre plus d'autre phrase`() {
+            val selector = GreedySelector(grids, pool("de stoel is daar.", "de stoel staat hier.", "een stoel is rood."))
+
+            val selection = selector.select(3)
+
+            assertThat(selection).hasSize(3)
+        }
+
+        @Test
+        fun `les mots de moins de quatre lettres ne comptent pas dans le plafond`() {
+            val selector = GreedySelector(grids, pool("de kat is hier.", "de kat is daar.", "de kat is zacht."))
+
+            val selection = selector.select(3)
+
+            assertThat(selection).hasSize(3)
         }
 
         @Test

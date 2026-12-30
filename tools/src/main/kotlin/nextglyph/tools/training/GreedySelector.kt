@@ -13,6 +13,12 @@ class CandidatePhrase(val id: Long, val text: String, grids: List<PairIndex>) {
 
     /** Un masque de paires par grille, dans l'ordre de [grids]. */
     val pairs: List<LongArray> = grids.map { it.mask(runs) }
+
+    /**
+     * Mots d'au moins [GreedySelector.WORD_MIN_LENGTH] lettres, sans doublon dans la phrase : la
+     * règle anti quasi-doublons de la sélection limite leur répétition.
+     */
+    val words: List<String> = runs.filter { it.length >= GreedySelector.WORD_MIN_LENGTH }.distinct()
 }
 
 /**
@@ -47,12 +53,23 @@ object LetterWeights {
  * Le score d'une phrase vaut [LETTER_GAIN] × (somme des poids des nouvelles lettres) +
  * [PAIR_GAIN] × (nombre de nouvelles paires, toutes grilles). À score égal, la plus petite
  * identifiant Tatoeba gagne : la sélection est déterministe.
+ *
+ * Anti quasi-doublons : un même mot d'au moins [WORD_MIN_LENGTH] lettres (une « chaise » en
+ * néerlandais, un « maak je geen zorgen ») ne peut apparaître que dans [MAX_WORD_REPEATS] phrases
+ * choisies. Si plus aucune phrase du bassin ne respecte le plafond, il est ignoré (repli
+ * déterministe, pour les petits bassins).
  */
 class GreedySelector(private val grids: List<PairIndex>, pool: List<CandidatePhrase>) {
 
     companion object {
         const val LETTER_GAIN: Long = 10
         const val PAIR_GAIN: Long = 100
+
+        /** Nombre maximal de phrases choisies partageant un même mot significatif. */
+        const val MAX_WORD_REPEATS: Int = 2
+
+        /** Taille minimale d'un mot pour compter dans la règle anti quasi-doublons. */
+        const val WORD_MIN_LENGTH: Int = 4
     }
 
     private val pool: List<CandidatePhrase> = pool.sortedBy { it.id }
@@ -69,25 +86,47 @@ class GreedySelector(private val grids: List<PairIndex>, pool: List<CandidatePhr
         val weights = LetterWeights.of(pool)
         val remaining = pool.toMutableList()
         val coveredPairs = grids.map { it.emptyMask() }
+        val wordCounts = HashMap<String, Int>()
         var coveredLetters = 0
         val selected = ArrayList<CandidatePhrase>(count)
         repeat(count) {
-            var bestIndex = -1
-            var bestGain = Long.MIN_VALUE
-            for (index in remaining.indices) {
-                val gain = gainOf(remaining[index], weights, coveredLetters, coveredPairs)
-                if (gain > bestGain) {
-                    bestGain = gain
-                    bestIndex = index
-                }
-            }
-            val chosen = remaining.removeAt(bestIndex)
-            selected += chosen
-            coveredLetters = coveredLetters or chosen.letters
-            for (g in grids.indices) PairMasks.orInto(coveredPairs[g], chosen.pairs[g])
+            var chosen = best(remaining, weights, coveredLetters, coveredPairs, wordCounts, true)
+            if (chosen == null) chosen = best(remaining, weights, coveredLetters, coveredPairs, wordCounts, false)
+            val pick = chosen!!
+            remaining.remove(pick)
+            selected += pick
+            coveredLetters = coveredLetters or pick.letters
+            for (g in grids.indices) PairMasks.orInto(coveredPairs[g], pick.pairs[g])
+            for (word in pick.words) wordCounts.merge(word, 1, Int::plus)
         }
         return selected
     }
+
+    /** Meilleure phrase restante à score maximal (première en cas d'égalité), en respectant le plafond de mots si [eligibleOnly]. */
+    private fun best(
+        remaining: List<CandidatePhrase>,
+        weights: IntArray,
+        coveredLetters: Int,
+        coveredPairs: List<LongArray>,
+        wordCounts: Map<String, Int>,
+        eligibleOnly: Boolean,
+    ): CandidatePhrase? {
+        var bestPhrase: CandidatePhrase? = null
+        var bestGain = Long.MIN_VALUE
+        for (phrase in remaining) {
+            if (eligibleOnly && !isEligible(phrase, wordCounts)) continue
+            val gain = gainOf(phrase, weights, coveredLetters, coveredPairs)
+            if (gain > bestGain) {
+                bestGain = gain
+                bestPhrase = phrase
+            }
+        }
+        return bestPhrase
+    }
+
+    /** Vrai si aucun mot significatif de la phrase n'atteint le plafond de répétition. */
+    private fun isEligible(phrase: CandidatePhrase, wordCounts: Map<String, Int>): Boolean =
+        phrase.words.all { (wordCounts[it] ?: 0) < MAX_WORD_REPEATS }
 
     private fun gainOf(phrase: CandidatePhrase, weights: IntArray, coveredLetters: Int, coveredPairs: List<LongArray>): Long {
         var letterGain = 0L

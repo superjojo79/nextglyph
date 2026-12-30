@@ -170,7 +170,7 @@ Les prénoms (INSEE, SSA) et les communes et pays (GeoNames, INSEE COG) ne sont 
 >
 > **Lexique des formes fléchies (Dicollecte)** v7.7 : même attribution et même licence MPL-2.0 que les dictionnaires orthographiques ci-dessus.
 >
-> **Tatoeba** (corpus complet non distribué ; les fréquences anglaises qui en sont dérivées figurent dans `en.nglx`, les modèles de mot suivant français et anglais dérivés de ses phrases dans `fr.ngrm` et `en.ngrm`, et 200 phrases d'entraînement par langue, redistribuées telles quelles, dans `ime/src/main/assets/training/`) : phrases des contributeurs de Tatoeba, https://tatoeba.org/ — licence CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+> **Tatoeba** (corpus complet non distribué ; les fréquences anglaises qui en sont dérivées figurent dans `en.nglx`, les modèles de mot suivant français et anglais dérivés de ses phrases dans `fr.ngrm` et `en.ngrm`, et 200 phrases d'entraînement par langue, redistribuées avec apostrophes et espaces normalisées, dans `ime/src/main/assets/training/`) : phrases des contributeurs de Tatoeba, https://tatoeba.org/ — licence CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
 
 ## Fichiers de données distribués
 
@@ -198,7 +198,7 @@ Réserves à lever avant la première publication :
 
 Régénération déterministe : `./gradlew :tools:buildTrainingPhrases` (données déjà téléchargées par `fetchData`, listes de mots construites par `buildWordLists` ; la tâche imprime le rapport de couverture recopié dans `docs/analysis/E1-phrases-entrainement.md`). Sélection gloutonne maximisant la couverture des lettres rares et des paires de touches voisines sur les grilles AZERTY, QWERTY et alphabétique du mode extrême (géométrie du moteur). Filtres structurels : 4 à 9 mots, 20 à 60 caractères, phrase complète, ponctuation simple, sans chiffre ni URL, sans nom propre probable, mots connus de la liste de la langue ; sujets sensibles (sexe, violence, insultes, mort, religion, politique) exclus par des listes de mots en code, puis relecture manuelle complète, exclusions par identifiant dans `ExcludedSentences` (`tools/src/main/kotlin/nextglyph/tools/training/PhraseRules.kt`).
 
-Les phrases sont redistribuées telles quelles (sélection, texte intact) : licence **CC BY 2.0 FR**, attribution « Tatoeba » dans `NOTICE`.
+Les phrases sont redistribuées avec **apostrophes et espaces normalisées** (sélection, ordre de sélection ; `PhraseRules.clean` redresse les apostrophes et normalise les espaces, sans autre modification du texte) : licence **CC BY 2.0 FR**, attribution « Tatoeba » dans `NOTICE`.
 
 ## Émojis
 

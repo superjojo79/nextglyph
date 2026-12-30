@@ -152,7 +152,8 @@ object BannedWords {
         "socialist", "socialism", "capitalist", "capitalism", "anarchist", "terrorist", "terrorism",
         "kingdom", "empire", "dictator", "dictatorship", "regime", "war",
         // Dérivés sensibles (formes fléchies)
-        "sexually", "deadly", "fatal", "condom",
+        "sexually", "deadly", "fatal", "condom", "abortion", "abortions",
+        "battle", "battles", "crash", "crashes", "crashed", "crashing",
         // Personnages historiques et politiques
         "hitler", "stalin", "mussolini", "napoleon", "trump", "biden", "macron", "putin", "merkel",
         "sarkozy", "chirac", "hollande", "mitterrand", "melenchon", "fillon", "zemmour",
@@ -179,6 +180,7 @@ object BannedWords {
         "raciste", "royaume", "empire", "dictateur", "pute", "putes", "putain", "salope", "connard",
         "connards", "con", "conne", "merde", "bordel", "couilles", "bite", "chatte", "encule",
         "fdp", "hitler", "staline", "mussolini", "napoleon", "macron", "poutine", "pute",
+        "bataille", "batailles", "peche", "pecher", "pecha", "battre", "battra", "battrai",
     )
 
     private val ENGLISH = COMMON + setOf(
@@ -197,7 +199,8 @@ object BannedWords {
         "presidente", "eleccion", "elecciones", "elegir", "gobierno", "politica", "voto", "votar",
         "ministro", "democracia", "comunista", "fascista", "racista", "reino", "imperio",
         "dictador", "puta", "puto", "zorra", "mierda", "joder", "cabron", "coño", "gilipollas",
-        "pendejo", "idiota", "estupido",
+        "pendejo", "idiota", "estupido", "subnormal", "murio", "murieron", "mueren",
+        "fallecio", "fallecer", "fallecida", "fallecido",
     )
 
     private val DUTCH = COMMON + setOf(
@@ -213,7 +216,8 @@ object BannedWords {
         "zielen", "heilig", "president", "verkiezing", "verkiezingen", "regering", "politiek",
         "stem", "stemmen", "minister", "democratie", "communist", "fascist", "racist", "koninkrijk",
         "keizerrijk", "dictator", "neuken", "kut", "lul", "klootzak", "verdomme", "gvd", "tyfus",
-        "tering", "hoer", "slet", "eikel", "idioot", "stom",
+        "tering", "hoer", "slet", "eikel", "idioot", "stom", "afgebrand", "afbrandde",
+        "afbranden", "brandde", "uitgebrand",
     )
 
     fun of(language: Language): Set<String> = when (language) {
@@ -235,17 +239,37 @@ object ExcludedSentences {
         // 8671275 : guerre (conflit afghan) ; 799204 et 1215772 : personnage politique ; 3590 : religion ;
         // 3157 : « descendre » quelqu'un (tuer) ; 3175 : suicide ; 3499 : envie de frapper ;
         // 3542 : fuite devant la police ; 3347 : mise à mort ; 786593 : blagues « salaces » ;
-        // 3216 : balles (armes à feu) ; 5469536 : voyeurisme ; 3695 : maladie sexuellement transmissible.
-        Language.FR to setOf(8671275L, 799204L, 1215772L, 3590L, 3157L, 3175L, 3499L, 3542L, 3347L, 786593L, 3216L, 5469536L, 3695L),
-        // 32871 : attaque militaire ; 1400 : balles ; 1613 : préservatif ; 6439972 : menotté.
-        Language.EN to setOf(32871L, 1400L, 1613L, 6439972L),
+        // 3216 : balles (armes à feu) ; 5469536 : voyeurisme ; 3695 : maladie sexuellement transmissible ;
+        // 3164 et 1301106 : stéréotype de genre, veuves (mort) ; 460785 : étouffement ;
+        // 795892 : villes « meurtries » ; 3586 : accident de voiture ; 2009325 : sigle propre à la France ;
+        // 8753147 : nationalité (Abkhazes) ; 3701 : bataille ; 3839 : « il ne me battra pas » (violence) ;
+        // 3967 : cliché sur le corps des femmes ; 4208 : « péché » (religion).
+        Language.FR to setOf(
+            8671275L, 799204L, 1215772L, 3590L, 3157L, 3175L, 3499L, 3542L, 3347L, 786593L, 3216L, 5469536L, 3695L,
+            3164L, 1301106L, 460785L, 795892L, 3586L, 2009325L, 8753147L, 3701L, 3839L, 3967L, 4208L,
+        ),
+        // 32871 : attaque militaire ; 1400 : balles ; 1613 : préservatif ; 6439972 : menotté ;
+        // 1348 : stéréotype de genre ; 1366344 : vocabulaire archaïque (« marquis », « pageboys ») ;
+        // 1766 : accident de voiture ; 1837 : avortement ; 2228 : cliché de genre.
+        Language.EN to setOf(32871L, 1400L, 1613L, 6439972L, 1348L, 1366344L, 1766L, 1837L, 2228L),
         // 10331703 : baptême ; 2547 : coup de feu ; 2565 : suicide ; 2606 : balles ;
         // 2888 : fuite devant la police ; 2945 : maladie sexuellement transmissible ;
-        // 2985 : cliché sur le corps des femmes.
-        Language.ES to setOf(10331703L, 2547L, 2565L, 2606L, 2888L, 2945L, 2985L),
+        // 2985 : cliché sur le corps des femmes ; 2554 : stéréotype de genre ; 2730 : mort ;
+        // 3297100 : cliché sur les femmes ; 2749 : cliché régional ; 13812116 : insulte (« subnormal ») ;
+        // 3043 : cliché de genre ; 329785 : morts dans une explosion ; 329894 : décès de la mère ;
+        // 329726 : accident de voiture.
+        Language.ES to setOf(
+            10331703L, 2547L, 2565L, 2606L, 2888L, 2945L, 2985L,
+            2554L, 2730L, 3297100L, 2749L, 13812116L, 3043L, 329785L, 329894L, 329726L,
+        ),
         // 10622560 et 10622561 : complot meurtrier ; 348583 : attaque ; 377328 et 377329 : bombardement ;
-        // 377274 : décès (cancer) ; 377475 : décès.
-        Language.NL to setOf(10622560L, 10622561L, 348583L, 377328L, 377329L, 377274L, 377475L),
+        // 377274 : décès (cancer) ; 377475 : décès ; 8500547 : chaîne de télévision (CBS) ;
+        // 377454 : « partijleider » (politique) ; 377428 : jugement de valeur sur une personne ;
+        // 378005 : école incendiée.
+        Language.NL to setOf(
+            10622560L, 10622561L, 348583L, 377328L, 377329L, 377274L, 377475L,
+            8500547L, 377454L, 377428L, 378005L,
+        ),
     )
 
     fun ids(language: Language): Set<Long> = IDS[language].orEmpty()
