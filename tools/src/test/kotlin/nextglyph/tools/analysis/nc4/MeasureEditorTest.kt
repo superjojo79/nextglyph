@@ -135,6 +135,19 @@ class MeasureEditorTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `effacer jusqu'au début de la composition garde sa position`() {
+            val editor = MeasureEditor()
+            editor.commitText("ab ")
+            editor.setComposingText("cd")
+
+            editor.beginBatchEdit()
+            editor.deleteBefore(2)
+            editor.endBatchEdit()
+
+            assertThat(updates(editor)).containsExactly(listOf(3, 3, 3))
+        }
+
+        @Test
         fun `une composition vide n'ouvre pas de région`() {
             val editor = MeasureEditor()
             editor.commitText("a")

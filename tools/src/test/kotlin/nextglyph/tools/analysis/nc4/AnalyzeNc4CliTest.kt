@@ -98,6 +98,20 @@ class AnalyzeNc4CliTest {
         }
 
         @Test
+        fun `le nombre de phrases hors lexique passé en argument remplace celui de la configuration`(@TempDir root: Path) {
+            prepare(root)
+            Files.write(root.resolve("corpus/fr-test.txt"), listOf("Le zébu dort.", "Le zébu dort."))
+
+            val counts = listOf("0", "1").map { unknown ->
+                assertThat(cli(*args(root, "1", unknown)).first).isEqualTo(AnalyzeNc4Cli.EXIT_OK)
+                Files.readString(root.resolve("out/nc4.md")).substringAfter("| avant | ").substringBefore(" |")
+            }
+
+            // Trois mots français par phrase et cinq anglais : la phrase hors lexique s'ajoute avec « 1 ».
+            assertThat(counts).containsExactly("8", "11")
+        }
+
+        @Test
         fun `l'échantillon ajoute les phrases à mot hors lexique après les phrases quelconques`() {
             val lines = listOf("Le chat.", "Le chien.", "La maison.", "Un zébu.", "Le zébu.")
             val config = small.copy(sentences = 1, unknownSentences = 5)
@@ -171,6 +185,15 @@ class AnalyzeNc4CliTest {
 
             assertThat(sample.single().words.filterNot { it.typed }.map { it.text }).containsExactly("J'")
             assertThat(words(sample.single())).containsExactly("ai", "des", "chats")
+        }
+
+        @Test
+        fun `un mot écrit d'office ne fait pas d'une phrase une phrase hors lexique`() {
+            val lines = listOf("J'ai des chats.", "J'ai des chats.", "J'ai des chats.")
+
+            val sample = sample(lines, small.copy(sentences = 1, unknownSentences = 5)) { it != "J'" }
+
+            assertThat(sample).hasSize(1)
         }
 
         @Test

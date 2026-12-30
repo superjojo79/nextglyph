@@ -146,6 +146,37 @@ class ExtremeCorrectionAnalysisTest {
         }
 
         @Test
+        fun `à graine fixée, chaque réglage garde son décompte et son texte`() {
+            val prints = ArrayList<String>()
+
+            for (kind in ExtremeLayoutKind.entries) {
+                for (prudence in Prudence.entries) {
+                    for (correction in listOf(false, true)) {
+                        val log = ArrayList<String>()
+                        val t = noisy().replay(noisySentences, kind, prudence, 0.35, correction) { typed, result -> log.add("$typed>$result") }
+                        prints.add("${kind.name} ${prudence.name} $correction ${t.faults} ${t.fixed} ${t.wrong} ${log.joinToString(" ").hashCode()}")
+                    }
+                }
+            }
+
+            // Disposition, prudence, correction, fautes, corrigées juste, corrections fausses, empreinte du texte mot à mot.
+            assertThat(prints).containsExactly(
+                "CLASSIC CAUTIOUS false 15 6 4 1542797995",
+                "CLASSIC CAUTIOUS true 15 4 4 818674483",
+                "CLASSIC NORMAL false 15 6 4 1542797995",
+                "CLASSIC NORMAL true 15 4 4 818674483",
+                "CLASSIC BOLD false 15 6 4 1542797995",
+                "CLASSIC BOLD true 15 4 4 818674483",
+                "ALPHABETIC CAUTIOUS false 18 10 4 680089287",
+                "ALPHABETIC CAUTIOUS true 18 8 3 -298968909",
+                "ALPHABETIC NORMAL false 18 10 4 680089287",
+                "ALPHABETIC NORMAL true 18 8 4 -979475487",
+                "ALPHABETIC BOLD false 18 10 4 680089287",
+                "ALPHABETIC BOLD true 18 8 4 -979475487",
+            )
+        }
+
+        @Test
         fun `la mesure rend un résultat par disposition, écart-type et prudence et annonce sa progression`() {
             val config = exact.copy(sigmas = listOf(0.0, 0.1), prudences = listOf(Prudence.CAUTIOUS, Prudence.BOLD), threads = 2)
             val progress = ArrayList<String>()
@@ -230,6 +261,66 @@ class ExtremeCorrectionAnalysisTest {
             assertThat(moreDamaged.accepted).isFalse()
             assertThat(ExtremeCorrectionAnalysis.render(listOf(moreWrong, row(base), moreDamaged)))
                 .contains("- ${kind.name} : critère non respecté (CAUTIOUS σ 0.35, BOLD σ 0.25).\n")
+        }
+
+        @Test
+        fun `l'erreur d'un rejeu est rendue telle quelle`() {
+            val broken = ExtremeCorrectionAnalysis(::lexicons, { error("modèle illisible") }, exact)
+
+            assertThatThrownBy { broken.run(listOf(sentence("le"))) }
+                .isExactlyInstanceOf(IllegalStateException::class.java)
+                .hasMessage("modèle illisible")
+        }
+
+        @Test
+        fun `les fils de la mesure s'arrêtent avec elle`() {
+            val workers = java.util.Collections.synchronizedSet(HashSet<Thread>())
+            val tracked = ExtremeCorrectionAnalysis({ workers.add(Thread.currentThread()); lexicons() }, { emptyMap() }, exact)
+
+            tracked.run(listOf(sentence("le")))
+
+            assertThat(workers).isNotEmpty().allSatisfy {
+                it.join(5_000)
+                assertThat(it.isAlive).isFalse()
+            }
+        }
+
+        @Test
+        fun `un mot dont toutes les lettres sont sautées n'est pas compté`() {
+            val config = exact.copy(rates = StructureRates(omission = 0.5, insertion = 0.0, transposition = 0.0))
+            val typed = ArrayList<String>()
+            val sentences = listOf(sentence(*Array(40) { "le" }))
+
+            val tally = analysis(config).replay(sentences, ExtremeLayoutKind.entries.first(), Prudence.NORMAL, 0.0, false) { letters, _ ->
+                typed.add(letters)
+            }
+
+            assertThat(typed).hasSizeLessThan(40).allSatisfy { assertThat(it).isNotEmpty() }
+            assertThat(tally.words).isEqualTo(typed.size)
+        }
+
+        @Test
+        fun `un mot hors lexique tapé juste est compté à part, de a à z`() {
+            for (kind in ExtremeLayoutKind.entries) {
+                val tally = analysis().replay(listOf(sentence("zaza", "chat")), kind, Prudence.CAUTIOUS, 0.0, false)
+
+                assertThat(tally).`as`(kind.name).isEqualTo(Nc4Tally(words = 2, knownRight = 1, unknownRight = 1))
+            }
+        }
+
+        @Test
+        fun `le verdict d'une disposition ignore les refus de l'autre`() {
+            val base = Nc4Tally(words = 10, wrong = 2)
+            val (first, second) = ExtremeLayoutKind.entries
+            val results = listOf(
+                Nc4Result(first, Prudence.NORMAL, 0.25, base, base.copy(wrong = 3)),
+                Nc4Result(second, Prudence.NORMAL, 0.25, base, base),
+            )
+
+            assertThat(ExtremeCorrectionAnalysis.render(results)).contains(
+                "- ${first.name} : critère non respecté (NORMAL σ 0.25).\n",
+                "- ${second.name} : critère respecté à tous les réglages.\n",
+            )
         }
 
         @Test

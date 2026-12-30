@@ -62,6 +62,8 @@ class NoisyConfigTest {
         @Test
         fun `les bornes incluses sont acceptées`() {
             assertThat(NoisyConfig(maxErrors = 0, contextWeight = 0.0, followers = 1, calibrationWords = 1, minLength = 1, maxLength = 1, beam = 1, nodeBudget = 1, cacheLimit = 1).maxErrors).isZero()
+            assertThat(NoisyConfig(extremeSoloThreshold = 0.0).extremeSoloThreshold).isZero()
+            assertThat(NoisyConfig(extremeSoloThreshold = 1.0).extremeSoloThreshold).isEqualTo(1.0)
             assertThat(NoisyConfig(contextWeight = 1.0).contextWeight).isEqualTo(1.0)
         }
     }

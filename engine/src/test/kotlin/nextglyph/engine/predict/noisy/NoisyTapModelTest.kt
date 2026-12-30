@@ -1,7 +1,9 @@
 package nextglyph.engine.predict.noisy
 
 import nextglyph.engine.adapt.TapSpatialModel
+import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.layout.KeyboardLayouts
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.predict.TypedTap
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -75,6 +77,23 @@ class NoisyTapModelTest {
 
             assertThat(model.logLikelihood(tap, 'é', 'é', none)).isZero()
             assertThat(model.logLikelihood(tap, 'é', 'e', none)).isEqualTo(NoisyTapModel.NO_TAP_MISMATCH)
+        }
+
+        @Test
+        fun `les lettres a et z ont une position, frappées comme voulues`() {
+            val center = -ln(0.30 * 0.30)
+
+            for (letter in "az") {
+                assertThat(model.logLikelihood(TypedTap(letter, 0.0, 0.0), letter, letter, none)).`as`("$letter").isCloseTo(center, within(1e-9))
+            }
+        }
+
+        @Test
+        fun `une lettre voulue que la disposition ne porte pas est traitée comme une frappe sans position`() {
+            val top = NoisyTapModel(KeyboardLayout(LayoutKind.AZERTY, KeyboardLayouts.AZERTY.rows.take(1)), 0.30)
+
+            assertThat(top.logLikelihood(TypedTap('a', 0.0, 0.0), 'a', 'q', none)).isEqualTo(NoisyTapModel.NO_TAP_MISMATCH)
+            assertThat(top.logLikelihood(TypedTap('q', 0.0, 0.0), 'q', 'q', none)).isZero()
         }
 
         @Test

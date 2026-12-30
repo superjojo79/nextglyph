@@ -203,6 +203,30 @@ class InputSessionExtremeCorrectionTest {
         }
 
         @Test
+        fun `revenir sur un mot après avoir déplacé le curseur ne retrouve pas ses positions`() {
+            val session = session()
+            session.type("bonjpur")
+
+            editor.moveCursor(session, 0)
+            editor.moveCursor(session, 7)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `un champ redémarré sur un mot ne garde pas ses positions`() {
+            val session = session()
+            session.type("bonjpur")
+
+            editor.finishComposingText()
+            session.onStartInput(field, 7, 7)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
         fun `sans la correction en mode extrême, le moteur décide comme avant`() {
             val session = session(NoisyConfig(extreme = false))
 
