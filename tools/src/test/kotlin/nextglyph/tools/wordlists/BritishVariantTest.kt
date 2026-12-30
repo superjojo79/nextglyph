@@ -187,6 +187,27 @@ class BritishVariantTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `toute forme américaine appariée est admise, même sans nom homonyme`() {
+            val scowl = listOf(american("armor"), british("armour"), american("airplane"), british("aeroplane"))
+
+            assertThat(EnglishWordList.buildBritish(scowl, TokenCounter()).accepted)
+                .containsExactly(AcceptedSpelling("airplane", "aeroplane"), AcceptedSpelling("armor", "armour"))
+        }
+
+        @Test
+        fun `les noms homonymes d'une graphie de la table sont déclarés, pas les dérivés appariés`() {
+            val scowl = listOf(
+                ScowlEntry("Matt", 50, ScowlCategory.ABBREVIATION), american("mat"), british("matt"), common("Tyre"), american("tire"), british("tyre"),
+                american("Americanize"), british("Americanise"), common("Paris"),
+            )
+            val variants = listOf(
+                SpellingVariant("mat", "matt"), SpellingVariant("tire", "tyre"), SpellingVariant("Americanize", "Americanise"),
+            )
+
+            assertThat(BritishVariant.knownNames(scowl, variants, emptyList())).containsExactly("Matt", "Tyre")
+        }
+
+        @Test
         fun `de deux graphies britanniques la plus courante vient en premier`() {
             val variants = BritishVariant.variants(listOf(british("manoeuvre", 35), british("maneuvre", 10), american("maneuver")))
 

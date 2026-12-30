@@ -11,7 +11,12 @@ data class BritishWordList(
     val variants: List<SpellingVariant>,
     val accepted: List<AcceptedSpelling>,
     val contextPairs: List<Pair<String, String>>,
-)
+    val names: List<String>,
+) {
+    /** Lignes de `en-GB.variants.tsv` : couples, contexte seul (`<`) et noms connus (`=`). */
+    fun spellingLines(): List<String> = variants.map { "${it.american}\t${it.british.orEmpty()}" } +
+        contextPairs.map { "<${it.first}\t${it.second}" } + names.map { "=$it\t" }
+}
 
 /** Graphie admise sans être proposée, et la forme proposée à sa place. */
 data class AcceptedSpelling(val form: String, val preferred: String?)
@@ -127,12 +132,36 @@ object BritishVariant {
     }
 
     /**
+     * Noms connus (`Matt`, `Tyre`, `Louvre`) dont les lettres sont aussi une graphie de la table : écrits avec une
+     * majuscule, ils ne sont traduits dans aucun sens. Les dérivés appariés (`Americanise`) n'en sont pas.
+     */
+    fun knownNames(scowl: List<ScowlEntry>, variants: List<SpellingVariant>, contextPairs: List<Pair<String, String>>): List<String> {
+        val keys = HashSet<String>()
+        val paired = HashSet<String>()
+        for (variant in variants) {
+            keys += variant.american.lowercase(Locale.ROOT)
+            paired += variant.american
+            variant.british?.let {
+                keys += it.lowercase(Locale.ROOT)
+                paired += it
+            }
+        }
+        contextPairs.forEach { keys += it.first.lowercase(Locale.ROOT) }
+        return scowl.asSequence()
+            // Toutes catégories : SCOWL range `Matt` parmi les abréviations.
+            .filter { it.form.first().isUpperCase() && it.form.drop(1).any(Char::isLowerCase) }
+            .map { it.form }
+            .filter { it !in paired && it.lowercase(Locale.ROOT) in keys }
+            .distinct().sorted().toList()
+    }
+
+    /**
      * Graphies admises en variante britannique sans être proposées, avec la forme proposée à leur place s'il y en a une :
      * - les formes en -ize (listes `british_z`) et les variantes britanniques courantes (`british_variant_1` :
      *   `judgment`, `advisor`) ;
      * - les formes américaines sans équivalent, qu'il ne faut pas changer en un autre mot ;
-     * - les formes américaines appariées dont la clé est aussi un nom (`gray`, `honor`), pour que le clavier ne les
-     *   change pas en ce nom.
+     * - les formes américaines appariées (`armor`, `airplane`, `gray`) : bien tapées, elles restent telles quelles
+     *   au lieu d'être changées en un autre mot ; la forme britannique est celle que le clavier propose.
      */
     fun accepted(scowl: List<ScowlEntry>, variants: List<SpellingVariant>): List<AcceptedSpelling> {
         val proposed = HashMap<String, String>()
@@ -142,7 +171,6 @@ object BritishVariant {
             }
         }
         val names = americanNames(scowl, variants).mapTo(HashSet()) { it.form }
-        val namedKeys = (proposed.keys + names).filter(::isProperName).mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
         val pairs = HashMap<String, String>()
         for (variant in variants) variant.british?.let { pairs.putIfAbsent(variant.american, it) }
 
@@ -157,10 +185,7 @@ object BritishVariant {
                 else -> Unit
             }
         }
-        for (variant in variants) {
-            val form = variant.american
-            if (variant.british == null || form.lowercase(Locale.ROOT) in namedKeys) admit(form, pairs[form])
-        }
+        for (variant in variants) admit(variant.american, pairs[variant.american])
         return result.map { AcceptedSpelling(it.key, it.value) }.sortedBy { it.form }
     }
 

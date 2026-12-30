@@ -24,6 +24,17 @@ class SpellingVariantsTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `un nom connu écrit avec sa majuscule n'est traduit dans aucun sens`() {
+            val table = SpellingVariants.parse(sequenceOf("mat\tmatt", "color\tcolour", "gray\tgrey", "=Matt\t", "=Gray\t"))
+
+            assertThat(table.toAmerican("Matt")).isEqualTo("Matt")
+            assertThat(table.localize("Gray")).isEqualTo("Gray")
+            assertThat(table.toAmerican("matt")).isEqualTo("mat")
+            assertThat(table.localize("gray")).isEqualTo("grey")
+            assertThat(table.toAmerican("Colour")).isEqualTo("color")
+        }
+
+        @Test
         fun `une ligne de contexte traduit le mot interrogé sans écarter la forme commune`() {
             val table = SpellingVariants.parse(sequenceOf("<programme\tprogram"))
 

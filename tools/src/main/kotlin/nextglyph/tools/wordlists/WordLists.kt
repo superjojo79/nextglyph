@@ -209,11 +209,13 @@ object EnglishWordList {
         val borrowed = variants.filter { it.british != null }.groupBy({ it.british.orEmpty() }, { it.american })
         val entries = scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.BRITISH } +
             BritishVariant.americanNames(scowl, variants)
+        val contextPairs = BritishVariant.contextPairs(scowl)
         return BritishWordList(
             assemble(entries, counter, borrowed),
             variants,
             BritishVariant.accepted(scowl, variants),
-            BritishVariant.contextPairs(scowl),
+            contextPairs,
+            BritishVariant.knownNames(scowl, variants, contextPairs),
         )
     }
 

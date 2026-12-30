@@ -816,12 +816,18 @@ class Predictor(
 
     /**
      * Variantes d'un mot tapé, proposées dans la barre sans jamais être insérées automatiquement :
-     * ses autres formes d'affichage (`a` → `à`), l'élision française qu'il peut cacher (`jaime` →
+     * la forme proposée d'une graphie admise (`armor` → `armour`), ses autres formes d'affichage (`a` → `à`), l'élision française qu'il peut cacher (`jaime` →
      * `j'aime`) et les mots obtenus en insérant une apostrophe ou un trait d'union (`its` → `it's`,
      * `well` → `we'll`).
      */
     private fun variants(raw: String, key: String, active: List<LexiconSet>, activeWeights: List<Double>): List<String> {
         val result = ArrayList<String>()
+        for (set in active) {
+            val preferred = set.accepted.preferredOf(key) ?: continue
+            val forms = set.displayForms(preferred)
+            val form = forms.firstOrNull { it.form == preferred } ?: forms.maxByOrNull { it.frequency } ?: continue
+            result += DisplayForms.applyTypedCase(form.form, raw)
+        }
         for (set in active) {
             for (entry in set.displayForms(key)) {
                 if (DisplayForms.isPlausibleCase(entry.form)) result += DisplayForms.applyTypedCase(entry.form, raw)

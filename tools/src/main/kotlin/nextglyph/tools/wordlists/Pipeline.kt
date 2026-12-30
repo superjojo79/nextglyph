@@ -170,7 +170,7 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         // Variante britannique (issue #81) : mêmes corpus et abréviations, plus la table des graphies.
         val british = EnglishWordList.buildBritish(scowl.entries, counter)
         writeList(listDir.resolve("$BRITISH_ENGLISH.tsv"), Abbreviations.merge(british.result.entries, abbreviationsEn))
-        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.variants.map { "${it.american}\t${it.british.orEmpty()}" } + british.contextPairs.map { "<${it.first}\t${it.second}" })
+        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.spellingLines())
         writeLines(listDir.resolve(LexiconLanguage.BRITISH_ACCEPTED), british.accepted.map { "${it.form}\t${it.preferred.orEmpty()}" })
         checkNoAmericanFormLost(scowl.entries, british)
         log(
