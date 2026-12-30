@@ -322,6 +322,16 @@ class SentenceAttemptTest {
         }
 
         @Test
+        fun `une pause ne compte que pour cinq secondes`() {
+            val attempt = attempt()
+            attempt.type("salut ")
+            now += 600_000
+            attempt.type("toi")
+
+            assertThat(attempt.finish()!!.durationMs).isEqualTo(5 * 100 + 5_000 + 2 * 100)
+        }
+
+        @Test
         fun `les frappes restées sans texte sont bornées`() {
             val attempt = attempt("s")
             val taps = List(33) { tap('s') }

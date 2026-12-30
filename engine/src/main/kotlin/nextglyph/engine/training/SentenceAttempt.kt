@@ -5,6 +5,7 @@ import nextglyph.engine.extreme.TapCells
 import nextglyph.engine.layout.KeyKind
 import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.session.TapOffset
+import nextglyph.engine.stats.TypingStats
 
 /**
  * Une frappe de lettre publiée par le clavier dans un champ d'entraînement : position, lettre **réellement décodée** et,
@@ -37,7 +38,7 @@ class CalibrationWord(val expected: String, val taps: List<TrainingTap?>)
  * Mesure d'une phrase recopiée. Ne garde que des nombres, sauf [words], qui sert à la calibration puis est oublié.
  *
  * @property typedChars caractères du texte final.
- * @property durationMs de la première frappe à la dernière modification.
+ * @property durationMs de la première frappe à la dernière modification, chaque intervalle plafonné à 5 s.
  * @property errors caractères faux restés dans le texte, plus ceux qui ont été effacés.
  * @property comparedChars base de la part d'erreurs : caractères attendus, plus les faux effacés.
  * @property letterAttempts par lettre attendue `a`–`z` : nombre de fois où elle a été tapée, ou aurait dû l'être.
@@ -69,8 +70,8 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
 
     private val charTaps = ArrayList<TrainingTap?>()
     private val pending = ArrayDeque<TrainingTap>()
-    private var startedAt: Long? = null
-    private var endedAt = 0L
+    private var lastAt: Long? = null
+    private var activeMs = 0L
     private var corrected = 0
 
     // Fautes apparues en effaçant des lettres justes au milieu du texte : les réparer n'est pas corriger.
@@ -87,11 +88,11 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         private set
 
     /** Vrai dès la première frappe : le chronomètre tourne. */
-    val started: Boolean get() = startedAt != null
+    val started: Boolean get() = lastAt != null
 
     /** Frappe annoncée par le clavier, avant le texte qu'elle produit. */
     fun onTap(tap: TrainingTap) {
-        start()
+        if (lastAt == null) lastAt = clock()
         pending.addLast(tap)
         while (pending.size > MAX_PENDING) pending.removeFirst()
     }
@@ -99,8 +100,7 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
     /** Nouveau contenu du champ. */
     fun onText(next: String) {
         if (next == text) return
-        start()
-        endedAt = clock()
+        tick()
         val common = minOf(text.length, next.length)
         var head = 0
         while (head < common && text[head] == next[head]) head++
@@ -117,11 +117,11 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         text = next
     }
 
-    private fun start() {
-        if (startedAt == null) {
-            startedAt = clock()
-            endedAt = clock()
-        }
+    /** Ajoute au temps de frappe l'intervalle écoulé, plafonné : une pause n'est pas de la saisie (§15.4). */
+    private fun tick() {
+        val now = clock()
+        activeMs += minOf(now - (lastAt ?: now), TypingStats.PAUSE_MS)
+        lastAt = now
     }
 
     /** La frappe qui a produit [c], si elle est en attente ; les frappes plus anciennes, restées sans effet, sont oubliées. */
@@ -165,7 +165,6 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
     }
     /** Mesure de la phrase telle qu'elle est ; `null` si rien n'a été tapé ou si du texte a été inséré en bloc. */
     fun finish(): AttemptOutcome? {
-        val start = startedAt ?: return null
         if (bulkInserted) return null
         val folded = FoldedText.of(text)
         val typed = folded.text.trimEnd()
@@ -182,7 +181,7 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         }
         return AttemptOutcome(
             typedChars = text.trim().length,
-            durationMs = endedAt - start,
+            durationMs = activeMs,
             errors = alignment.distance + corrected,
             comparedChars = expectedText.length + corrected,
             letterAttempts = letterAttempts,
