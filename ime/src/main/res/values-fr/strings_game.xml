@@ -18,6 +18,8 @@
     <string name="race_no_ghost">Première course : pas de fantôme.</string>
     <string name="race_not_right">Il reste une faute : corrigez-la pour finir.</string>
     <string name="race_result">Temps : %1$s s, corrections comprises (%2$s mots par minute nets, %3$s d’erreurs).</string>
+    <string name="race_penalty">Au chronomètre : %1$s s ; vos corrections ajoutent %2$s s de pénalité.</string>
+    <string name="race_before_ghost">Vous êtes arrivé avant le fantôme, mais la pénalité compte : le record tient.</string>
     <string name="race_first_record">Premier record sur cette phrase.</string>
     <string name="race_beaten">Record battu de %1$s s.</string>
     <string name="race_not_beaten">Record non battu : il est de %1$s s.</string>
@@ -31,5 +33,5 @@
     <string name="race_badge_beaten">Record battu</string>
     <string name="race_badge_flawless">Course sans faute</string>
     <string name="race_badge_alphabet">Les 26 lettres en grille alphabétique</string>
-    <string name="race_privacy">Pour chaque phrase, disposition et langue, seul le temps de chaque mot de votre meilleure course est gardé sur cet appareil : ni texte, ni date, ni historique. « Effacer les données apprises » le supprime. La frappe de jeu ne règle jamais le clavier.</string>
+    <string name="race_privacy">Gardés sur cet appareil, pour chaque phrase courue, disposition et langue : le temps de chaque mot de votre meilleure course, le numéro de la phrase et un repère de son texte (pour oublier le record si la phrase change). Vos badges aussi. Ni texte tapé, ni date, ni historique. « Effacer les données apprises » supprime tout cela. La frappe de jeu ne règle jamais le clavier.</string>
 </resources>

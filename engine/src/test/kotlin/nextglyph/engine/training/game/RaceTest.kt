@@ -149,6 +149,25 @@ class RaceTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `une espace ou une ponctuation seule ne lance pas le chronomètre`() {
+            val race = race()
+            race.type(" ")
+            now += 60_000
+            assertThat(race.started).isFalse()
+            assertThat(race.elapsedMs).isZero()
+            race.erase()
+            race.type("«")
+            assertThat(race.started).isFalse()
+            race.erase()
+
+            race.type("le chat dort")
+
+            val result = race.result()!!
+            assertThat(result.durationMs).isEqualTo(1_100)
+            assertThat(result.interrupted).isFalse()
+        }
+
+        @Test
         fun `le temps part à la première lettre et se fige à l'arrivée`() {
             val race = race("si")
             now += 60_000

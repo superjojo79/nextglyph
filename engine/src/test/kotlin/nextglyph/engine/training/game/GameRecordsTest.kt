@@ -1,5 +1,6 @@
 package nextglyph.engine.training.game
 
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingScore
 import nextglyph.engine.training.TrainingSentence
@@ -33,10 +34,16 @@ class GameRecordsTest {
         sentence: Long = 7,
         disposition: TrainingDisposition = normal,
         language: String = "fr",
-    ) = submit(disposition, language, sentence(sentence), result, halves)
+        letters: LayoutKind = LayoutKind.AZERTY,
+    ) = submit(disposition, letters, language, sentence(sentence), result, halves)
 
-    private fun GameRecords.times(sentence: Long = 7, words: Int = 2, disposition: TrainingDisposition = normal, language: String = "fr") =
-        ghost(disposition, language, sentence(sentence), words)?.wordMs
+    private fun GameRecords.times(
+        sentence: Long = 7,
+        words: Int = 2,
+        disposition: TrainingDisposition = normal,
+        language: String = "fr",
+        letters: LayoutKind = LayoutKind.AZERTY,
+    ) = ghost(disposition, letters, language, sentence(sentence), words)?.wordMs
 
     @Nested
     inner class HappyPath {
@@ -87,6 +94,47 @@ class GameRecordsTest {
         }
 
         @Test
+        fun `AZERTY et QWERTY ont chacun leur record, sauf en grille alphabétique`() {
+            val records = GameRecords()
+            val classic = TrainingDisposition.EXTREME_CLASSIC
+            records.race(result(1, 2))
+            records.race(result(3, 4), letters = LayoutKind.QWERTY)
+            records.race(result(5, 6), disposition = classic, letters = LayoutKind.QWERTY)
+            records.race(result(7, 8), disposition = alphabetic)
+
+            val read = GameRecords.parse(records.serialize())
+
+            assertThat(read.times()).containsExactly(1, 2)
+            assertThat(read.times(letters = LayoutKind.QWERTY)).containsExactly(3, 4)
+            assertThat(read.times(disposition = classic)).isNull()
+            assertThat(read.times(disposition = classic, letters = LayoutKind.QWERTY)).containsExactly(5, 6)
+            assertThat(read.times(disposition = alphabetic, letters = LayoutKind.QWERTY)).containsExactly(7, 8)
+            assertThat(read.serialize()).contains("\nextreme_alphabetic;-;fr;7;")
+        }
+
+        @Test
+        fun `les records des phrases disparues ou changées sont purgés, les autres gardés`() {
+            val records = GameRecords()
+            records.race(result(1, 2), sentence = 7)
+            records.race(result(3, 4), sentence = 8)
+            records.race(result(5, 6), sentence = 9)
+            records.race(result(7, 8), sentence = 7, language = "en")
+            records.race(result(9, 9), sentence = 7, language = "nl")
+
+            val shipped = mapOf("fr" to listOf(sentence(7), TrainingSentence(8, "autre texte")), "en" to emptyList())
+
+            assertThat(records.purge(shipped)).isTrue()
+            assertThat(records.times(sentence = 7)).containsExactly(1, 2)
+            assertThat(records.times(sentence = 8)).isNull()
+            assertThat(records.times(sentence = 9)).isNull()
+            // Fichier illisible ou langue non fournie : rien n'est jeté.
+            assertThat(records.times(sentence = 7, language = "en")).containsExactly(7, 8)
+            assertThat(records.times(sentence = 7, language = "nl")).containsExactly(9, 9)
+            assertThat(records.size).isEqualTo(3)
+            assertThat(records.purge(shipped)).isFalse()
+        }
+
+        @Test
         fun `l'état se relit à l'identique, sans trace de l'ordre des courses`() {
             val records = GameRecords()
             records.race(result(3, 4), sentence = 9)
@@ -97,7 +145,7 @@ class GameRecordsTest {
 
             val stored = records.serialize()
 
-            assertThat(stored).isEqualTo("g1;first_race,flawless\nnormal;fr;8;$print8;1,2\nnormal;fr;9;${crc("phrase 9")};3,4")
+            assertThat(stored).isEqualTo("g1;first_race,flawless\nnormal;AZERTY;fr;8;$print8;1,2\nnormal;AZERTY;fr;9;${crc("phrase 9")};3,4")
                 .isEqualTo(other.serialize())
             val read = GameRecords.parse(stored)
             assertThat(read.serialize()).isEqualTo(stored)
@@ -146,10 +194,10 @@ class GameRecordsTest {
 
         @Test
         fun `un stockage absent, étranger ou démesuré donne un état vide`() {
-            for (stored in listOf(null, "", "g2;\nnormal;fr;7;0;1", "g1\nnormal;fr;7;0;1", "g1;;x\nnormal;fr;7;0;1")) {
+            for (stored in listOf(null, "", "g2;\nnormal;AZERTY;fr;7;0;1", "g1\nnormal;AZERTY;fr;7;0;1", "g1;;x\nnormal;AZERTY;fr;7;0;1")) {
                 assertThat(GameRecords.parse(stored).serialize()).describedAs("$stored").isEqualTo("g1;")
             }
-            val huge = "g1;flawless\nnormal;fr;7;0;1\n" + "x".repeat(GameRecords.MAX_CHARS)
+            val huge = "g1;flawless\nnormal;AZERTY;fr;7;0;1\n" + "x".repeat(GameRecords.MAX_CHARS)
             assertThat(GameRecords.parse(huge).serialize()).isEqualTo("g1;")
         }
 
@@ -157,25 +205,28 @@ class GameRecordsTest {
         fun `une ligne abîmée est ignorée, les autres sont gardées`() {
             val stored = listOf(
                 "g1;flawless,inconnu",
-                "normal;fr;7;0",
-                "normal;fr;7;1",
-                "inconnue;fr;7;0;1",
-                "normal;français;7;0;1",
-                "normal;fr;0;0;1",
-                "normal;fr;x;0;1",
-                "normal;fr;7;z;1",
-                "normal;fr;7;-1;1",
-                "normal;fr;7;100000000;1",
-                "normal;fr;7;0;",
-                "normal;fr;7;0;-1",
-                "normal;fr;7;0;0,0",
-                "normal;fr;7;0;${Race.MAX_WORD_MS + 1}",
-                "normal;fr;7;0;${List(Race.MAX_WORDS + 1) { 1 }.joinToString(",")}",
-                "normal;fr;8;ffffffff;0,${Race.MAX_WORD_MS}",
+                "normal;AZERTY;fr;7;0",
+                "normal;fr;7;0;1",
+                "inconnue;AZERTY;fr;7;0;1",
+                "normal;DVORAK;fr;7;0;1",
+                "normal;-;fr;7;0;1",
+                "extreme_alphabetic;AZERTY;fr;7;0;1",
+                "normal;AZERTY;français;7;0;1",
+                "normal;AZERTY;fr;0;0;1",
+                "normal;AZERTY;fr;x;0;1",
+                "normal;AZERTY;fr;7;z;1",
+                "normal;AZERTY;fr;7;-1;1",
+                "normal;AZERTY;fr;7;100000000;1",
+                "normal;AZERTY;fr;7;0;",
+                "normal;AZERTY;fr;7;0;-1",
+                "normal;AZERTY;fr;7;0;0,0",
+                "normal;AZERTY;fr;7;0;${Race.MAX_WORD_MS + 1}",
+                "normal;AZERTY;fr;7;0;${List(Race.MAX_WORDS + 1) { 1 }.joinToString(",")}",
+                "normal;AZERTY;fr;8;ffffffff;0,${Race.MAX_WORD_MS}",
             ).joinToString("\n")
 
             assertThat(GameRecords.parse(stored).serialize())
-                .isEqualTo("g1;flawless\nnormal;fr;8;ffffffff;0,${Race.MAX_WORD_MS}")
+                .isEqualTo("g1;flawless\nnormal;AZERTY;fr;8;ffffffff;0,${Race.MAX_WORD_MS}")
         }
     }
 
@@ -209,11 +260,11 @@ class GameRecordsTest {
             records.race(result(400, 600))
             val changed = TrainingSentence(7, "Phrase 7")
 
-            assertThat(GameRecords.parse(records.serialize()).ghost(normal, "fr", changed, 2)).isNull()
-            val submission = records.submit(normal, "fr", changed, result(900, 900), halves)
+            assertThat(GameRecords.parse(records.serialize()).ghost(normal, LayoutKind.AZERTY, "fr", changed, 2)).isNull()
+            val submission = records.submit(normal, LayoutKind.AZERTY, "fr", changed, result(900, 900), halves)
 
             assertThat(submission.outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
-            assertThat(records.ghost(normal, "fr", changed, 2)?.wordMs).containsExactly(900, 900)
+            assertThat(records.ghost(normal, LayoutKind.AZERTY, "fr", changed, 2)?.wordMs).containsExactly(900, 900)
             assertThat(records.times()).isNull()
             assertThat(records.size).isEqualTo(1)
         }
@@ -224,7 +275,7 @@ class GameRecordsTest {
             records.race(result(10), sentence = 1, disposition = alphabetic)
             val changed = listOf(TrainingSentence(1, "autre texte"), halves[1])
 
-            val submission = records.submit(alphabetic, "fr", halves[1], result(10), changed)
+            val submission = records.submit(alphabetic, LayoutKind.AZERTY, "fr", halves[1], result(10), changed)
 
             assertThat(submission.newBadges).doesNotContain(Badge.ALPHABET)
         }

@@ -880,14 +880,16 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 
 ## 2026-12-30 — « Bats ton record » : ce qu'est un record, ce qui est gardé (#108)
 
-- **Un record est une course entière** : le temps par mot gardé est celui de la meilleure course, pas le minimum de chaque mot pris séparément. Le fantôme rejoue ainsi un rythme réellement tenu, et la somme des mots suffit à comparer. Écarté : les minima indépendants, qui donnent un fantôme jamais réalisé et demandent de stocker en plus le meilleur temps total.
+- **Un record est une course entière** : le temps par mot gardé est celui de la meilleure course, pas le minimum de chaque mot pris séparément. Le fantôme rejoue ainsi le rythme d'une seule course réelle, chaque mot étiré de la pénalité de cette course (un peu plus lent que le chronomètre d'alors s'il y avait des fautes), et la somme des mots suffit à comparer. Le joueur, lui, avance au temps brut : le bilan explique la pénalité. Écarté : les minima indépendants, qui donnent un fantôme jamais réalisé et demandent de stocker en plus le meilleur temps total.
 - **Temps net** : temps mesuré divisé par la part de frappes justes (équivalent, à phrase égale, à la vitesse × (1 − part d'erreurs) de l'entraînement). La même part s'applique à tous les mots. Une course bâclée puis corrigée ne gagne donc pas. Au-delà de 10 % d'erreurs, elle ne compte pas du tout.
 - **Arrêt automatique** quand le texte est juste, sans bouton « Valider » : un mot faux ne peut améliorer aucun temps.
 - **Pause** : plus de 5 s entre deux changements (`TypingStats.PAUSE_MS`), ou écran quitté, disqualifie la course au lieu de plafonner l'intervalle comme à l'entraînement. La lecture de la phrase avant la première lettre est libre.
 - **Rotation** : la course recommence, le clavier changeant de géométrie.
 - **Pas de date** : les records sont rangés par clé ; pas de série de jours ni d'historique. Le badge de l'alphabet se déduit des records existants, sans donnée de plus.
 - **Stockage** : une chaîne dans les préférences d'entraînement, déjà exclues des sauvegardes et vidées par « Effacer les données apprises ».
-- **Empreinte de la phrase** : chaque record porte le CRC-32 du texte. Un fichier de phrases révisé qui réutilise un numéro ne fait pas courir contre le temps d'un autre texte. Toute retouche, même de ponctuation, oublie le record : plus simple et plus sûr que de décider ce qui change la frappe.
+- **Empreinte de la phrase** : chaque record porte le CRC-32 du texte. Un fichier de phrases révisé qui réutilise un numéro ne fait pas courir contre le temps d'un autre texte. Toute retouche, même de ponctuation, oublie le record : plus simple et plus sûr que de décider ce qui change la frappe. Les records périmés sont purgés à l'ouverture du jeu.
+- **AZERTY et QWERTY** entrent dans la clé, sauf en grille alphabétique : les temps d'un ordre des lettres ne disent rien de l'autre.
+- **Clavier physique refusé** dans le champ d'entraînement et de jeu, sur les seuls périphériques non virtuels : sans cela, un record « grille alphabétique » se taperait sur un clavier Bluetooth.
 - **Socle commun** : `PracticeActivity` porte le champ protégé, le choix du clavier et les règles de disposition, partagés par l'entraînement et le jeu.
 ## Phrases d'entraînement : sélection gloutonne sur la couverture des touches (2026-12-30)
 

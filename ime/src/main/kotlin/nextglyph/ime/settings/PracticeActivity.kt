@@ -13,6 +13,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.ActionMode
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -41,7 +42,8 @@ import kotlin.math.max
 /**
  * Socle des écrans où l'on recopie une phrase avec le vrai clavier NextGlyph : l'entraînement (#107) et les jeux
  * (#108 et suivants). Le champ demande sa disposition par ses options privées ([TrainingFieldOptions]), refuse tout
- * texte qui ne vient pas de NextGlyph dans cette disposition, et n'accepte ni collage ni remplissage automatique.
+ * texte qui ne vient pas de NextGlyph dans cette disposition, et n'accepte ni collage, ni remplissage automatique, ni
+ * frappe d'un clavier physique.
  */
 abstract class PracticeActivity : Activity() {
 
@@ -167,6 +169,8 @@ abstract class PracticeActivity : Activity() {
         keyboardButton = null
         startButton = null
         actions.visibility = if (buttons) View.VISIBLE else View.GONE
+        // Un écran a pu les mettre en colonne.
+        actions.orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         val compact = typing && landscape
         actionBar?.let { if (compact) it.hide() else it.show() }
         val vertical = dp(if (compact) 4 else 16)
@@ -216,6 +220,10 @@ abstract class PracticeActivity : Activity() {
         // Ni collage (menu, `Ctrl+V` d'un clavier physique), ni remplissage automatique : la mesure porte sur ce qui est tapé.
         val edit = object : EditText(this) {
             override fun isSuggestionsEnabled(): Boolean = false
+
+            // Avant le clavier et avant le champ : ni l'un ni l'autre ne voit la touche.
+            override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean =
+                refusesHardwareTyping(event) || super.onKeyPreIme(keyCode, event)
 
             override fun onTextContextMenuItem(id: Int): Boolean =
                 if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.autofill) {
@@ -281,6 +289,18 @@ abstract class PracticeActivity : Activity() {
             }
         })
         return edit
+    }
+
+    /**
+     * Refuse ce qu'un clavier matériel (Bluetooth, USB) écrirait : il contournerait la disposition à l'écran, et un
+     * record en grille alphabétique se taperait en QWERTY. Le clavier à l'écran, TalkBack et les applications de saisie
+     * passent par un périphérique virtuel ; la navigation, le retour et le volume restent libres.
+     */
+    private fun refusesHardwareTyping(event: KeyEvent): Boolean {
+        if (event.device?.isVirtual != false || event.isSystem || event.keyCode == KeyEvent.KEYCODE_TAB) return false
+        val writes = event.unicodeChar != 0 || event.isCtrlPressed || event.keyCode in EDITING_KEYS
+        if (writes && event.action == KeyEvent.ACTION_DOWN) say(R.string.training_hardware_keyboard)
+        return writes
     }
 
     /** Affiche [message] sous le champ, ou l'efface (`null`), en le gardant à l'écran. */
@@ -438,5 +458,8 @@ abstract class PracticeActivity : Activity() {
 
     private companion object {
         const val MIN_TOUCH_DP = 48
+
+        /** Touches sans caractère qui modifient pourtant le texte. */
+        val EDITING_KEYS = setOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_UNKNOWN)
     }
 }

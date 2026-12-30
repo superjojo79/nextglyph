@@ -1,13 +1,17 @@
 package nextglyph.ime.settings
 
 import android.animation.ValueAnimator
+import android.content.res.Resources
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import nextglyph.engine.layout.LayoutKind
+import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingSentence
@@ -45,6 +49,9 @@ class RaceActivity : PracticeActivity() {
     /** Bilan de la dernière course, tant que la phrase n'a pas changé. */
     private var result: String? = null
 
+    /** Ce que le dernier affichage montrait ([state]). */
+    private var shownState = ""
+
     private var race: Race? = null
     private var ghost: Ghost? = null
     private var mine: Lane? = null
@@ -79,11 +86,13 @@ class RaceActivity : PracticeActivity() {
         val active = services.settings.languages
         disposition = TrainingDisposition.of(intent.getStringExtra(EXTRA_DISPOSITION).orEmpty()) ?: TrainingDisposition.NORMAL
         language = intent.getStringExtra(EXTRA_LANGUAGE)?.takeIf { it in active } ?: active.first()
+        purgeRecords()
         val all = sentencesOf(language)
         // D'abord la première phrase qui n'a pas encore de record.
         index = retained?.index
             ?: services.gameRecords().let { records ->
-                all.indexOfFirst { records.ghost(disposition, language, it, newRace(it).wordCount) == null }.coerceAtLeast(0)
+                all.indexOfFirst { records.ghost(disposition, letters(), language, it, newRace(it).wordCount) == null }
+                    .coerceAtLeast(0)
             }
         result = retained?.result
 
@@ -101,8 +110,23 @@ class RaceActivity : PracticeActivity() {
             finish()
             return
         }
-        // Les records ont pu être effacés depuis les réglages.
-        if (race == null) render() else scroll.post(tick)
+        // Records effacés ou réglages changés pendant l'absence. Sinon l'écran reste, et TalkBack ne répète pas le bilan.
+        if (race?.started != true && state() != shownState) {
+            if (race == null) render() else start()
+        }
+        if (race != null) scroll.post(tick)
+    }
+
+    private fun state(): String = "${services.gameRecords().serialize()}|${letters()}|${extremeBlock(disposition)}"
+
+    /** Ordre des lettres réglé sur le clavier, comme le service le calcule : il entre dans la clé d'un record. */
+    private fun letters(): LayoutKind = services.settings.layoutFor(Resources.getSystem().configuration.locales[0]?.language)
+
+    /** Les records des phrases retirées ou modifiées ne doivent pas occuper la place des autres. */
+    private fun purgeRecords() {
+        val languages = listOf(LexiconLanguage.FRENCH, LexiconLanguage.ENGLISH, LexiconLanguage.SPANISH, LexiconLanguage.DUTCH)
+        val records = services.gameRecords()
+        if (records.purge(languages.associateWith(::sentencesOf))) services.saveGameRecords(records)
     }
 
     override fun onPause() {
@@ -120,6 +144,7 @@ class RaceActivity : PracticeActivity() {
         theirs = null
         val sentence = sentencesOf(language).getOrNull(index)
         if (current == null || sentence == null) renderChoice(sentence) else renderRace(sentence, current)
+        shownState = state()
         refreshKeyboard()
     }
 
@@ -146,14 +171,24 @@ class RaceActivity : PracticeActivity() {
         val count = sentencesOf(language).size
         subtitle(content, getString(R.string.training_progress, index + 1, count))
         sentenceView(sentence.text)
-        val record = services.gameRecords().ghost(disposition, language, sentence, newRace(sentence).wordCount)
+        val record = record(sentence)
         text(content, record?.let { getString(R.string.race_record, seconds.format(it.totalMs / MS_PER_SECOND)) } ?: getString(R.string.race_no_record))
 
         renderBadges()
         text(content, getString(R.string.race_privacy))
 
-        button(actions, R.string.race_previous) { select(index - 1) }.contentDescription = getString(R.string.race_previous_description)
-        button(actions, R.string.race_next) { select(index + 1) }.contentDescription = getString(R.string.race_next_description)
+        // Le départ a sa propre ligne : à texte agrandi, trois boutons côte à côte l'écraseraient.
+        actions.orientation = LinearLayout.VERTICAL
+        val choose = if (landscape) actions else LinearLayout(this).apply { gravity = Gravity.END }.also(actions::addView)
+        val previous = button(choose, R.string.race_previous) { select(index - 1) }
+        previous.contentDescription = getString(R.string.race_previous_description)
+        val next = button(choose, R.string.race_next) { select(index + 1) }
+        next.contentDescription = getString(R.string.race_next_description)
+        if (!landscape) {
+            for (arrow in listOf(previous, next)) {
+                arrow.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        }
         startButton = button(actions, if (result == null) R.string.training_start else R.string.race_again) { start() }
             .apply { tag = blocked == null }
     }
@@ -181,12 +216,15 @@ class RaceActivity : PracticeActivity() {
             render()
             return
         }
-        ghost = services.gameRecords().ghost(disposition, language, sentence, newRace(sentence).wordCount)
+        ghost = record(sentence)
         race = newRace(sentence)
         result = null
         render()
         scroll.scrollTo(0, 0)
     }
+
+    private fun record(sentence: TrainingSentence): Ghost? =
+        services.gameRecords().ghost(disposition, letters(), language, sentence, newRace(sentence).wordCount)
 
     private fun newRace(sentence: TrainingSentence) = Race(sentence.text, SystemClock::elapsedRealtime)
 
@@ -284,7 +322,7 @@ class RaceActivity : PracticeActivity() {
         val outcome = current.result() ?: return
         // Relus ici : ils ont pu être effacés pendant la course.
         val records = services.gameRecords()
-        val submission = records.submit(disposition, language, sentence, outcome, sentencesOf(language))
+        val submission = records.submit(disposition, letters(), language, sentence, outcome, sentencesOf(language))
         services.saveGameRecords(records)
         result = describe(outcome, submission)
         quit()
@@ -298,6 +336,13 @@ class RaceActivity : PracticeActivity() {
             speed.format(race.score.netWordsPerMinute),
             percent.format(race.errorRate),
         )
+        if (race.errors > 0) {
+            lines += getString(
+                R.string.race_penalty,
+                seconds.format(race.durationMs / MS_PER_SECOND),
+                seconds.format((race.netMs - race.durationMs) / MS_PER_SECOND),
+            )
+        }
         val record = submission.recordMs
         lines += when (submission.outcome) {
             RaceOutcome.FIRST_RECORD -> getString(R.string.race_first_record)
@@ -305,6 +350,10 @@ class RaceActivity : PracticeActivity() {
             RaceOutcome.NOT_BEATEN -> getString(R.string.race_not_beaten, seconds.format(checkNotNull(record) / MS_PER_SECOND))
             RaceOutcome.INTERRUPTED -> getString(R.string.race_interrupted)
             RaceOutcome.TOO_MANY_ERRORS -> getString(R.string.race_too_many_errors)
+        }
+        // Le fantôme avance au temps net, le joueur au temps du chronomètre : on peut arriver avant lui sans le battre.
+        if (submission.outcome == RaceOutcome.NOT_BEATEN && race.durationMs < checkNotNull(record)) {
+            lines += getString(R.string.race_before_ghost)
         }
         for (badge in submission.newBadges) lines += getString(R.string.race_new_badge, getString(badgeName(badge)))
         return lines.joinToString("\n")

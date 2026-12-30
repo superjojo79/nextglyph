@@ -1,5 +1,6 @@
 package nextglyph.engine.training.game
 
+import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.training.FoldedText
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingSentence
@@ -39,7 +40,8 @@ class Submission(val outcome: RaceOutcome, val recordMs: Long?, val newBadges: L
 
 /**
  * Records des jeux (§12, exception acceptée pour #108) : pour chaque phrase **du projet**, par disposition et par
- * langue, le temps par mot de la meilleure course, et les badges obtenus. Ni temps par lettre, ni date, ni texte
+ * langue (et par ordre des lettres AZERTY ou QWERTY, sauf en grille alphabétique), le temps par mot de la meilleure
+ * course, et les badges obtenus. Ni temps par lettre, ni date, ni texte
  * tapé, ni historique des courses : les records sont rangés par clé, sans trace de l'ordre où ils ont été établis.
  *
  * Chaque record porte une empreinte (CRC-32) du texte de sa phrase : si le texte change sous le même numéro, le
@@ -59,12 +61,34 @@ class GameRecords {
     /** Nombre de phrases qui ont un record. */
     val size: Int get() = records.size
 
-    /** Le record de la phrase, ou `null` : aucun, ou établi sur un autre texte ou un autre nombre de mots. */
-    fun ghost(disposition: TrainingDisposition, language: String, sentence: TrainingSentence, wordCount: Int): Ghost? =
-        record(disposition, language, sentence)?.wordMs?.takeIf { it.size == wordCount }?.let(::Ghost)
+    /**
+     * Le record de la phrase, ou `null` : aucun, ou établi sur un autre texte ou un autre nombre de mots. [letters]
+     * est l'ordre des lettres réglé sur le clavier ; la grille alphabétique n'en dépend pas.
+     */
+    fun ghost(
+        disposition: TrainingDisposition,
+        letters: LayoutKind,
+        language: String,
+        sentence: TrainingSentence,
+        wordCount: Int,
+    ): Ghost? = records[key(disposition, letters, language, sentence.id)]
+        ?.takeIf { it.print == printOf(sentence) && it.wordMs.size == wordCount }
+        ?.let { Ghost(it.wordMs) }
 
-    private fun record(disposition: TrainingDisposition, language: String, sentence: TrainingSentence): Record? =
-        records[key(disposition, language, sentence.id)]?.takeIf { it.print == printOf(sentence) }
+    /**
+     * Oublie les records qui ne correspondent plus aux phrases livrées [shipped] (langue vers phrases) : numéro
+     * disparu ou texte changé. Une langue absente de [shipped], ou sans phrase (fichier illisible), est gardée.
+     *
+     * @return vrai si des records ont été oubliés.
+     */
+    fun purge(shipped: Map<String, List<TrainingSentence>>): Boolean {
+        val prints = shipped.filterValues { it.isNotEmpty() }
+            .mapValues { (_, sentences) -> sentences.associate { it.id to printOf(it) } }
+        return records.entries.removeAll { (key, record) ->
+            val (_, _, language, id) = key.split(';')
+            prints[language]?.let { it[id.toLong()] != record.print } ?: false
+        }
+    }
 
     /**
      * Juge une course terminée : le record n'est remplacé que par une course d'une traite, assez juste et plus rapide
@@ -72,12 +96,13 @@ class GameRecords {
      */
     fun submit(
         disposition: TrainingDisposition,
+        letters: LayoutKind,
         language: String,
         sentence: TrainingSentence,
         result: RaceResult,
         sentences: List<TrainingSentence>,
     ): Submission {
-        val record = ghost(disposition, language, sentence, result.netWordMs.size)?.totalMs
+        val record = ghost(disposition, letters, language, sentence, result.netWordMs.size)?.totalMs
         val outcome = when {
             result.interrupted -> RaceOutcome.INTERRUPTED
             result.errorRate > MAX_ERROR_RATE -> RaceOutcome.TOO_MANY_ERRORS
@@ -86,7 +111,7 @@ class GameRecords {
             else -> RaceOutcome.NOT_BEATEN
         }
         if ((outcome == RaceOutcome.FIRST_RECORD || outcome == RaceOutcome.RECORD_BEATEN) && result.netMs > 0) {
-            put(key(disposition, language, sentence.id), Record(printOf(sentence), result.netWordMs.toList()))
+            put(key(disposition, letters, language, sentence.id), Record(printOf(sentence), result.netWordMs.toList()))
         }
         val new = ArrayList<Badge>()
         fun award(badge: Badge, deserved: Boolean) {
@@ -102,7 +127,8 @@ class GameRecords {
     private fun coversAlphabet(language: String, sentences: List<TrainingSentence>): Boolean {
         val letters = HashSet<Char>()
         for (sentence in sentences) {
-            if (record(TrainingDisposition.EXTREME_ALPHABETIC, language, sentence) == null) continue
+            val key = key(TrainingDisposition.EXTREME_ALPHABETIC, LayoutKind.AZERTY, language, sentence.id)
+            if (records[key]?.print != printOf(sentence)) continue
             FoldedText.of(sentence.text).text.toCollection(letters)
         }
         letters.retainAll { it in 'a'..'z' }
@@ -125,20 +151,24 @@ class GameRecords {
         }
     }
 
-    private fun key(disposition: TrainingDisposition, language: String, sentence: Long): String =
-        "${disposition.storedName};$language;$sentence"
+    private fun key(disposition: TrainingDisposition, letters: LayoutKind, language: String, sentence: Long): String =
+        "${disposition.storedName};${storedLetters(disposition, letters)};$language;$sentence"
+
+    private fun storedLetters(disposition: TrainingDisposition, letters: LayoutKind): String =
+        if (disposition == TrainingDisposition.EXTREME_ALPHABETIC) NO_LETTERS else letters.name
 
     companion object {
         /** Part de corrections au-delà de laquelle une course ne vaut pas un record. */
         const val MAX_ERROR_RATE = 0.10
 
-        /** Quatre langues, trois dispositions, 200 phrases. */
-        const val MAX_RECORDS = 2400
+        /** Quatre langues, 200 phrases, et cinq claviers : normal et extrême classique en AZERTY ou QWERTY, grille. */
+        const val MAX_RECORDS = 4000
 
         /** Au-delà, le stockage est tenu pour abîmé. */
-        const val MAX_CHARS = 1_500_000
+        const val MAX_CHARS = 2_500_000
 
         private const val VERSION = "g1"
+        private const val NO_LETTERS = "-"
         private const val LETTERS = 26
         private const val HEX = 16
         private const val MAX_PRINT = 0xFFFF_FFFFL
@@ -162,16 +192,18 @@ class GameRecords {
 
         private fun GameRecords.read(line: String) {
             val parts = line.split(';')
-            if (parts.size != 5) return
+            if (parts.size != 6) return
             val disposition = TrainingDisposition.of(parts[0]) ?: return
-            val language = parts[1].takeIf { LANGUAGE.matches(it) } ?: return
-            val sentence = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return
-            val print = parts[3].toLongOrNull(HEX)?.takeIf { it in 0..MAX_PRINT } ?: return
-            val fields = parts[4].split(',')
+            // La grille n'a pas d'ordre AZERTY ou QWERTY : n'importe lequel donne sa clé.
+            val letters = LayoutKind.entries.firstOrNull { storedLetters(disposition, it) == parts[1] } ?: return
+            val language = parts[2].takeIf { LANGUAGE.matches(it) } ?: return
+            val sentence = parts[3].toLongOrNull()?.takeIf { it > 0 } ?: return
+            val print = parts[4].toLongOrNull(HEX)?.takeIf { it in 0..MAX_PRINT } ?: return
+            val fields = parts[5].split(',')
             if (fields.size > Race.MAX_WORDS) return
             val wordMs = fields.map { field -> field.toIntOrNull()?.takeIf { it in 0..Race.MAX_WORD_MS } ?: return }
             if (wordMs.all { it == 0 }) return
-            put(key(disposition, language, sentence), Record(print, wordMs))
+            put(key(disposition, letters, language, sentence), Record(print, wordMs))
         }
     }
 }

@@ -30,7 +30,7 @@ class RaceResult(
 }
 
 /**
- * Course contre la montre sur une phrase : le temps part à la première lettre et s'arrête quand le texte est celui de
+ * Course contre la montre sur une phrase : le temps part au premier caractère qui compte et s'arrête quand le texte est celui de
  * la phrase (majuscules, accents et ponctuation ignorés, comme à l'entraînement). Ne garde que des instants en
  * mémoire ; rien n'est appris. Socle des jeux (#108 à #110).
  *
@@ -96,10 +96,12 @@ class Race(sentence: String, private val clock: () -> Long) {
     fun onText(text: String) {
         if (complete || text == attempt.text) return
         attempt.onText(text)
+        val typed = FoldedText.of(text).text
+        // Une ponctuation ou une espace seule ne lance pas le chronomètre : elle ne compte dans aucun mot.
+        if (startedAt == null && typed.isBlank()) return
         val now = clock()
         if (startedAt == null) startedAt = now else if (now - lastAt > TypingStats.PAUSE_MS) interrupted = true
         lastAt = now
-        val typed = FoldedText.of(text).text
         typedLength = typed.trimEnd().length
         for ((i, end) in ends.withIndex()) {
             val right = typed.length >= end && typed.regionMatches(0, target, 0, end) && (typed.length == end || typed[end] == ' ')
