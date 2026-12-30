@@ -16,9 +16,9 @@ import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingSentence
 import nextglyph.engine.training.game.Badge
 import nextglyph.engine.training.game.Ghost
-import nextglyph.engine.training.game.PlayedLetters
 import nextglyph.engine.training.game.Race
 import nextglyph.engine.training.game.RaceOutcome
+import nextglyph.engine.training.game.RaceGhost
 import nextglyph.engine.training.game.RaceResult
 import nextglyph.engine.training.game.Submission
 import nextglyph.ime.R
@@ -54,8 +54,8 @@ class RaceActivity : PracticeActivity() {
     private var shownState = ""
 
     private var race: Race? = null
-    private var ghost: Ghost? = null
-    private val played = PlayedLetters()
+    private var ghost: RaceGhost? = null
+    private var noGhost: TextView? = null
     private var mine: Lane? = null
     private var theirs: Lane? = null
 
@@ -144,6 +144,7 @@ class RaceActivity : PracticeActivity() {
         scroll.removeCallbacks(tick)
         mine = null
         theirs = null
+        noGhost = null
         val sentence = sentencesOf(language).getOrNull(index)
         if (current == null || sentence == null) renderChoice(sentence) else renderRace(sentence, current)
         shownState = state()
@@ -218,16 +219,15 @@ class RaceActivity : PracticeActivity() {
             render()
             return
         }
-        ghost = record(sentence)
+        ghost = RaceGhost { record(sentence, it) }.apply { start(letters()) }
         race = newRace(sentence)
-        played.reset()
         result = null
         render()
         scroll.scrollTo(0, 0)
     }
 
-    private fun record(sentence: TrainingSentence): Ghost? =
-        services.gameRecords().ghost(disposition, letters(), language, sentence, newRace(sentence).wordCount)
+    private fun record(sentence: TrainingSentence, order: LayoutKind = letters()): Ghost? =
+        services.gameRecords().ghost(disposition, order, language, sentence, newRace(sentence).wordCount)
 
     private fun newRace(sentence: TrainingSentence) = Race(sentence.text, SystemClock::elapsedRealtime)
 
@@ -239,11 +239,9 @@ class RaceActivity : PracticeActivity() {
         // En paysage, l'avancement tient dans la colonne des boutons, à côté du champ.
         val lanes = if (landscape) actions else content
         mine = lane(lanes)
-        if (ghost == null) {
-            text(lanes, getString(R.string.race_no_ghost))
-        } else {
-            theirs = lane(lanes)
-        }
+        // Les deux sont posés : le fantôme peut apparaître ou disparaître à la première frappe.
+        noGhost = text(lanes, getString(R.string.race_no_ghost))
+        theirs = lane(lanes)
         val blocked = extremeBlock(disposition)
         typingBlock(typing(sentence), blocked)
 
@@ -282,7 +280,7 @@ class RaceActivity : PracticeActivity() {
 
     private fun onTyped(sentence: TrainingSentence, typed: String): Int? {
         val current = race ?: return null
-        if (typed.isNotEmpty() && !played.accept(letters())) {
+        if (typed.isNotEmpty() && ghost?.accept(letters()) == false) {
             // Hors du suivi du champ, que l'arrêt retire de l'écran.
             scroll.post { if (race === current) stopForLayout() }
             return R.string.race_layout_changed
@@ -299,7 +297,7 @@ class RaceActivity : PracticeActivity() {
     private fun restart(sentence: TrainingSentence) {
         if (race == null) return
         race = newRace(sentence)
-        played.reset()
+        ghost?.start(letters())
         scroll.removeCallbacks(tick)
         race?.let(::showProgress)
     }
@@ -307,7 +305,10 @@ class RaceActivity : PracticeActivity() {
     private fun showProgress(current: Race) {
         val words = current.wordCount
         mine?.show(getString(R.string.race_you, current.wordsDone, words), current.wordsDone.toDouble() / words)
-        val record = ghost ?: return
+        val record = ghost?.ghost
+        noGhost?.visibility = if (record == null) View.VISIBLE else View.GONE
+        theirs?.visibility(record != null)
+        if (record == null) return
         val elapsed = current.elapsedMs
         val done = if (current.started) record.wordsAt(elapsed) else 0
         // Sans les animations du système, la barre saute d'un mot à l'autre.
@@ -325,13 +326,19 @@ class RaceActivity : PracticeActivity() {
         bar.progress = (progress * BAR_STEPS).roundToInt()
     }
 
+    private fun Lane.visibility(shown: Boolean) {
+        val value = if (shown) View.VISIBLE else View.GONE
+        label.visibility = value
+        bar.visibility = value
+    }
+
     private fun animated(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
     private fun complete(sentence: TrainingSentence, current: Race) {
         val outcome = current.result() ?: return
         // Relus ici : ils ont pu être effacés pendant la course.
         val records = services.gameRecords()
-        val submission = records.submit(disposition, played.value ?: letters(), language, sentence, outcome, sentencesOf(language))
+        val submission = records.submit(disposition, ghost?.letters ?: letters(), language, sentence, outcome, sentencesOf(language))
         services.saveGameRecords(records)
         result = describe(outcome, submission)
         quit()
