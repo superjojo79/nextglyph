@@ -996,7 +996,8 @@ Remplace, dans la première entrée #110, le chronomètre « à partir de la fin
 
 Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot seul.
 
-- **Début du mot** (`onStart` de la première partie) : partir à sa fin donnait 100 points à 699 ms et 200 à 700 ms, un joueur rapide était puni. La base passe de 2 s à 3 s pour compenser la durée du mot (valeur choisie, non mesurée sur appareil). Fin du mot puis fin de la prononciation en repli ; un seul départ par mot.
+- **Début du mot** (`onStart` de la première partie) : partir à sa fin donnait 100 points à 699 ms et 200 à 700 ms, un joueur rapide était puni. La base passe de 2 s à 3 s pour compenser la durée du mot (sur émulateur API 36, voix anglaise de Google, le mot dure de 0,66 à 0,96 s sur 10 mots, médiane 0,80 s ; non mesuré sur téléphone ni en français). Fin du mot puis fin de la prononciation en repli ; un seul départ par mot.
+- **Message d'avant la sortie** (volume nul, son pris) : effacé au retour, sinon le chronomètre repartait avant la voix (vu sur émulateur).
 - **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.

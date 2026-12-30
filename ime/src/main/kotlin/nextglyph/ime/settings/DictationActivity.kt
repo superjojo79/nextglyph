@@ -184,6 +184,8 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     // La voix.
 
     private fun startVoice() {
+        // Un message d'avant la sortie ferait repartir le chronomètre avant la voix ([updateVoice]).
+        warning = null
         narrator = Narrator(SystemSpeech(this, this), language)
         handler.postDelayed(startTimeout, START_TIMEOUT_MS)
         updateVoice()
