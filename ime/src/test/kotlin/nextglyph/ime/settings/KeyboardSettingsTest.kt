@@ -3,6 +3,7 @@ package nextglyph.ime.settings
 import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.layout.LayoutKind
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.predict.Prudence
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -50,6 +51,14 @@ class KeyboardSettingsTest {
             assertThat(settings.extreme).isFalse()
         }
 
+
+        @Test
+        fun `la variante anglaise choisie est lue, sinon celle de la locale système`() {
+            assertThat(read().englishVariant).isNull()
+            assertThat(read().englishVariantFor(listOf("fr-BE", "en-GB"))).isEqualTo(EnglishVariant.UK)
+            assertThat(read(KeyboardSettings.KEY_ENGLISH_VARIANT to "us").englishVariantFor(listOf("en-GB"))).isEqualTo(EnglishVariant.US)
+            assertThat(read(KeyboardSettings.KEY_ENGLISH_VARIANT to "uk").englishVariantFor(listOf("en-US"))).isEqualTo(EnglishVariant.UK)
+        }
 
         @Test
         fun `sans rien d'enregistré, les valeurs par défaut du §14`() {
@@ -120,7 +129,7 @@ class KeyboardSettingsTest {
         @Test
         fun `nom enregistré d'une énumération`() {
             assertThat(KeyboardSettings.storedName(AdaptationMode.CALM_REINFORCED)).isEqualTo("calm_reinforced")
-            assertThat(KeyboardSettings.KEYS).hasSize(19).doesNotHaveDuplicates()
+            assertThat(KeyboardSettings.KEYS).hasSize(20).doesNotHaveDuplicates()
         }
 
         @Test
@@ -132,6 +141,12 @@ class KeyboardSettingsTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `une variante anglaise inconnue reprend celle de la locale`() {
+            for (value in listOf<Any>("UK", "gb", "", 1)) {
+                assertThat(read(KeyboardSettings.KEY_ENGLISH_VARIANT to value).englishVariant).isNull()
+            }
+        }
         @Test
         fun `un réglage d'apprentissage extrême d'un autre type reprend la valeur par défaut`() {
             assertThat(read(KeyboardSettings.KEY_EXTREME_LEARNING to "non").extremeLearning).isTrue()

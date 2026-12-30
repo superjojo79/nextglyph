@@ -1,5 +1,6 @@
 package nextglyph.engine.lm
 
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.predict.Candidate
 import nextglyph.engine.predict.CandidateRanker
 import kotlin.math.exp
@@ -14,9 +15,16 @@ import kotlin.math.ln
  *
  * @param context texte de la phrase avant le mot en cours.
  * @param weight λ, réglé à 1,3 sur le corpus d'évaluation.
+ * @param spelling graphies de l'utilisateur quand le modèle en a appris d'autres (issue #81) : contexte et mots
+ *   sont traduits avant d'être notés ; les candidats rendus gardent leur graphie.
  */
-class NeuralReranker(private val model: NeuralLm, context: CharSequence = "", private val weight: Double = DEFAULT_WEIGHT) : CandidateRanker {
-    private val scorer = SentenceScorer(model, LmWords.split(context.takeLast(MAX_CONTEXT_CHARS), model.language).takeLast(MAX_CONTEXT_WORDS))
+class NeuralReranker(
+    private val model: NeuralLm,
+    context: CharSequence = "",
+    private val weight: Double = DEFAULT_WEIGHT,
+    private val spelling: SpellingVariants? = null,
+) : CandidateRanker {
+    private val scorer = SentenceScorer(model, words(context.takeLast(MAX_CONTEXT_CHARS)).takeLast(MAX_CONTEXT_WORDS))
     private val scores = HashMap<String, Double>()
 
     init {
@@ -46,8 +54,13 @@ class NeuralReranker(private val model: NeuralLm, context: CharSequence = "", pr
     override fun contextProbabilities(texts: List<String>): List<Double> = texts.map { exp(score(it)) }
 
     private fun score(text: String): Double = scores.getOrPut(text) {
-        val words = LmWords.split(text, model.language)
+        val words = words(text)
         if (words.isEmpty()) ln(FLOOR) else scorer.logProb(*words.toTypedArray())
+    }
+
+    private fun words(text: CharSequence): List<String> {
+        val words = LmWords.split(text, model.language)
+        return if (spelling == null) words else words.map(spelling::toAmerican)
     }
 
     companion object {

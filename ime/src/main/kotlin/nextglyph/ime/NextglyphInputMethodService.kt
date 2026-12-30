@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -56,8 +57,12 @@ import nextglyph.engine.layout.KeyboardGeometry
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.learn.LearnedData
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.lexicon.LoadedVariant
+import nextglyph.engine.lexicon.SpellingVariants
+import nextglyph.engine.lexicon.SpellingVariantsException
 import nextglyph.engine.ngram.NextWordPredictor
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.InMemoryRejectionStore
@@ -118,6 +123,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private var keyboardView: KeyboardView? = null
     private var layoutKind = LayoutKind.QWERTY
     private var lexicons: Map<String, LexiconSet>? = null
+    private val loadedVariant = LoadedVariant()
     private var worker: ExecutorService? = null
     private var loader: LexiconLoader<Map<String, LexiconSet>>? = null
     private var nextWordModels: Map<String, NgramModel> = emptyMap()
@@ -211,11 +217,14 @@ class NextglyphInputMethodService : InputMethodService() {
         worker = executor
         // Les deux chargeurs lisent le paquet de dictionnaires installé (§10.7) sur le fil d'arrière-plan, au moment
         // de chaque chargement : un paquet installé ensuite est pris en compte par reloadDictionaries().
-        loader = LexiconLoader({ key: String -> dictionarySource().openAll(key.split(LANGUAGE_SEPARATOR)) }, executor) { handler.post(it) }
+        loader = LexiconLoader(
+            { key: String -> dictionarySource(keyVariant(key)).openAll(keyLanguages(key)) },
+            executor,
+        ) { handler.post(it) }
         // Modèles du mot suivant (#51) : chargés à part ; un modèle illisible désactive cette fonction pour sa langue seule.
         nextWordLoader = LexiconLoader(
             { key: String ->
-                dictionarySource().openNextWords(key.split(LANGUAGE_SEPARATOR)) { language, error ->
+                dictionarySource(keyVariant(key)).openNextWords(keyLanguages(key)) { language, error ->
                     Log.w(LOG_TAG, "Modèle du mot suivant illisible ($language) : prédiction du mot suivant désactivée", error)
                 }
             },
@@ -234,9 +243,31 @@ class NextglyphInputMethodService : InputMethodService() {
     }
 
     /** Dictionnaires du paquet installé s'il y en a un, sinon de l'APK ; un fichier de paquet illisible est journalisé. À appeler hors du fil principal. */
-    private fun dictionarySource() = AssetLexicons(assets, services.packs.current(), installedLanguagePacks()) { language, error ->
-        Log.w(LOG_TAG, "Paquet de dictionnaires illisible ($language) : dictionnaires de l'application utilisés", error)
+    private fun dictionarySource(variant: EnglishVariant) = AssetLexicons(
+        assets,
+        services.packs.current(),
+        installedLanguagePacks(),
+        englishVariant = variant,
+        onPackFailure = { language, error ->
+            Log.w(LOG_TAG, "Paquet de dictionnaires illisible ($language) : dictionnaires de l'application utilisés", error)
+        },
+        onBritishFailure = ::logBritishFailure,
+    )
+
+    private fun logBritishFailure(error: Exception) {
+        Log.w(LOG_TAG, "Fichiers britanniques illisibles : anglais américain utilisé", error)
     }
+
+    /** Variante anglaise effective de [of] : réglage, sinon locales du système (issue #81). */
+    private fun englishVariant(of: KeyboardSettings = settings): EnglishVariant {
+        val locales = Resources.getSystem().configuration.locales
+        return of.englishVariantFor(List(locales.size()) { locales.get(it).toLanguageTag() })
+    }
+
+    /** La clé d'un chargement porte les langues et la variante : les lire ailleurs, hors du fil principal, serait fragile. */
+    private fun keyLanguages(key: String) = key.substringBefore(VARIANT_SEPARATOR).split(LANGUAGE_SEPARATOR)
+
+    private fun keyVariant(key: String) = EnglishVariant.fromCode(key.substringAfter(VARIANT_SEPARATOR)) ?: EnglishVariant.US
 
     /** Paquets de langue installés (espagnol, néerlandais), par langue. À appeler hors du fil principal. */
     private fun installedLanguagePacks() =
@@ -244,7 +275,9 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Demande les lexiques et les modèles du mot suivant de toutes les langues, en arrière-plan. */
     private fun loadDictionaries() {
-        val key = LexiconLanguage.SUPPORTED.joinToString(LANGUAGE_SEPARATOR)
+        val variant = englishVariant()
+        loadedVariant.load(variant)
+        val key = LexiconLanguage.SUPPORTED.joinToString(LANGUAGE_SEPARATOR) + VARIANT_SEPARATOR + variant.code
         loader?.load(key) { _, sets ->
             lexicons = sets
             rebuildPredictors()
@@ -431,6 +464,8 @@ class NextglyphInputMethodService : InputMethodService() {
         // Réglages relus à chaque ouverture (issue #42) : une modification manquée par l'écouteur des
         // préférences (marge basse notamment) est appliquée ici plutôt qu'au prochain redémarrage du service.
         if (services.settings != settings) applySettings()
+        // La langue du téléphone a pu changer sans qu'un réglage ne bouge (issue #81).
+        refreshEnglishVariant()
         keyboardView?.bottomMarginDp = settings.bottomMarginDp
         // La permission a pu être accordée ou retirée depuis les réglages du système.
         services.syncContacts()
@@ -716,9 +751,26 @@ class NextglyphInputMethodService : InputMethodService() {
         if (languagesChanged) resetLanguage = true
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
-        if (settings.neural != previous.neural || settings.languages != previous.languages) updateNeural()
+        val variantChanged = refreshEnglishVariant()
+        if (!variantChanged && (settings.neural != previous.neural || settings.languages != previous.languages)) updateNeural()
         if (settings.glide != previous.glide) updateGlide()
         applyExtremeLearning()
+    }
+
+    /**
+     * Recharge les dictionnaires si la variante anglaise voulue (réglage, sinon langue du téléphone) n'est plus celle
+     * qui est chargée ; la clé de chargement porte la variante, ils repartent à chaud. Vrai s'il a fallu recharger.
+     */
+    private fun refreshEnglishVariant(): Boolean {
+        if (!loadedVariant.isOutdated(englishVariant())) return false
+        loadDictionaries()
+        updateNeural()
+        return true
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshEnglishVariant()
     }
 
     /**
@@ -765,15 +817,22 @@ class NextglyphInputMethodService : InputMethodService() {
             session.setNeuralRanker(null, it)
         }
         val language = change.load
+        val british = language == LexiconLanguage.ENGLISH && englishVariant() == EnglishVariant.UK
         executor.execute {
             // Modèle illisible ou mémoire insuffisante : le clavier continue sans second avis.
+            var spelling: SpellingVariants? = null
             val model = try {
+                // Variante britannique : le modèle, appris sur l'américain, note la graphie correspondante.
+                if (british) spelling = AssetLexicons(assets, onBritishFailure = ::logBritishFailure).britishSpellings()
                 NeuralLm.load(neuralBytes(language), language)
             } catch (e: IOException) {
                 Log.w(LOG_TAG, "Modèle neuronal illisible", e)
                 null
             } catch (e: NeuralLmFormatException) {
                 Log.w(LOG_TAG, "Modèle neuronal invalide", e)
+                null
+            } catch (e: SpellingVariantsException) {
+                Log.w(LOG_TAG, "Table des graphies invalide", e)
                 null
             } catch (e: OutOfMemoryError) {
                 Log.w(LOG_TAG, "Mémoire insuffisante pour le modèle neuronal", e)
@@ -786,7 +845,7 @@ class NextglyphInputMethodService : InputMethodService() {
             handler.post {
                 // Réglage coupé, rechargé, ou modèle déjà évincé entre-temps : il est abandonné.
                 if (neuralWorker !== executor || neuralSlots?.holds(language) != true) return@post
-                session.setNeuralRanker(BackgroundRanker.neural(model, executor) { deliverOpinion(executor, it) }, language)
+                session.setNeuralRanker(BackgroundRanker.neural(model, executor, { deliverOpinion(executor, it) }, spelling), language)
                 neuralInstalled.add(language)
             }
         }
@@ -994,6 +1053,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
     private companion object {
         const val LANGUAGE_SEPARATOR = "+"
+        private const val VARIANT_SEPARATOR = "|"
         const val LOG_TAG = "Nextglyph"
 
         /** Langues qui ont un modèle neuronal : embarqué (fr, en) ou à la demande (`PackSpec.NEURAL_LANGUAGES`). */

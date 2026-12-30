@@ -4,6 +4,7 @@ import nextglyph.engine.adapt.AdaptationMode
 import nextglyph.engine.edit.EditConfig
 import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.layout.LayoutKind
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.predict.Prudence
 
@@ -20,11 +21,12 @@ enum class HapticLevel {
  * inconnue prend la valeur par défaut. Les valeurs « selon la locale » sont `null` ([layout],
  * [preferredLanguage]) et résolues par l'IME.
  *
- * Le réglage « Variante anglaise » n'existe pas : un seul lexique anglais est embarqué (§10.2), le
- * réglage serait sans effet. « Aperçu agrandi des touches » non plus : le clavier n'a pas d'aperçu.
+ * Le réglage « Aperçu agrandi des touches » n'existe pas : le clavier n'a pas d'aperçu.
  *
  * @property languages langues actives, dans l'ordre : de une à [LexiconLanguage.MAX_ACTIVE], sans doublon, parmi les langues
  *   connues (les langues de paquet n'ont d'effet que si leur paquet est installé).
+ * @property englishVariant réglage « Variante anglaise » (§10.6, issue #81), sans effet si l'anglais n'est pas actif ;
+ *   `null` : selon la locale système.
  * @property rowHeightDp hauteur des rangées, de [MIN_ROW_HEIGHT_DP] à [MAX_ROW_HEIGHT_DP] (§13).
  * @property contacts réglage « Noms des contacts » : effectif seulement avec la permission (§6.1).
  * @property bottomMarginDp marge ajoutée sous la dernière rangée, en plus des encarts système, de 0 à
@@ -61,6 +63,7 @@ data class KeyboardSettings(
     val extreme: Boolean = false,
     val extremeLayout: ExtremeLayoutKind = ExtremeLayoutKind.CLASSIC,
     val extremeLearning: Boolean = true,
+    val englishVariant: EnglishVariant? = null,
 ) {
     init {
         require(rowHeightDp in MIN_ROW_HEIGHT_DP..MAX_ROW_HEIGHT_DP) { "Hauteur de rangée hors de $MIN_ROW_HEIGHT_DP..$MAX_ROW_HEIGHT_DP : $rowHeightDp." }
@@ -83,6 +86,9 @@ data class KeyboardSettings(
         return if (chosen in languages) chosen else languages[0]
     }
 
+    /** Variante anglaise effective : celle choisie, sinon celle des locales du système [localeTags]. */
+    fun englishVariantFor(localeTags: List<String>): EnglishVariant = englishVariant ?: EnglishVariant.fromLocales(localeTags)
+
     /** Réglages de l'édition (§5.6). */
     val editConfig: EditConfig get() = EditConfig(frenchTypography = frenchTypography, doubleSpacePeriod = doubleSpacePeriod)
 
@@ -95,6 +101,7 @@ data class KeyboardSettings(
         const val KEY_LAYOUT = "layout"
         const val KEY_LANGUAGES = "languages"
         const val KEY_PREFERRED_LANGUAGE = "preferred_language"
+        const val KEY_ENGLISH_VARIANT = "english_variant"
         const val KEY_ADAPTATION = "adaptation_mode"
         const val KEY_ROW_HEIGHT = "row_height_dp"
         const val KEY_BOTTOM_MARGIN = "bottom_margin_dp"
@@ -132,7 +139,7 @@ data class KeyboardSettings(
 
         /** Tous les réglages, dans l'ordre de l'écran. */
         val KEYS: List<String> = listOf(
-            KEY_LAYOUT, KEY_LANGUAGES, KEY_PREFERRED_LANGUAGE, KEY_ADAPTATION, KEY_ROW_HEIGHT, KEY_BOTTOM_MARGIN, KEY_WIDE_SPACE, KEY_AUTOCOMMIT,
+            KEY_LAYOUT, KEY_LANGUAGES, KEY_PREFERRED_LANGUAGE, KEY_ENGLISH_VARIANT, KEY_ADAPTATION, KEY_ROW_HEIGHT, KEY_BOTTOM_MARGIN, KEY_WIDE_SPACE, KEY_AUTOCOMMIT,
             KEY_PRUDENCE, KEY_FRENCH_TYPOGRAPHY, KEY_DOUBLE_SPACE, KEY_CONTACTS, KEY_HAPTICS,
             KEY_NEXT_WORD, KEY_EXTREME_LAYOUT, KEY_NEURAL, KEY_GLIDE, KEY_IGNORE_NO_SUGGESTIONS, KEY_EXTREME_LEARNING,
         )
@@ -184,6 +191,7 @@ data class KeyboardSettings(
                 extreme = string(KEY_ADAPTATION) == EXTREME,
                 extremeLayout = enumOrNull<ExtremeLayoutKind>(string(KEY_EXTREME_LAYOUT)) ?: defaults.extremeLayout,
                 extremeLearning = boolean(KEY_EXTREME_LEARNING, defaults.extremeLearning),
+                englishVariant = EnglishVariant.fromCode(string(KEY_ENGLISH_VARIANT)),
             )
         }
 
