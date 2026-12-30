@@ -72,6 +72,9 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
     private var startedAt: Long? = null
     private var endedAt = 0L
     private var corrected = 0
+
+    // Fautes apparues en effaçant des lettres justes au milieu du texte : les réparer n'est pas corriger.
+    private var excused = 0
     private val attempts = IntArray(LETTERS)
     private val misses = IntArray(LETTERS)
 
@@ -98,14 +101,19 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         if (next == text) return
         start()
         endedAt = clock()
-        var kept = 0
-        while (kept < minOf(text.length, next.length) && text[kept] == next[kept]) kept++
+        val common = minOf(text.length, next.length)
+        var head = 0
+        while (head < common && text[head] == next[head]) head++
         var tail = 0
-        while (tail < minOf(text.length, next.length) - kept && text[text.lastIndex - tail] == next[next.lastIndex - tail]) tail++
-        if (next.substring(kept, next.length - tail).count(Char::isLetterOrDigit) >= BULK) bulkInserted = true
-        countCorrections(kept, next)
-        while (charTaps.size > kept) charTaps.removeAt(charTaps.lastIndex)
-        for (i in kept until next.length) charTaps += takeTap(next[i])
+        while (tail < common - head && text[text.lastIndex - tail] == next[next.lastIndex - tail]) tail++
+        val inserted = next.substring(head, next.length - tail)
+        if (inserted.count(Char::isLetterOrDigit) >= BULK) bulkInserted = true
+        countCorrections(next, deletion = inserted.isEmpty())
+        // Les caractères d'avant et d'après la zone modifiée gardent leur frappe.
+        val rest = charTaps.takeLast(tail)
+        charTaps.subList(head, charTaps.size).clear()
+        for (c in inserted) charTaps += takeTap(c)
+        charTaps.addAll(rest)
         text = next
     }
 
@@ -125,31 +133,36 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         return pending.removeFirst()
     }
 
-    /** Lettres fausses que ce changement efface : elles comptent comme erreurs, même corrigées. */
-    private fun countCorrections(kept: Int, next: String) {
-        val before = FoldedText.of(text)
-        var keptFolded = 0
-        while (keptFolded < before.text.length && before.sourceOf(keptFolded) < kept) keptFolded++
-        if (keptFolded == before.text.length) return
-        val after = FoldedText.of(next).text
-        for (step in Alignment.prefix(expectedText, before.text).steps) {
-            val index = step.typedIndex
-            if (step.kind == EditKind.MATCH || index < keptFolded) continue
-            // Le même caractère revenu à la même place (texte recomposé) n'a pas été corrigé.
-            if (index < before.text.length && after.getOrNull(index) == before.text[index]) continue
-            corrected++
-            count(step.expectedIndex, missed = true)
-        }
+    /**
+     * Fautes que ce changement fait disparaître, effacées ou réparées au curseur : elles comptent comme erreurs, même
+     * corrigées. C'est la baisse de la distance au début de la phrase attendue qui est comptée, pour qu'une lettre
+     * insérée au milieu ne fasse pas recompter les fautes qui la suivent.
+     */
+    private fun countCorrections(next: String, deletion: Boolean) {
+        val before = typedSoFar(text)
+        val after = typedSoFar(next)
+        val change = after.distance - before.distance
+        if (change > 0 && deletion) excused += change
+        if (change >= 0) return
+        val forgiven = minOf(excused, -change)
+        excused -= forgiven
+        val fixed = -change - forgiven
+        corrected += fixed
+        val remaining = after.steps.filter { it.kind != EditKind.MATCH }.map { it.expectedIndex }.toSet()
+        before.steps
+            .filter { it.kind != EditKind.MATCH && it.expectedIndex >= 0 && it.expectedIndex !in remaining }
+            .take(fixed)
+            .forEach { countMiss(it.expectedIndex) }
     }
 
-    private fun count(expectedIndex: Int, missed: Boolean) {
-        if (expectedIndex < 0) return
+    private fun typedSoFar(raw: String): Alignment = Alignment.prefix(expectedText, FoldedText.of(raw).text.trimEnd())
+
+    private fun countMiss(expectedIndex: Int) {
         val letter = expectedText[expectedIndex]
         if (letter !in 'a'..'z') return
         attempts[letter - 'a']++
-        if (missed) misses[letter - 'a']++
+        misses[letter - 'a']++
     }
-
     /** Mesure de la phrase telle qu'elle est ; `null` si rien n'a été tapé ou si du texte a été inséré en bloc. */
     fun finish(): AttemptOutcome? {
         val start = startedAt ?: return null

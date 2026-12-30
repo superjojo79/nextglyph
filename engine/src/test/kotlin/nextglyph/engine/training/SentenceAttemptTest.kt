@@ -143,6 +143,26 @@ class SentenceAttemptTest {
         }
 
         @Test
+        fun `des omissions réparées au curseur ne comptent chacune qu'une fois`() {
+            val attempt = attempt("bonjour tout le monde entier")
+            attempt.type("bonour tut le mnde entir")
+            assertThat(attempt.finish()!!.errors).isEqualTo(4)
+
+            val repairs = listOf(
+                "bonjour tut le mnde entir",
+                "bonjour tout le mnde entir",
+                "bonjour tout le monde entir",
+                "bonjour tout le monde entier",
+            )
+            for (text in repairs) {
+                attempt.onText(text)
+                assertThat(attempt.finish()!!.errors).isEqualTo(4)
+            }
+            assertThat(attempt.finish()!!.missesOf('j')).isEqualTo(1)
+            assertThat(attempt.finish()!!.missesOf('o')).isEqualTo(2)
+        }
+
+        @Test
         fun `une lettre oubliée puis rattrapée est comptée`() {
             val attempt = attempt()
             attempt.type("sl")
@@ -225,6 +245,45 @@ class SentenceAttemptTest {
             attempt.type("alut toi")
 
             assertThat(attempt.finish()!!.errors).isZero()
+        }
+
+        @Test
+        fun `effacer une lettre juste au milieu puis la retaper n'est pas une erreur`() {
+            val attempt = attempt()
+            attempt.type("salut toi")
+            attempt.onText("slut toi")
+            attempt.onText("salut toi")
+
+            assertThat(attempt.finish()!!.errors).isZero()
+            assertThat(attempt.finish()!!.letterMisses.sum()).isZero()
+        }
+
+        @Test
+        fun `remonter effacer une faute en emportant une lettre juste compte une seule erreur`() {
+            val attempt = attempt("bonjour")
+            attempt.type("bonjxour")
+            // Curseur après le « x » : le « x » et le « j » sont effacés, le « j » retapé.
+            attempt.onText("bonxour")
+            attempt.onText("bonour")
+            attempt.onText("bonjour")
+
+            assertThat(attempt.finish()!!.errors).isEqualTo(1)
+        }
+
+        @Test
+        fun `une retouche au milieu garde les frappes des lettres qui suivent`() {
+            val attempt = attempt("sol")
+            val s = tap('s')
+            val l = tap('l')
+            val o = tap('o')
+            attempt.onTap(s)
+            attempt.type("s")
+            attempt.onTap(l)
+            attempt.type("l")
+            attempt.onTap(o)
+            attempt.onText("sol")
+
+            assertThat(attempt.finish()!!.words.single().taps).containsExactly(s, o, l)
         }
 
         @Test
