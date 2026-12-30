@@ -792,3 +792,10 @@ if (pitShard != null && pitShard != "prediction") {
         coverageThreshold.set(0)
     }
 }
+
+// Le résumé des mutants (tués, seuils) n'est écrit que dans la sortie de PIT, pas dans ses fichiers : une tâche
+// restaurée depuis le cache Gradle n'écrit rien, et le job agrégé de la CI ne retrouve plus ce résumé
+// (scripts/check-pitest-shards.sh). PIT doit donc toujours s'exécuter.
+tasks.named("pitest") {
+    outputs.doNotCacheIf("Le résumé des mutants n'est écrit que dans la sortie de PIT") { true }
+}
