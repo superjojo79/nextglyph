@@ -840,8 +840,12 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 
 ## 2026-12-30 — Variante britannique de l'anglais (#81)
 
-**Choix.** `en` reste une seule langue ; la variante ne change que le fichier de lexique (`en-GB.nglx`, APK). Une table `en-GB.variants.tsv`, déduite des listes SCOWL par réécriture de lettres, sert à la fois aux fréquences (occurrences américaines ajoutées à la forme britannique) et à la traduction des modèles de mot suivant et neuronal, appris sur les deux orthographes. Le format des paquets signés ne change pas.
+**Choix.** `en` reste une seule langue ; la variante ne change que le fichier de lexique (`en-GB.nglx`, APK). Deux tables déduites des listes SCOWL l'accompagnent : `en-GB.variants.tsv` (réécriture de lettres ; fréquences et traduction des modèles de mot suivant et neuronal) et `en-GB.accepted.tsv` (graphies justes mais non proposées : `-ize`, `judgment`, `gray`). Le format des paquets signés ne change pas.
 
-**Alternatives écartées.** Modèles `.ngrm`/`.nglm` britanniques : le corpus britannique est trop mince et l'APK grossirait. Table VarCon complète : absente de l'archive, ce serait une nouvelle source. Ajouter `en-GB.nglx` aux paquets : la liste de fichiers est fermée, les applications déjà installées refuseraient le paquet.
+**Variante par défaut.** Américain pour `en` sans région, `en-US` et ses territoires, `en-CA`, `en-PH` ; britannique pour toute autre région anglophone, `en-001`, `en-150` et `en-BE` compris.
 
-**Conséquence.** L'appariement est partiel (formes sans équivalent écartées des suggestions) et le lexique britannique ne suit pas les mises à jour de dictionnaires.
+**Graphies admises.** Une graphie juste au Royaume-Uni n'est jamais corrigée en un autre mot ; la forme en `-ise` reste proposée, et une faute dans un mot en `z` va vers elle. `gray` ou `honor` tapés sont gardés tels quels plutôt que réécrits en `grey` ou `Gray`.
+
+**Alternatives écartées.** Modèles `.ngrm`/`.nglm` britanniques : le corpus britannique est trop mince et l'APK grossirait. Table VarCon complète : absente de l'archive, ce serait une nouvelle source. Ajouter `en-GB.nglx` aux paquets : la liste de fichiers est fermée, les applications déjà installées refuseraient le paquet. Mettre les graphies admises dans le lexique à basse fréquence : elles seraient proposées et pèseraient sur les corrections.
+
+**Conséquence.** L'appariement est partiel et le lexique britannique ne suit pas les mises à jour de dictionnaires. Mesures : `docs/analysis/GB1-anglais-britannique.md`.
