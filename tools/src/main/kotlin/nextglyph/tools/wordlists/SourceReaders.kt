@@ -114,8 +114,8 @@ object DicollecteReader {
 
 enum class ScowlCategory { WORD, CONTRACTION, ABBREVIATION }
 
-/** Orthographe d'une liste SCOWL : commune (`english-*`), propre à l'américain ou propre au britannique. */
-enum class ScowlDialect { COMMON, AMERICAN, BRITISH }
+/** Orthographe d'une liste SCOWL : commune (`english-*`), américaine, britannique, britannique en `-ize` (`british_z-*`) ou variante britannique courante (`british_variant_1-*`). */
+enum class ScowlDialect { COMMON, AMERICAN, BRITISH, BRITISH_Z, BRITISH_VARIANT }
 
 data class ScowlEntry(val form: String, val level: Int, val category: ScowlCategory, val dialect: ScowlDialect = ScowlDialect.COMMON)
 
@@ -128,7 +128,7 @@ data class ScowlWords(val entries: List<ScowlEntry>, val skippedAboveLevel: Int,
  */
 object ScowlReader {
 
-    private val FILE_NAME = Regex("(?:^|/)final/(english|american|british)-(words|upper|proper-names|contractions|abbreviations)\\.(\\d+)$")
+    private val FILE_NAME = Regex("(?:^|/)final/(english|american|british|british_z|british_variant_1)-(words|upper|proper-names|contractions|abbreviations)\\.(\\d+)$")
 
     fun isScowlFile(name: String): Boolean = FILE_NAME.containsMatchIn(name)
 
@@ -144,6 +144,8 @@ object ScowlReader {
             val dialect = when (match.groupValues[1]) {
                 "american" -> ScowlDialect.AMERICAN
                 "british" -> ScowlDialect.BRITISH
+                "british_z" -> ScowlDialect.BRITISH_Z
+                "british_variant_1" -> ScowlDialect.BRITISH_VARIANT
                 else -> ScowlDialect.COMMON
             }
             val category = when (match.groupValues[2]) {
@@ -156,7 +158,7 @@ object ScowlReader {
                 if (form.isEmpty()) continue
                 if (level <= maxLevel) {
                     entries += ScowlEntry(canonicalApostrophes(form), level, category, dialect)
-                } else if (dialect != ScowlDialect.BRITISH) {
+                } else if (dialect == ScowlDialect.COMMON || dialect == ScowlDialect.AMERICAN) {
                     skipped++
                 }
             }

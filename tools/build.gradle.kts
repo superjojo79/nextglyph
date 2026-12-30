@@ -656,6 +656,7 @@ tasks.register<JavaExec>("analyzeBritish") {
             layout.buildDirectory.dir("wordlists").get().asFile.path,
             layout.buildDirectory.dir("corpus").get().asFile.path,
             layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("data/scowl-2020.12.07.tar.gz").get().asFile.path,
             layout.buildDirectory.file("analysis/GB1-results.md").get().asFile.path,
             providers.gradleProperty("britishSentences").orNull,
         ),

@@ -58,6 +58,7 @@ class BuildLexiconsCliTest {
             inputs(dir)
             write(dir.resolve("lists/en-GB.tsv"), "colour\t100", "the\t10")
             write(dir.resolve("lists/en-GB.variants.tsv"), "color\tcolour")
+            write(dir.resolve("lists/en-GB.accepted.tsv"), "colourize\tcolourise")
 
             assertThat(run(dir, Captured())).isZero()
 
@@ -65,6 +66,7 @@ class BuildLexiconsCliTest {
             assertThat(british.languageTag).isEqualTo("en-GB")
             assertThat(british.displayForms("colour").map { it.form }).containsExactly("colour")
             assertThat(Files.readAllLines(dir.resolve("out/en-GB.variants.tsv"))).containsExactly("color\tcolour")
+            assertThat(Files.readAllLines(dir.resolve("out/en-GB.accepted.tsv"))).containsExactly("colourize\tcolourise")
             assertThat(Files.readString(dir.resolve("out/report.md"))).contains("| en-GB |")
         }
 

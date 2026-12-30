@@ -191,7 +191,7 @@ object EnglishWordList {
      * Les listes britanniques sont ignorées : l'anglais américain est `english-*` + `american-*`.
      */
     fun build(scowl: List<ScowlEntry>, counter: TokenCounter): WordListResult =
-        assemble(scowl.filter { it.dialect != ScowlDialect.BRITISH }, counter, emptyMap())
+        assemble(scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.AMERICAN }, counter, emptyMap())
 
     /**
      * Anglais britannique (`en-GB`, issue #81) : `english-*` + `british-*`, sans les formes propres à `american-*`.
@@ -200,11 +200,21 @@ object EnglishWordList {
      * les occurrences de la forme propre à l'américain qui lui correspond (`favourite` ← `favorite`, voir
      * [BritishVariant]), avant le plafond de niveau et l'a priori, qui restent les siens.
      */
-    fun buildBritish(scowl: List<ScowlEntry>, counter: TokenCounter): BritishWordList {
-        val variants = BritishVariant.variants(scowl)
+    fun buildBritish(
+        scowl: List<ScowlEntry>,
+        counter: TokenCounter,
+        rules: List<Pair<String, String>> = BritishVariant.RULES,
+    ): BritishWordList {
+        val variants = BritishVariant.variants(scowl, rules)
         val borrowed = variants.filter { it.british != null }.groupBy({ it.british.orEmpty() }, { it.american })
-        val entries = scowl.filter { it.dialect != ScowlDialect.AMERICAN }
-        return BritishWordList(assemble(entries, counter, borrowed), variants)
+        val entries = scowl.filter { it.dialect == ScowlDialect.COMMON || it.dialect == ScowlDialect.BRITISH } +
+            BritishVariant.americanNames(scowl, variants)
+        return BritishWordList(
+            assemble(entries, counter, borrowed),
+            variants,
+            BritishVariant.accepted(scowl, variants),
+            BritishVariant.contextPairs(scowl),
+        )
     }
 
     private fun assemble(scowl: List<ScowlEntry>, counter: TokenCounter, borrowed: Map<String, List<String>>): WordListResult {

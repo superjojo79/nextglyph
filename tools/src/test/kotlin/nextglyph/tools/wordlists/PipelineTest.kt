@@ -162,6 +162,7 @@ class PipelineTest {
             assertThat(Files.readAllLines(dir.resolve("avec/wordlists/en-GB.tsv")).map { it.substringBefore('\t') })
                 .contains("colour", "the", "see")
             assertThat(dir.resolve("avec/wordlists/en-GB.variants.tsv")).exists()
+            assertThat(dir.resolve("avec/wordlists/en-GB.accepted.tsv")).exists()
         }
 
         @Test

@@ -71,9 +71,10 @@ class BuildLexiconsCli(
     }
 
     private fun copySpellings(wordlists: Path, outDir: Path) {
-        val spellings = wordlists.resolve(LexiconLanguage.BRITISH_SPELLINGS)
-        if (LexiconLanguage.ENGLISH in languages && Files.isRegularFile(spellings)) {
-            Files.copy(spellings, outDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), StandardCopyOption.REPLACE_EXISTING)
+        if (LexiconLanguage.ENGLISH !in languages) return
+        for (name in listOf(LexiconLanguage.BRITISH_SPELLINGS, LexiconLanguage.BRITISH_ACCEPTED)) {
+            val table = wordlists.resolve(name)
+            if (Files.isRegularFile(table)) Files.copy(table, outDir.resolve(name), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 

@@ -105,6 +105,16 @@ data class ListStats(
 /** Orchestration : corpus, listes de mots et statistiques, écrits sous `outputRoot`. */
 class WordListPipeline(private val log: (String) -> Unit = {}) {
 
+    /** Contrôle général : aucune forme américaine sans majuscule n'est absente à la fois du lexique britannique et de la table. */
+    private fun checkNoAmericanFormLost(scowl: List<ScowlEntry>, british: BritishWordList) {
+        val known = british.result.entries.mapTo(HashSet()) { it.display }
+        british.variants.mapTo(known) { it.american }
+        val lost = scowl.filter { it.dialect == ScowlDialect.AMERICAN && it.form.none(Char::isUpperCase) && it.form !in known }
+            .map { it.form }
+            .filter { "'" !in it }
+        check(lost.isEmpty()) { "Formes américaines absentes du lexique britannique et de la table : ${lost.take(20)}" }
+    }
+
     fun run(inputs: WordListInputs, outputRoot: Path) {
         val corpusDir = outputRoot.resolve("corpus")
         val listDir = outputRoot.resolve("wordlists")
@@ -160,11 +170,14 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         // Variante britannique (issue #81) : mêmes corpus et abréviations, plus la table des graphies.
         val british = EnglishWordList.buildBritish(scowl.entries, counter)
         writeList(listDir.resolve("$BRITISH_ENGLISH.tsv"), Abbreviations.merge(british.result.entries, abbreviationsEn))
-        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.variants.map { "${it.american}\t${it.british.orEmpty()}" })
+        writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.variants.map { "${it.american}\t${it.british.orEmpty()}" } + british.contextPairs.map { "<${it.first}\t${it.second}" })
+        writeLines(listDir.resolve(LexiconLanguage.BRITISH_ACCEPTED), british.accepted.map { "${it.form}\t${it.preferred.orEmpty()}" })
+        checkNoAmericanFormLost(scowl.entries, british)
         log(
             "Liste britannique : ${british.result.entries.size} formes SCOWL, " +
                 "${british.variants.count { it.british != null }} couples de graphies, " +
-                "${british.variants.count { it.british == null }} formes américaines sans équivalent",
+                "${british.variants.count { it.british == null }} formes américaines sans équivalent, " +
+                "${british.accepted.size} graphies admises sans être proposées",
         )
 
         for (input in inputs.optional) buildOptional(input, corpusDir, listDir)
