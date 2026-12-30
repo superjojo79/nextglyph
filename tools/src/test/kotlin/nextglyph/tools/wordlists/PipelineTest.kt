@@ -75,6 +75,10 @@ class PipelineTest {
             "scowl-final-lists-2020-12-07-en" to "scowl-2020.12.07.tar.gz",
             "tatoeba-fra-sentences" to "fra_sentences.tsv.bz2",
             "tatoeba-eng-sentences" to "eng_sentences.tsv.bz2",
+            "rla-es-cf67981-es" to "rla-es.tar.gz",
+            "opentaal-wordlist-b250510-nl" to "wordlist.txt",
+            "tatoeba-spa-sentences" to "spa_sentences.tsv.bz2",
+            "tatoeba-nld-sentences" to "nld_sentences.tsv.bz2",
         )
         val sources = ids.joinToString(",") { id ->
             """{"id":"$id","language":"fr","need":"a","url":"https://example.org/f/${names.getValue(id)}",""" +
@@ -91,8 +95,103 @@ class PipelineTest {
         "tatoeba-fra-sentences", "tatoeba-eng-sentences",
     )
 
+    private fun scowlArchive(inputs: WordListInputs, vararg files: Pair<String, String>): WordListInputs {
+        val archive = inputs.scowlTarGz.resolveSibling("scowl-test.tar.gz")
+        ArchiveFixtures.tarGz(archive, ArchiveFixtures.scowlFiles(*files))
+        return inputs.copy(scowlTarGz = archive)
+    }
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `la liste britannique est résumée et les formes écartées à dessein sont tolérées`(@TempDir dir: Path) {
+            val inputs = scowlArchive(
+                createInputs(dir),
+                "s/final/english-words.10" to "the\nx2's\n",
+                "s/final/british-words.10" to "colour\nprogramme\ny2\n",
+                "s/final/american-words.10" to "color\nmom\nx2's\nz2\n",
+                "s/final/american-proper-names.10" to "B2B\n",
+            )
+            val log = mutableListOf<String>()
+
+            WordListPipeline { log += it }.run(inputs, dir.resolve("o"))
+
+            assertThat(log.single { it.startsWith("Liste britannique") }).isEqualTo(
+                "Liste britannique : 3 formes SCOWL, 1 couples de graphies, 2 formes américaines sans équivalent, " +
+                    "3 graphies admises sans être proposées",
+            )
+        }
+
+        @Test
+        fun `le corpus d'entraînement anglais compte dans les fréquences et les lignes écartées sont additionnées`(@TempDir dir: Path) {
+            val inputs = createInputs(dir)
+            ArchiveFixtures.bzip2(inputs.tatoebaEn, ArchiveFixtures.tatoeba("eng", 300, "I see") + "1\tfra\tBonjour.\nrien\n")
+
+            WordListPipeline().run(inputs, dir.resolve("o"))
+
+            val train = Files.readAllLines(dir.resolve("o/corpus/en-train.txt")).size
+            assertThat(Files.readAllLines(dir.resolve("o/wordlists/en.tsv"))).contains("see\t${train + EnglishWordList.prior(20)}")
+            assertThat(Files.readString(dir.resolve("o/wordlists/en-stats.txt")))
+                .contains("lignes de corpus ignorées (mal formées ou autre langue) : 2")
+        }
+
+        @Test
+        fun `seul le lexique Dicollecte est lu dans son archive`(@TempDir dir: Path) {
+            val inputs = createInputs(dir)
+            ArchiveFixtures.zip(
+                inputs.dicollecteLexiqueZip,
+                linkedMapOf(
+                    "autre.txt" to "x",
+                    "lexique-grammalecte-fr.pdf" to "x",
+                    "d/lexique-grammalecte-fr-v7.7.txt" to ArchiveFixtures.dicollecte("je"),
+                ),
+            )
+
+            WordListPipeline().run(inputs, dir.resolve("o"))
+
+            assertThat(Files.readAllLines(dir.resolve("o/wordlists/fr-dicollecte.tsv"))).containsExactly("je\t1")
+        }
+
+        @Test
+        fun `ligne de commande - abréviations et langues à paquet du manifeste`(@TempDir dir: Path) {
+            createInputs(dir)
+            val data = dir.resolve("data")
+            ArchiveFixtures.tarGz(
+                data.resolve("rla-es.tar.gz"),
+                mapOf(
+                    "r/ortografia/afijos/afijos.txt" to "SET UTF-8\nFLAG UTF-8\n".toByteArray(),
+                    "r/ortografia/palabras/RAE/Nombres.txt" to "suma\n".toByteArray(),
+                ),
+            )
+            Files.writeString(data.resolve("wordlist.txt"), "huis\n")
+            ArchiveFixtures.bzip2(data.resolve("spa_sentences.tsv.bz2"), ArchiveFixtures.tatoeba("spa", 30, "Veo"))
+            ArchiveFixtures.bzip2(data.resolve("nld_sentences.tsv.bz2"), ArchiveFixtures.tatoeba("nld", 30, "Ik zie"))
+            val manifest = manifest(
+                dir, allIds + listOf("rla-es-cf67981-es", "tatoeba-spa-sentences", "opentaal-wordlist-b250510-nl", "tatoeba-nld-sentences"),
+            )
+            val captured = Captured()
+
+            val code = BuildWordListsCli.run(
+                arrayOf(manifest.toString(), data.toString(), dir.resolve("out").toString()), captured.outStream, captured.errStream,
+            )
+
+            assertThat(captured.stderr).isEmpty()
+            assertThat(code).isEqualTo(BuildWordListsCli.EXIT_OK)
+            val lists = dir.resolve("out/wordlists")
+            assertThat(Files.readAllLines(lists.resolve("fr.tsv"))).contains("mdr\t60")
+            assertThat(Files.readAllLines(lists.resolve("en.tsv"))).anyMatch { it.startsWith("lol\t") }
+            assertThat(lists.resolve("es.tsv")).exists()
+            assertThat(lists.resolve("nl.tsv")).exists()
+        }
+
+        @Test
+        fun `couverture - les deux valeurs sont lisibles`() {
+            val coverage = Coverage(2, 5)
+
+            assertThat(coverage.covered).isEqualTo(2)
+            assertThat(coverage.total).isEqualTo(5)
+        }
+
         @Test
         fun `espagnol et néerlandais - listes, corpus et statistiques écrits à côté de fr et en`(@TempDir dir: Path) {
             val base = createInputs(dir)
@@ -163,6 +262,24 @@ class PipelineTest {
                 .contains("colour", "the", "see")
             assertThat(dir.resolve("avec/wordlists/en-GB.variants.tsv")).exists()
             assertThat(dir.resolve("avec/wordlists/en-GB.accepted.tsv")).exists()
+        }
+
+        @Test
+        fun `les graphies admises portent leur fréquence dans la liste américaine`(@TempDir dir: Path) {
+            val inputs = scowlArchive(
+                createInputs(dir),
+                "s/final/english-words.10" to "the\n",
+                "s/final/american-words.10" to "color\n",
+                "s/final/british-words.10" to "colour\n",
+                "s/final/british_variant_1-words.10" to "judgment\n",
+            )
+
+            WordListPipeline().run(inputs, dir.resolve("out"))
+
+            val american = Files.readAllLines(dir.resolve("out/wordlists/en.tsv")).first { it.startsWith("color\t") }.substringAfter('\t')
+            assertThat(american.toLong()).isPositive()
+            assertThat(Files.readAllLines(dir.resolve("out/wordlists/en-GB.accepted.tsv")))
+                .containsExactlyInAnyOrder("color\tcolour\t$american", "judgment\t\t0")
         }
 
         @Test
@@ -312,6 +429,19 @@ class PipelineTest {
 
     @Nested
     inner class ErrorCases {
+        @Test
+        fun `une forme américaine absente du lexique britannique et de la table arrête la construction`(@TempDir dir: Path) {
+            val inputs = scowlArchive(
+                createInputs(dir),
+                "s/final/english-words.10" to "the\nx2\n",
+                "s/final/american-words.10" to "x2\n",
+            )
+
+            assertThatThrownBy { WordListPipeline().run(inputs, dir.resolve("o")) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("Formes américaines absentes").hasMessageContaining("x2")
+        }
+
         @Test
         fun `ligne de commande - mauvais nombre d'arguments`() {
             val captured = Captured()

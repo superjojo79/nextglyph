@@ -1,6 +1,7 @@
 package nextglyph.tools.wordlists
 
 import nextglyph.engine.lexicon.LexiconLanguage
+import nextglyph.engine.text.TextNormalizer
 import nextglyph.tools.data.ManifestException
 import nextglyph.tools.data.ManifestParser
 import java.io.IOException
@@ -171,7 +172,12 @@ class WordListPipeline(private val log: (String) -> Unit = {}) {
         val british = EnglishWordList.buildBritish(scowl.entries, counter)
         writeList(listDir.resolve("$BRITISH_ENGLISH.tsv"), Abbreviations.merge(british.result.entries, abbreviationsEn))
         writeLines(listDir.resolve(LexiconLanguage.BRITISH_SPELLINGS), british.spellingLines())
-        writeLines(listDir.resolve(LexiconLanguage.BRITISH_ACCEPTED), british.accepted.map { "${it.form}\t${it.preferred.orEmpty()}" })
+        // La fréquence américaine de chaque graphie admise, pour le choix des accents avec une autre langue (`defenses`).
+        val americanFrequencies = enResult.entries.groupingBy { TextNormalizer.normalize(it.display) }.fold(0L) { sum, entry -> sum + entry.frequency }
+        writeLines(
+            listDir.resolve(LexiconLanguage.BRITISH_ACCEPTED),
+            british.accepted.map { "${it.form}\t${it.preferred.orEmpty()}\t${americanFrequencies[TextNormalizer.normalize(it.form)] ?: 0L}" },
+        )
         checkNoAmericanFormLost(scowl.entries, british)
         log(
             "Liste britannique : ${british.result.entries.size} formes SCOWL, " +

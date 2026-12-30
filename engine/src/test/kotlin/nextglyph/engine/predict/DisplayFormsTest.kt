@@ -1,5 +1,6 @@
 package nextglyph.engine.predict
 
+import nextglyph.engine.lexicon.AcceptedSpellings
 import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconSet
 import org.assertj.core.api.Assertions.assertThat
@@ -137,6 +138,32 @@ class DisplayFormsTest {
 
             assertThat(display.forTypedWord("ete", "ete", listOf(exact), exact)).isEqualTo("été")
             assertThat(display.forTypedWord("ete", "ete", listOf(below), below)).isEqualTo("ete")
+        }
+
+        @Test
+        fun `sans langue de phrase, une graphie admise par un lexique actif est gardée`() {
+            val french = LexiconSet(LexiconFixtures.lexicon(listOf("défense" to 500L), "fr"))
+            val british = LexiconSet(
+                listOf(LexiconFixtures.lexicon(listOf("defence" to 3L, "y" to 9997L), "en")),
+                accepted = AcceptedSpellings.parse(sequenceOf("defense\tdefence")),
+            )
+
+            assertThat(display.forTypedWord("defense", "defense", listOf(french, british), null)).isEqualTo("defense")
+            assertThat(display.forTypedWord("defense", "defense", listOf(french, british), french)).isEqualTo("défense")
+        }
+
+        @Test
+        fun `une graphie admise hors du lexique pèse sa fréquence américaine`() {
+            val french = bilingualFrench("défense")
+            fun english(line: String) = LexiconSet(
+                listOf(LexiconFixtures.lexicon(listOf("y" to 1000L), "en")),
+                accepted = AcceptedSpellings.parse(sequenceOf(line)),
+            )
+
+            assertThat(display.forTypedWord("defense", "defense", listOf(french, english("defense\t\t100")), french)).isEqualTo("defense")
+            // Absente de la liste américaine : elle ne pèse rien.
+            assertThat(display.forTypedWord("defense", "defense", listOf(french, english("defense\t\t0")), french)).isEqualTo("défense")
+            assertThat(display.forTypedWord("defense", "defense", listOf(french, english("defense\t")), french)).isEqualTo("défense")
         }
 
         @Test

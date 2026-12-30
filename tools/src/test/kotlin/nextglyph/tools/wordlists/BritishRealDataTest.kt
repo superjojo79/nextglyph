@@ -3,6 +3,7 @@ package nextglyph.tools.wordlists
 import nextglyph.engine.layout.KeyboardLayouts
 import nextglyph.engine.lexicon.AcceptedSpellings
 import nextglyph.engine.lexicon.Lexicon
+import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.predict.PredictionSettings
@@ -36,6 +37,9 @@ class BritishRealDataTest {
         return Predictor(mapOf("en" to set), KeyboardLayouts.QWERTY)
     }
 
+    private fun lexicon(name: String): Lexicon =
+        Lexicon.load(ByteBuffer.wrap(Files.readAllBytes(Path.of("build", "lexicons", "$name.nglx"))))
+
     private fun typed(text: String): String {
         val predictor = uk()
         return predictor.predict(text, predictor.initialLanguageState("en"), PredictionSettings()).inserted
@@ -67,6 +71,23 @@ class BritishRealDataTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `avec le français, l'anglais britannique n'insère rien d'autre que l'américain sur les graphies admises françaises`() {
+            val files = LexiconLanguage.files(LexiconLanguage.FRENCH)
+            val french = LexiconLanguage.assemble(LexiconLanguage.FRENCH, files.map { lexicon(it.baseName) })
+            val lines = Files.readAllLines(Path.of("build", "lexicons", "en-GB.accepted.tsv"))
+            val british = LexiconSet(listOf(lexicon("en-GB")), accepted = AcceptedSpellings.parse(lines.asSequence()))
+            val keys = lines.map { it.substringBefore('\t') }.filter(french::containsKey)
+            fun insertions(english: LexiconSet): List<String> = listOf("je pense que nous allons avec vous dans la ", "").flatMap { context ->
+                val predictor = Predictor(mapOf("fr" to french, "en" to english), KeyboardLayouts.QWERTY)
+                val state = predictor.observe(predictor.initialLanguageState("fr"), context)
+                keys.map { "$context$it → " + predictor.predict(context + it, state, PredictionSettings()).inserted }
+            }
+
+            assertThat(keys).contains("defense", "defenses", "reveler", "signaler", "aerogramme")
+            assertThat(insertions(british)).isEqualTo(insertions(LexiconSet(listOf(lexicon("en")))))
+        }
+
         @ParameterizedTest
         @ValueSource(strings = ["airplane", "armor", "centered", "pajamas", "Airplane", "Armor"])
         fun `une graphie américaine appariée bien tapée n'est changée en aucun autre mot`(word: String) {

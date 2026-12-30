@@ -7,6 +7,8 @@ import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.ngram.NgramFixtures
 import nextglyph.engine.ngram.NgramModel
+import nextglyph.engine.predict.Prediction
+import nextglyph.engine.predict.PredictionSettings
 import nextglyph.engine.predict.Predictor
 import nextglyph.engine.profile.AndroidInputConstants as C
 import nextglyph.engine.profile.InputProfileResolver
@@ -53,6 +55,34 @@ class InputSessionBritishTest {
         ),
     )
 
+    private val french = listOf(
+        "je" to 9000L, "vais" to 3000L, "dans" to 6000L, "la" to 9000L, "avec" to 5000L, "nous" to 7000L,
+        "défense" to 500L, "révéler" to 300L, "signaler" to 400L,
+    )
+
+    /** Français et anglais britannique actifs ensemble, l'usage principal. */
+    private fun bilingual(): Predictor {
+        val words = common + listOf(
+            "with" to 7000L, "his" to 6000L, "armour" to 200L, "armor" to 1L, "defence" to 3L, "reveller" to 50L, "signaller" to 40L,
+        )
+        val spellings = AcceptedSpellings.parse(
+            sequenceOf("armor\tarmour", "defense\tdefence", "reveler\treveller", "signaler\tsignaller"),
+        )
+        val sets = mapOf(
+            "fr" to LexiconSet(listOf(LexiconFixtures.lexicon(french, "fr"))),
+            "en" to LexiconSet(listOf(LexiconFixtures.lexicon(words, "en")), accepted = spellings),
+        )
+        return Predictor(sets, KeyboardLayouts.QWERTY)
+    }
+
+    private fun predict(context: String, word: String, preferred: String): Prediction {
+        val predictor = bilingual()
+        val state = predictor.observe(predictor.initialLanguageState(preferred), context)
+        return predictor.predict(context + word, state, PredictionSettings())
+    }
+
+    private val Prediction.barTexts: List<String> get() = bar.slots.map { it.text }
+
     private class Setup(val editor: FakeEditor, val session: InputSession) {
         fun type(text: String) {
             for (c in text) {
@@ -87,6 +117,37 @@ class InputSessionBritishTest {
 
     @Nested
     inner class HappyPath {
+        @ParameterizedTest
+        @CsvSource("defense,défense", "reveler,révéler")
+        fun `en contexte français, une graphie admise en anglais reçoit les accents français`(typed: String, expected: String) {
+            assertThat(predict("je vais avec nous dans la ", typed, "fr").inserted).isEqualTo(expected)
+        }
+
+        @Test
+        fun `en contexte français, la barre ne propose pas la graphie britannique`() {
+            val prediction = predict("je vais avec nous dans la ", "signaler", "fr")
+
+            assertThat(prediction.inserted).isEqualTo("signaler")
+            assertThat(prediction.barTexts).doesNotContain("signaller")
+        }
+
+        @ParameterizedTest
+        @CsvSource("armor,armour", "ARMOR,ARMOUR", "Armor,Armour")
+        fun `en contexte anglais, la graphie admise reste et la barre propose la forme britannique`(typed: String, proposed: String) {
+            val prediction = predict("I is the of my with his ", typed, "en")
+
+            assertThat(prediction.inserted).isEqualTo(typed)
+            assertThat(prediction.barTexts).contains(proposed)
+        }
+
+        @Test
+        fun `sans contexte, la langue préférée décide`() {
+            assertThat(predict("", "defense", "fr").inserted).isEqualTo("défense")
+            assertThat(predict("", "defense", "en").inserted).isEqualTo("defense")
+            assertThat(predict("", "signaler", "fr").barTexts).doesNotContain("signaller")
+            assertThat(predict("", "signaler", "en").barTexts).contains("signaller")
+        }
+
         @ParameterizedTest
         @ValueSource(strings = ["favourite", "colour", "realise", "centre", "travelling"])
         fun `un mot britannique tapé juste reste tel quel`(word: String) {
