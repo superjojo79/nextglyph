@@ -6,13 +6,15 @@ import com.code_intelligence.jazzer.api.FuzzedDataProvider;
 import com.code_intelligence.jazzer.junit.FuzzTest;
 import nextglyph.engine.stats.KeyHeatmap;
 import nextglyph.engine.stats.TypingStats;
+import nextglyph.engine.training.TrainingResults;
+import nextglyph.engine.training.game.GameRecords;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * Fuzzing des états chiffrés en texte (carte de chaleur, compteurs de saisie) : la lecture est tolérante,
- * elle ne lève jamais d'exception et ce qu'elle accepte se réécrit à l'identique.
+ * Fuzzing des états enregistrés en texte (carte de chaleur, compteurs de saisie, résultats d'entraînement, records
+ * des jeux) : la lecture est tolérante, elle ne lève jamais d'exception et ce qu'elle accepte se réécrit à l'identique.
  */
 class StoredStateFuzzTest {
 
@@ -24,8 +26,31 @@ class StoredStateFuzzTest {
         return new TypingStats.Counters().serialize();
     }
 
+    private static String validTrainingResults() {
+        String counts = "0,".repeat(25) + "3";
+        return "t1;4;412500,250;480000,0;" + counts + ";" + counts + ";AZERTY";
+    }
+
+    private static String validGameRecords() {
+        return "g1;first_race,flawless\nextreme_alphabetic;-;fr;12;1a2b3c4d;900,1200\n"
+                + "normal;QWERTY;en;558035;0;400,0,650";
+    }
+
     @Nested
     class HappyPath {
+        @Test
+        @DisplayName("des résultats d'entraînement se relisent à l'identique")
+        void trainingResultsRoundTrip() {
+            assertThat(TrainingResults.Companion.parse(validTrainingResults()).serialize())
+                    .isEqualTo(validTrainingResults());
+        }
+
+        @Test
+        @DisplayName("des records de jeu se relisent à l'identique")
+        void gameRecordsRoundTrip() {
+            assertThat(GameRecords.Companion.parse(validGameRecords()).serialize()).isEqualTo(validGameRecords());
+        }
+
         @Test
         @DisplayName("une carte de chaleur vide se relit à l'identique")
         void emptyHeatmapRoundTrips() {
@@ -55,6 +80,23 @@ class StoredStateFuzzTest {
             String serialized = TypingStats.Counters.Companion.parse(FuzzInputs.text(data, validCounters())).serialize();
 
             assertThat(TypingStats.Counters.Companion.parse(serialized).serialize()).isEqualTo(serialized);
+        }
+
+        @FuzzTest(maxDuration = "30s")
+        @DisplayName("des résultats d'entraînement arbitraires ne lèvent aucune exception et se réécrivent de façon stable")
+        void arbitraryTrainingResultsNeverThrow(FuzzedDataProvider data) {
+            String stored = FuzzInputs.text(data, validTrainingResults());
+            String serialized = TrainingResults.Companion.parse(stored).serialize();
+
+            assertThat(TrainingResults.Companion.parse(serialized).serialize()).isEqualTo(serialized);
+        }
+
+        @FuzzTest(maxDuration = "30s")
+        @DisplayName("des records de jeu arbitraires ne lèvent aucune exception et se réécrivent de façon stable")
+        void arbitraryGameRecordsNeverThrow(FuzzedDataProvider data) {
+            String serialized = GameRecords.Companion.parse(FuzzInputs.text(data, validGameRecords())).serialize();
+
+            assertThat(GameRecords.Companion.parse(serialized).serialize()).isEqualTo(serialized);
         }
     }
 

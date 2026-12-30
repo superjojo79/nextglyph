@@ -527,6 +527,29 @@ d'union et ponctuation. Le chronomètre part à la première frappe de chaque ph
 
 **Socle pour les jeux** (`nextglyph.engine.training`, issues #108 à #110) : lecture et tirage des phrases, comparaison, vitesse et erreurs avec horloge injectée, options privées du champ. Un jeu demande « ne calibre pas » : sa frappe sous pression n'alimente jamais le modèle.
 
+### 5.18 Jeu « Bats ton record »
+
+Issue #108. Ouvert depuis l'écran d'entraînement (§5.17) par le bouton « Bats ton record », dans la disposition et la langue qui y sont choisies (`RaceActivity`, non exportée). Une **course** porte sur une phrase du projet, recopiée avec le vrai clavier. L'écran propose d'abord la première phrase sans record ; « Précédente » et « Suivante » en choisissent une autre, et « Rejouer » relance la même aussitôt.
+
+**Course.** Le champ est celui de l'entraînement (mêmes interdits : ni correction, ni suggestion, ni collage, ni insertion en bloc), avec « ne calibre pas » : **aucune frappe de jeu n'alimente un modèle spatial, le dictionnaire, les refus, les mesures de saisie, les cartes de frappe ni les résultats de l'entraînement**. Le chronomètre part au premier caractère qui compte (une espace ou une ponctuation seule ne le lance pas) et la course s'arrête dès que le texte est celui de la phrase (majuscules, accents et ponctuation ignorés). Il n'y a pas de validation : tant qu'un mot est faux, la course continue, et l'écran signale la faute quand la longueur de la phrase est atteinte. Un **clavier physique** (Bluetooth, USB) est refusé dans le champ, ici comme à l'entraînement (§5.17), avec un message ; le clavier à l'écran, TalkBack, la navigation et le retour restent libres. « Recommencer » repart de zéro ; la rotation aussi.
+
+**Record.** Une course terminée devient le record de la phrase (par disposition et par langue, et par ordre AZERTY ou QWERTY du clavier sauf en grille alphabétique) si toutes ces conditions sont réunies :
+
+- aucune **pause** de plus de 5 s entre deux changements du texte, et l'écran n'a pas été quitté en route ;
+- une **part d'erreurs** (fautes effacées ou réparées, comme au §5.17) d'au plus 10 % ;
+- un **temps net** (temps mesuré divisé par la part de frappes justes, donc à phrase égale l'inverse de la vitesse nette) strictement inférieur à celui du record, ou pas encore de record.
+
+Une disposition qui change en cours de route (TalkBack, paysage) ou un autre clavier vident le champ et recommencent la course. Le temps d'un mot est l'instant où la phrase est juste jusqu'à ce mot, moins celui du mot précédent, divisé par la même part de frappes justes : le temps net d'une course est la somme de ses mots.
+
+**Fantôme.** La première course d'une phrase se fait sans fantôme. Ensuite, une seconde barre avance au rythme du record, mot par mot, sous la légende « Mots du record : n sur m » ; celle du joueur, « Vos mots : n sur m ». Sans les animations du système, la barre du record saute d'un mot à l'autre. Le fantôme avance au temps **net** et le joueur au temps du chronomètre : après une faute, on peut arriver avant lui sans battre le record, et le bilan donne alors le temps mesuré et la pénalité ajoutée.
+
+**Badges**, locaux : « Première course » (une course terminée), « Record battu », « Course sans faute » (rien de corrigé, sans pause) et « Les 26 lettres en grille alphabétique » (les phrases qui ont un record en mode extrême alphabétique réunissent les 26 lettres). Ni compte, ni réseau, ni partage, ni notification, ni série de jours.
+
+**Stockage** (§12) : une chaîne versionnée (`g1`), une ligne par record, rangées par clé, avec une **empreinte** (CRC-32) du texte de la phrase : un texte modifié sous le même numéro fait ignorer l'ancien record, que la course suivante remplace ; au plus 4000 records de 64 mots, chaque mot borné à 10 minutes. La lecture est tolérante : autre version ou taille démesurée, état vide ; ligne abîmée, ignorée ; record d'une phrase dont le nombre de mots a changé, oublié. À l'ouverture du jeu, les records de phrases disparues ou modifiées sont **purgés**. Elle est fuzzée (`docs/TESTING.md`).
+
+La logique (course, fantôme, records, badges) est dans `nextglyph.engine.training.game`, avec horloge injectée, réutilisable par les jeux suivants (#109, #110).
+
+
 ---
 
 ## 6. Noms et prénoms des contacts
@@ -798,6 +821,7 @@ docs/        Cette spécification, décisions d'architecture.
 - Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
 - Modèles spatiaux du mode extrême (issue #106, §5.15) : un modèle par disposition, seulement des agrégats par lettre (nombre de frappes, moyennes et variances), sans ordre, horodatage ni texte ; les positions du mot en cours ne vivent qu'en mémoire vive, sont bornées et jamais enregistrées.
 - Entraînement (issue #107, §5.17) : seuls des agrégats sont enregistrés (par disposition : nombre de séances, vitesse et part d'erreurs de la dernière et de la meilleure, disposition AZERTY ou QWERTY de la dernière, essais et ratés par lettre ; par langue : rang de la prochaine phrase), dans des préférences à part (`nextglyph_training`) exclues des sauvegardes. Ni texte, ni séquence, ni horodatage. Le texte tapé et les positions ne vivent qu'en mémoire, le temps de la phrase. « Effacer les données apprises » les supprime.
+- Jeu « Bats ton record » (issue #108, §5.18), **exception acceptée à la règle « ni temps ni détail par phrase »** : pour les seules phrases du projet, par disposition, par langue et par disposition des lettres (AZERTY ou QWERTY, sauf en grille alphabétique), le **temps par mot** de la meilleure course est enregistré, avec la liste des badges obtenus, dans les mêmes préférences à part. Rien d'autre : ni temps par lettre, ni date, ni texte tapé, ni historique des courses, ni ordre dans lequel les records ont été établis. Chaque record porte aussi le numéro de la phrase et une empreinte de son texte, publique puisque la phrase est livrée avec l'application. L'identifiant de la phrase et sa place dans le fichier disent quelles phrases ont été courues. Stockage borné et versionné, exclu des sauvegardes, effacé par « Effacer les données apprises ». La frappe de jeu n'alimente aucun modèle.
 - Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation, modèles spatiaux du mode extrême) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
@@ -811,6 +835,7 @@ docs/        Cette spécification, décisions d'architecture.
 - **Mode extrême** (§5.15) : désactivé quand TalkBack est actif ; une lettre inactive y reste décrite « inactive » et non activable pour les autres services d'accessibilité ; contraste de libellé d'une lettre inactive ≥ 3:1, d'une lettre active ≥ 4,5:1 (`KeyStyleTest`).
 - **Animations** : supprimées si les animations système sont désactivées.
 - **Entraînement** (§5.17) : vues du cadre Android aux couleurs du thème, cibles d'au moins 48 dp, titres de section déclarés comme tels, phrase et messages en zones annoncées par TalkBack, contenu défilant à texte agrandi, boutons de séance hors du défilement (en colonne en paysage) ; la rotation conserve la séance.
+- **Jeux** (§5.18) : mêmes règles que l'entraînement ; l'avancement et celui du record sont écrits (la barre seule ne porte aucune information et n'est pas lue), le bilan est annoncé par TalkBack, la barre du record ne glisse pas quand les animations système sont désactivées.
 - **Tailles** : hauteur de rangée réglable de 34 à 46 dp ; zones de tap jamais inférieures à 32 × 32 dp après adaptation (sauf mode élastique explicitement choisi).
 - **Marge basse** : la dernière rangée reste au-dessus des éléments système du bas. Le padding bas est le plus grand des encarts `navigationBars()`, `captionBar()`, `tappableElement()` et `displayCutout()` (en navigation par gestes, la barre des boutons « changer de clavier » / « masquer le clavier » est déclarée comme `captionBar()` dans la fenêtre du clavier, issue #20), plus la marge basse réglée (§14). Les barres comptent aussi lorsqu'elles sont momentanément masquées (encarts hors visibilité), et les encarts sont relus à chaque recréation de la vue (changement de thème jour/nuit, retour de veille, issue #42).
 
