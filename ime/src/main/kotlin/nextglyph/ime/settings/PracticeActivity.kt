@@ -12,6 +12,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.ActionMode
+import android.view.FocusFinder
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
@@ -30,6 +31,8 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import nextglyph.engine.lexicon.LexiconLanguage
+import nextglyph.engine.training.HardwareKeyVerdict
+import nextglyph.engine.training.HardwareKeyboard
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingSentence
@@ -223,7 +226,7 @@ abstract class PracticeActivity : Activity() {
 
             // Avant le clavier et avant le champ : ni l'un ni l'autre ne voit la touche.
             override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean =
-                refusesHardwareTyping(event) || super.onKeyPreIme(keyCode, event)
+                refusesHardwareTyping(this, event) || super.onKeyPreIme(keyCode, event)
 
             override fun onTextContextMenuItem(id: Int): Boolean =
                 if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.autofill) {
@@ -291,16 +294,27 @@ abstract class PracticeActivity : Activity() {
         return edit
     }
 
-    /**
-     * Refuse ce qu'un clavier matériel (Bluetooth, USB) écrirait : il contournerait la disposition à l'écran, et un
-     * record en grille alphabétique se taperait en QWERTY. Le clavier à l'écran, TalkBack et les applications de saisie
-     * passent par un périphérique virtuel ; la navigation, le retour et le volume restent libres.
-     */
-    private fun refusesHardwareTyping(event: KeyEvent): Boolean {
-        if (event.device?.isVirtual != false || event.isSystem || event.keyCode == KeyEvent.KEYCODE_TAB) return false
-        val writes = event.unicodeChar != 0 || event.isCtrlPressed || event.keyCode in EDITING_KEYS
-        if (writes && event.action == KeyEvent.ACTION_DOWN) say(R.string.training_hardware_keyboard)
-        return writes
+    /** Applique au clavier matériel la décision de [HardwareKeyboard] ; vrai si la touche ne doit pas aller plus loin. */
+    private fun refusesHardwareTyping(edit: View, event: KeyEvent): Boolean {
+        val verdict = HardwareKeyboard.judge(
+            virtualDevice = event.device?.isVirtual,
+            system = event.isSystem,
+            tab = event.keyCode == KeyEvent.KEYCODE_TAB,
+            producesCharacter = event.unicodeChar != 0,
+            control = event.isCtrlPressed,
+            editing = event.keyCode in EDITING_KEYS,
+        )
+        if (verdict == HardwareKeyVerdict.PASS) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (verdict == HardwareKeyVerdict.REFUSE) {
+                say(R.string.training_hardware_keyboard)
+            } else {
+                // Le champ multiligne d'un ancien Android écrirait une tabulation et garderait le focus.
+                val direction = if (event.isShiftPressed) View.FOCUS_BACKWARD else View.FOCUS_FORWARD
+                (edit.rootView as? ViewGroup)?.let { FocusFinder.getInstance().findNextFocus(it, edit, direction) }?.requestFocus()
+            }
+        }
+        return true
     }
 
     /** Affiche [message] sous le champ, ou l'efface (`null`), en le gardant à l'écran. */
