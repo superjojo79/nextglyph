@@ -65,7 +65,7 @@ Les règles tardives portent l'appariement de 3 922 à 4 051 formes. Leur effet 
 
 Faute sur un mot en `-ize` en variante UK : **44,9 % corrigés vers la forme en `-ise`**, 0,0 % vers `-ize`, 54,3 % laissés, 0,8 % vers un autre mot (sans positions). Avec positions, 42,9 % changent de mot, forme en `-ise` comprise.
 
-Les « autres » graphies comprennent désormais toutes les formes américaines appariées (`color`, `armor`). Leur prix : elles ne sont pas proposées, une faute sur elles n'est presque jamais rétablie et va plus souvent ailleurs, avec (1,3 → 3,4 %) comme sans positions (2,0 → 9,8 %). D'après une relecture indépendante, non reproduite ici, la hausse avec positions vient de la population élargie par l'admission de toutes les formes appariées : sur l'ancienne population, US 0,7 % et UK 0,9 % ; sur les formes ajoutées, US 1,1 % et UK 3,4 %.
+Les « autres » graphies comprennent désormais toutes les formes américaines appariées (`color`, `armor`). Leur prix : elles ne sont pas proposées, une faute sur elles n'est presque jamais rétablie et va plus souvent ailleurs, avec (1,3 → 3,4 %) comme sans positions (2,0 → 9,8 %).
 
 ## Phrases neutres (1 500 phrases, 5 115 mots)
 
@@ -101,4 +101,5 @@ Sans report, `favourite` n'aurait presque que l'a priori de son niveau SCOWL fac
 - Un mot à majuscule connu de SCOWL comme nom ou abréviation n'est pas traduit, même en début de phrase (`Mold` reste `Mold`).
 - Le juge et le second avis neuronaux en UK sont couverts par des tests avec un petit modèle ; leur effet n'est pas mesuré avec `en.nglm`.
 - Lexique britannique absent des paquets de dictionnaires (§10.7).
+- Sur des fautes de frappe en phrase française, français + anglais britannique peut insérer un autre mot que français + américain dans de rares cas : 11 sur 1 068 fautes d'un échantillon volontairement défavorable (par exemple `ambisnces` → « ambiences »). Mesure de la relecture, non reproduite ici.
 - Temps de chargement et réglage à vérifier sur appareil.
