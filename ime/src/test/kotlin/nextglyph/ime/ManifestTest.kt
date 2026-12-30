@@ -137,7 +137,7 @@ class ManifestTest {
         fun `le panel des champs de test est dans les variantes debug`() {
             for (variant in listOf("fdroidDebug", "playDebug")) {
                 assertThat(activitiesOf(mergedManifest(variant))).`as`(variant)
-                    .contains(fieldTests, "nextglyph.ime.debug.ShowcaseActivity", "nextglyph.ime.settings.SettingsActivity", "nextglyph.ime.settings.HeatmapActivity", "nextglyph.ime.settings.TrainingActivity", "nextglyph.ime.settings.RaceActivity", "nextglyph.ime.settings.FallingActivity")
+                    .contains(fieldTests, "nextglyph.ime.debug.ShowcaseActivity", "nextglyph.ime.settings.SettingsActivity", "nextglyph.ime.settings.HeatmapActivity", "nextglyph.ime.settings.TrainingActivity", "nextglyph.ime.settings.RaceActivity", "nextglyph.ime.settings.FallingActivity", "nextglyph.ime.settings.DictationActivity")
             }
         }
 
@@ -152,8 +152,23 @@ class ManifestTest {
                     "nextglyph.ime.settings.TrainingActivity",
                     "nextglyph.ime.settings.RaceActivity",
                     "nextglyph.ime.settings.FallingActivity",
+                    "nextglyph.ime.settings.DictationActivity",
                 )
                 assertThat(activitiesOf(release)).`as`(variant).noneMatch { it.contains(".debug.") }
+            }
+        }
+
+        @Test
+        fun `seul le moteur de synthèse vocale est rendu visible (#110)`() {
+            for (variant in allVariants) {
+                val manifest = mergedManifest(variant)
+                val queries = manifest.getElementsByTagName("queries")
+
+                assertThat(queries.length).`as`(variant).isEqualTo(1)
+                val children = (queries.item(0) as Element).getElementsByTagName("*")
+                val declared = (0 until children.length).map { children.item(it) as Element }
+                assertThat(declared.map { it.tagName }).`as`(variant).containsExactly("intent", "action")
+                assertThat(declared.last().getAttributeNS(android, "name")).isEqualTo("android.intent.action.TTS_SERVICE")
             }
         }
 

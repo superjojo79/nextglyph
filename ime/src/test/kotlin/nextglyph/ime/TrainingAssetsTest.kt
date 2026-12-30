@@ -1,10 +1,12 @@
 package nextglyph.ime
 
 import nextglyph.engine.training.TrainingSentences
+import nextglyph.engine.training.game.DictationWords
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.io.File
+import kotlin.random.Random
 
 /**
  * Phrases d'entraînement embarquées (issue #107) : un fichier par langue, lu en entier par [TrainingSentences].
@@ -28,6 +30,16 @@ class TrainingAssetsTest {
             for (language in languages) {
                 assertThat(TrainingSentences.parse(content(language))).describedAs(language)
                     .hasSizeGreaterThanOrEqualTo(TrainingSentences.SESSION_SIZE)
+            }
+        }
+
+        @Test
+        fun `chaque langue fournit une séance complète de mots dictés`() {
+            for (language in languages) {
+                val sentences = TrainingSentences.parse(content(language))
+
+                assertThat(DictationWords.draw(sentences, language, Random(1))).describedAs(language)
+                    .hasSize(DictationWords.SESSION_SIZE)
             }
         }
     }
