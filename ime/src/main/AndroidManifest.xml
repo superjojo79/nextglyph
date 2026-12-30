@@ -7,6 +7,13 @@
     <!-- Noms des contacts (spec §6.1) : optionnelle, demandée seulement depuis les réglages. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Android 11+ : sans cela, le moteur de synthèse vocale du système reste invisible (« mots dictés », #110). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -66,6 +73,13 @@
             android:name=".settings.FallingActivity"
             android:exported="false"
             android:label="@string/falling_title"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Jeu « Mots dictés » (issue #110) : ouvert depuis l'entraînement, jamais depuis une autre application. -->
+        <activity
+            android:name=".settings.DictationActivity"
+            android:exported="false"
+            android:label="@string/dictation_title"
             android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

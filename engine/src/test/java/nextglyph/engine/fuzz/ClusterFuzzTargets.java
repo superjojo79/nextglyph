@@ -134,4 +134,14 @@ public final class ClusterFuzzTargets {
             new StoredStateFuzzTest().new ErrorCases().arbitraryFallingScoresNeverThrow(data);
         }
     }
+
+    /** {@link StoredStateFuzzTest}, meilleurs scores des « mots dictés ». */
+    public static final class DictationScores {
+        private DictationScores() {
+        }
+
+        public static void fuzzerTestOneInput(FuzzedDataProvider data) {
+            new StoredStateFuzzTest().new ErrorCases().arbitraryDictationScoresNeverThrow(data);
+        }
+    }
 }

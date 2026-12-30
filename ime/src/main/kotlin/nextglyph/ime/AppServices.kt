@@ -18,6 +18,7 @@ import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingResults
 import nextglyph.engine.training.TrainingTap
+import nextglyph.engine.training.game.DictationScores
 import nextglyph.engine.training.game.FallingScores
 import nextglyph.engine.training.game.GameRecords
 import nextglyph.ime.contacts.ContactsRepository
@@ -178,6 +179,13 @@ class AppServices private constructor(context: Context) {
         trainingPreferences.edit().putString(KEY_FALLING_SCORES, scores.serialize()).apply()
     }
 
+    /** Meilleurs scores des « mots dictés » (#110), dans le même fichier. */
+    fun dictationScores(): DictationScores = DictationScores.parse(trainingPreferences.getString(KEY_DICTATION_SCORES, null))
+
+    fun saveDictationScores(scores: DictationScores) {
+        trainingPreferences.edit().putString(KEY_DICTATION_SCORES, scores.serialize()).apply()
+    }
+
     /** « Effacer les données apprises » : résultats d'entraînement, rang des phrases, records, scores et badges des jeux. */
     fun clearTraining() {
         trainingPreferences.edit().clear().apply()
@@ -224,6 +232,7 @@ class AppServices private constructor(context: Context) {
         private const val KEY_TRAINING_CURSOR = "cursor_"
         private const val KEY_GAME_RECORDS = "game_records"
         private const val KEY_FALLING_SCORES = "falling_scores"
+        private const val KEY_DICTATION_SCORES = "dictation_scores"
         private const val KEY_STATS = "typing_stats"
         private const val KEY_HEATMAP = "key_heatmap"
         private const val KEY_HEATMAP_EXTREME_CLASSIC = "key_heatmap_extreme_classic"

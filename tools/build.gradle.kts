@@ -776,7 +776,8 @@ pitest {
 // applique à la somme des deux lots (scripts/check-pitest-shards.sh).
 // ---------------------------------------------------------------------------
 val pitShard: String? = providers.gradleProperty("pitShard").orNull
-if (pitShard != null) {
+// -P vaut pour tous les modules : « prediction » est le lot propre à engine, ignoré ici.
+if (pitShard != null && pitShard != "prediction") {
     require(pitShard == "analyses" || pitShard == "reste") { "pitShard doit valoir « analyses » ou « reste » : « $pitShard »." }
     val shardPackages = listOf(
         "nextglyph.tools.analysis.extreme.*",

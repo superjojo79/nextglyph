@@ -958,6 +958,17 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Frappe suivant un mot détruit** : le clavier compose encore ce mot tant que la position du curseur ne lui est pas revenue. Le moteur retire ce préfixe plutôt que de redémarrer la saisie (asynchrone aussi, et qui remettrait le clavier à zéro). Constaté à la lecture du code, non reproduit sur appareil.
 - **Place** : sous 2,4 lignes visibles, passage sans chute plutôt que blocage du paysage ou défilement. Les mots en trop sont retirés et décomptés, pour que la partie garde 20 mots.
 
+## 2026-12-30 — « Mots dictés » : voix hors ligne, homophones écartés, accents non exigés (#110)
+
+- **Synthèse vocale du système**, voix installée et sans réseau uniquement : ni dépendance, ni permission, ni téléchargement par nous. Android 11+ exige l'élément `<queries>` `TTS_SERVICE` pour voir le moteur ; `ManifestTest` vérifie qu'il est seul.
+- **Homophones écartés** plutôt qu'acceptés : accepter les homophones demande de savoir lesquels conviennent à la phrase, et récompenserait « verre » pour « vert ». Une liste par langue, courte et large, non exhaustive ; la phrase dite et affichée lève le reste. Écarté : un dictionnaire phonétique (nouvelles données, licence à classer).
+- **Mot, phrase, mot** : le premier pour commencer à écrire, la phrase pour le sens, le dernier pour se souvenir duquel il s'agit. Le mot est masqué à l'écran, et un mot présent deux fois dans la phrase n'est pas dicté.
+- **Accents non exigés** : la correction est coupée dans ce champ ; la bonne orthographe est montrée. Cela vaut aussi pour « ñ ».
+- **Chronomètre** à partir de la fin de la prononciation (`UtteranceProgressListener` sur la dernière partie). Répondre avant donne le bonus entier.
+- **TalkBack** : pas de voix automatique, et 0,9 s après « Réécouter », pour que les deux voix ne se couvrent pas. Délai choisi, non mesuré sur appareil.
+- **Gardes** : 8 s au démarrage du moteur, 30 s par prononciation, pour qu'un moteur muet ne laisse pas l'écran en attente.
+- **Pas d'alternative écrite** au son : afficher le mot en ferait un autre exercice ; « Bats ton record » est proposé à la place.
+- **Aides du clavier** conservées : le jeu s'écrit avec le vrai clavier, même si son adaptation peut souffler une lettre.
 ## 2026-12-30 — « Mots qui tombent » : seconde revue (#109)
 
 - **Paysage** : une seule ligne réservée aux messages, et le manque de place est mesuré jusqu'au champ. À 100 % sur l'émulateur, la chute et le score passent ; à 200 %, repli sans chute. « Pause » et « Quitter » côte à côte, sinon « Manqué : … » passe sous le clavier.
@@ -970,3 +981,23 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 
 - `followSystemLocale()` compare toute la liste des langues du système, et non la seule première : la variante anglaise suit la première locale anglaise, qui peut être secondaire.
 - Les lectures de #81 (`englishVariant()`, `englishVariantChoice()`) passent par `SystemLocales` ; `Resources.getSystem()` peut porter la langue d'application depuis Android 13.
+
+## 2026-12-30 — « Mots dictés » : corrections de revue (#110)
+
+Remplace, dans la première entrée #110, le chronomètre « à partir de la fin de la prononciation » et son bonus entier avant la fin.
+
+- **Voix revérifiée avant chaque prononciation** : le choix fait au démarrage ne tient pas si le moteur est remplacé, et il parlerait alors avec sa voix par défaut. `tts.voice` doit porter le nom choisi, installée et sans réseau ; sinon nouveau choix, sinon échec expliqué. La promesse reste bornée par ce que le moteur déclare.
+- **Chronomètre** à la fin du mot seul (première partie de la prononciation) ou à la première écoute coupée : « Réécouter » avant la fin donnait un temps illimité avec bonus entier.
+- **Volume nul** : rien n'est dit, pas de chronomètre. Un mot dont le chronomètre n'est pas parti vaut 100 points, sans bonus, sans quoi couper le son rendait le temps illimité.
+- **Accords inaudibles** (phrases françaises 3459 et 3177) : mots écartés de la dictée plutôt que deux formes acceptées ; le corpus (#107) n'est pas touché. Relevé à la main sur les 200 phrases.
+- **Graphies US et UK** acceptées en anglais avec la table de #81 ; table illisible, seule la graphie de la phrase vaut.
+
+## 2026-12-30 — « Mots dictés » : départ du chronomètre au début du mot (#110)
+
+Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot seul.
+
+- **Début du mot** (`onStart` de la première partie) : partir à sa fin donnait 100 points à 699 ms et 200 à 700 ms, un joueur rapide était puni. La base passe de 2 s à 3 s pour compenser la durée du mot (sur émulateur API 36, voix anglaise de Google, le mot dure de 0,66 à 0,96 s sur 10 mots, médiane 0,80 s ; non mesuré sur téléphone ni en français). Fin du mot puis fin de la prononciation en repli ; un seul départ par mot.
+- **Message d'avant la sortie** (volume nul, son pris) : effacé au retour, sinon le chronomètre repartait avant la voix (vu sur émulateur).
+- **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
+- **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
+- **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
