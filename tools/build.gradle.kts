@@ -343,6 +343,36 @@ pitest {
     excludedClasses.add("nextglyph.tools.analysis.cost.AnalyzeCostMainKt")
 }
 
+// Correction sûre en mode extrême, avant et après (issue #104, NC4) ; écrit build/analysis/NC4-mode-extreme.md.
+// Phrases par langue : -Pnc4Sentences=<N> (défaut 250), phrases à mot hors lexique en plus : -Pnc4Unknown=<N> (150),
+// graine du tirage des phrases et des frappes : -Pnc4Seed=<N> (104).
+tasks.register<JavaExec>("analyzeExtremeCorrection") {
+    group = "data"
+    description = "Correction sûre en mode extrême : fautes corrigées, corrections fausses, mots abîmés, avant et après."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.nc4.AnalyzeNc4MainKt")
+    maxHeapSize = "2g"
+    val sentences = providers.gradleProperty("nc4Sentences")
+    val unknown = providers.gradleProperty("nc4Unknown")
+    val seed = providers.gradleProperty("nc4Seed")
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/NC4-mode-extreme.md").get().asFile.path,
+            sentences.orNull ?: (unknown.orNull ?: seed.orNull)?.let { "250" },
+            unknown.orNull ?: seed.orNull?.let { "150" },
+            seed.orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.nc4.AnalyzeNc4MainKt")
+}
+
 // Analyse M55 : contexte de la correction (issue #55), formes confondues décidées par le mot précédent ; écrit
 // build/analysis/M55-context-results.md. Phrases par langue (défaut 20 000) : -PcontextSentences=<N>.
 tasks.register<JavaExec>("analyzeContext") {

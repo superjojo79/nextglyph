@@ -52,6 +52,8 @@ class NoisyConfigTest {
             refused { NoisyConfig(beam = 0) }
             refused { NoisyConfig(nodeBudget = 0) }
             refused { NoisyConfig(cacheLimit = 0) }
+            refused { NoisyConfig(extremeSoloThreshold = -0.1) }
+            refused { NoisyConfig(extremeSoloThreshold = 1.1) }
         }
     }
 

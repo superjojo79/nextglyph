@@ -131,13 +131,19 @@ class EditDecoder(private val lexicons: LexiconSet, private val tapModel: NoisyT
      * @throws IllegalArgumentException si [typed] est vide, si [taps] n'a pas la longueur de [typed] ou si
      *   [maxErrors] est négatif.
      */
-    fun decode(typed: String, taps: List<TypedTap?>, spatial: TapSpatialModel, maxErrors: Int): List<NoisyHypothesis>? {
+    fun decode(
+        typed: String,
+        taps: List<TypedTap?>,
+        spatial: TapSpatialModel,
+        maxErrors: Int,
+        model: NoisyTapModel = tapModel,
+    ): List<NoisyHypothesis>? {
         require(typed.isNotEmpty()) { "Le texte tapé ne doit pas être vide." }
         require(taps.size == typed.length) { "Une frappe par caractère est attendue (${taps.size} pour ${typed.length})." }
         require(maxErrors >= 0) { "Le nombre de fautes ne peut pas être négatif ($maxErrors)." }
         // Une fois par appel et par frappe : sa vraisemblance pour chacune des 26 lettres.
         val rows = Array(typed.length) { i ->
-            if (typed[i] in 'a'..'z') DoubleArray(LETTERS) { tapModel.logLikelihood(taps[i], typed[i], 'a' + it, spatial) } else NO_VALUES
+            if (typed[i] in 'a'..'z') DoubleArray(LETTERS) { model.logLikelihood(taps[i], typed[i], 'a' + it, spatial) } else NO_VALUES
         }
         reuse(typed, rows, maxErrors)
         return try {

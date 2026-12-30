@@ -75,6 +75,9 @@ class NoisyVerdict(
 class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout, private val config: NoisyConfig) {
 
     private val tapModel = NoisyTapModel(layout, config.sigma)
+
+    // Modèle des cases de la dernière disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
+    private var surfaceModel: Pair<KeyboardLayout, NoisyTapModel>? = null
     private val decoders = arrayOfNulls<EditDecoder>(sets.size)
     private val nats = DoubleArray(sets.size) { Double.NaN }
 
@@ -89,7 +92,15 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     /** Suivants du mot précédent par langue : une seule entrée par langue (le mot précédent change à chaque mot). */
     private val followersOf = HashMap<Int, Pair<String, Map<String, Double>>>()
 
-    private class Last(val key: String, val taps: List<TypedTap?>, val spatial: TapSpatialModel, val context: String?, val weights: List<Double>, val verdict: NoisyVerdict?)
+    private class Last(
+        val key: String,
+        val taps: List<TypedTap?>,
+        val spatial: TapSpatialModel,
+        val surface: KeyboardLayout?,
+        val context: String?,
+        val weights: List<Double>,
+        val verdict: NoisyVerdict?,
+    )
 
     private var last: Last? = null
 
@@ -120,17 +131,43 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
      * @param taps une entrée par caractère de [key] (`null` : position inconnue).
      * @param context mot précédent (forme écrite), `null` si inconnu.
      * @param weights poids des langues, dans l'ordre de [sets].
+     * @param surface disposition du mode extrême sur laquelle les frappes ont été faites : leur vraisemblance part de ses
+     *   cases, avec son modèle spatial [spatial] ; `null` : disposition du prédicteur.
      */
-    fun judge(key: String, taps: List<TypedTap?>, spatial: TapSpatialModel, context: String?, weights: DoubleArray): NoisyVerdict? {
+    fun judge(
+        key: String,
+        taps: List<TypedTap?>,
+        spatial: TapSpatialModel,
+        context: String?,
+        weights: DoubleArray,
+        surface: KeyboardLayout? = null,
+    ): NoisyVerdict? {
         if (!config.enabled || key.length < config.minLength || key.length > config.maxLength || taps.size != key.length) return null
         val w = weights.toList()
-        last?.let { if (it.key == key && it.taps == taps && it.spatial === spatial && it.context == context && it.weights == w) return it.verdict }
-        val verdict = compute(key, taps, spatial, context, weights)
-        last = Last(key, ArrayList(taps), spatial, context, w, verdict)
+        last?.let {
+            if (it.key == key && it.taps == taps && it.spatial === spatial && it.surface === surface && it.context == context && it.weights == w) {
+                return it.verdict
+            }
+        }
+        val verdict = compute(key, taps, spatial, context, weights, modelOf(surface))
+        last = Last(key, ArrayList(taps), spatial, surface, context, w, verdict)
         return verdict
     }
 
-    private fun compute(key: String, taps: List<TypedTap?>, spatial: TapSpatialModel, context: String?, weights: DoubleArray): NoisyVerdict? {
+    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel {
+        if (surface == null) return tapModel
+        surfaceModel?.let { if (it.first === surface) return it.second }
+        return NoisyTapModel(surface, config.sigma).also { surfaceModel = surface to it }
+    }
+
+    private fun compute(
+        key: String,
+        taps: List<TypedTap?>,
+        spatial: TapSpatialModel,
+        context: String?,
+        weights: DoubleArray,
+        model: NoisyTapModel,
+    ): NoisyVerdict? {
         val total = weights.sum()
         if (total <= 0.0) return null
         val contextKey = context?.let(::keyOf)
@@ -140,7 +177,7 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         for (i in sets.indices) {
             val share = weights[i] / total
             if (share <= 0.0) continue
-            val hypotheses = decoder(i).decode(key, taps, spatial, config.maxErrors) ?: return null
+            val hypotheses = decoder(i).decode(key, taps, spatial, config.maxErrors, model) ?: return null
             scale += share * natsPerLetter(i)
             val followers = contextKey?.let { followers(i, it) }?.takeIf { it.isNotEmpty() }
             for (h in hypotheses) {
@@ -160,7 +197,7 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         }
         if (words.isEmpty()) return null
         val order = words.indices.sortedWith(compareByDescending<Int> { scores[it] }.thenBy { words[it] })
-        val asTyped = key.indices.sumOf { tapModel.logLikelihood(taps[it], key[it], key[it], spatial) }
+        val asTyped = key.indices.sumOf { model.logLikelihood(taps[it], key[it], key[it], spatial) }
         val typedPrior = ln(config.oovPrior) - (key.length + 1) * scale
         scores += typedPrior + asTyped
         val top = scores.max()

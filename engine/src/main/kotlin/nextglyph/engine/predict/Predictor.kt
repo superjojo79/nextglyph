@@ -154,7 +154,8 @@ class Predictor(
 
     /**
      * Décision pour le mot [raw] de clé [key] déjà extraits (simulations, mesures) ; voir [predict].
-     * Les candidats ne passent pas par le cache quand [taps] s'aligne sur [key].
+     * Les candidats ne passent pas par le cache quand des frappes de la disposition normale s'alignent sur [key] ; des
+     * frappes du mode extrême ([WordTaps.surface]) n'y changent rien : seule la correction automatique sûre les lit.
      *
      * [previous] : le mot écrit juste avant une seule espace, elle-même juste avant [raw] (`null` sinon) : il permet
      * de supprimer une espace en trop (§5.5, issue #52). [context] : le mot qui précède [raw] une seule espace,
@@ -178,7 +179,9 @@ class Predictor(
         val weights = languageWeights(language)
         val active = sets.filterIndexed { i, _ -> weights[i] > 0.0 }
         val activeWeights = weights.filter { it > 0.0 }
-        val spatialTaps = if (taps?.alignedTo(key) != null) taps else null
+        val aligned = taps?.alignedTo(key)
+        val spatialTaps = if (aligned != null && taps.surface == null) taps else null
+        val judgedTaps = if (taps?.surface == null || config.noisy.extreme) aligned else null
         val sentenceSet = sets[languages.indexOf(language.sentenceLanguage)]
         var isWord = false
         var total = 0.0
@@ -243,9 +246,8 @@ class Predictor(
         // d'espace), le décodeur à canal bruité décide seul : il corrige au-delà du seuil de la prudence et retient
         // sinon la correction du moteur. Sans frappes, sans mots à portée ou hors budget, le moteur décide.
         val engineFix = top != null && topEdit == null && !isCompletionOrSign(key, top.key)
-        val alignedTaps = spatialTaps?.alignedTo(key)
-        val judged = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
-            noisy.judge(key, alignedTaps, spatialTaps.spatial, context, weights)
+        val judged = if (settings.autocommitEnabled && !literal && !isWord && judgedTaps != null && (!dominant || engineFix)) {
+            noisy.judge(key, judgedTaps, taps!!.spatial, context, weights, taps.surface)
         } else {
             null
         }
@@ -255,7 +257,11 @@ class Predictor(
         // Une élision sans apostrophe (`simportant`) n'est pas une lettre en trop : le décodeur s'abstient et le
         // moteur ne l'ampute pas non plus.
         val verdict = weighed?.takeUnless { isElided(key, it.word, weights) }
-        val noisyFix = verdict?.takeIf { it.posterior >= settings.prudence.noisyThreshold && !blockedAutocommit(it.word) }
+        // Mode extrême (§5.15, NC4) : par défaut le décodeur n'y corrige que vers le mot que le moteur propose aussi.
+        val noisyFix = verdict?.takeIf {
+            val floor = if (taps?.surface == null || (engineFix && it.word == top.key)) 0.0 else config.noisy.extremeSoloThreshold
+            floor != null && it.posterior >= maxOf(settings.prudence.noisyThreshold, floor) && !blockedAutocommit(it.word)
+        }
             ?.let { Candidate(it.word, display.forCandidate(raw, it.word, active, sentenceSet, activeWeights), it.posterior) }
             ?.takeIf { !isRejected(raw, it.text) }
         val shown = if (noisyFix == null) ranked else (listOf(noisyFix) + ranked.filter { it.key != noisyFix.key }).take(config.formsPerPrefix)

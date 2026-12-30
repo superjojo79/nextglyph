@@ -1,0 +1,253 @@
+package nextglyph.engine.session
+
+import nextglyph.engine.extreme.ExtremeCells
+import nextglyph.engine.extreme.ExtremeLayoutKind
+import nextglyph.engine.extreme.ExtremeLayouts
+import nextglyph.engine.extreme.ExtremeTapInfo
+import nextglyph.engine.input.EnterBehavior
+import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.KeyboardGeometry
+import nextglyph.engine.layout.KeyboardLayouts
+import nextglyph.engine.layout.LayoutKind
+import nextglyph.engine.learn.LearnedData
+import nextglyph.engine.lexicon.LexiconFixtures
+import nextglyph.engine.lexicon.LexiconSet
+import nextglyph.engine.predict.PredictionConfig
+import nextglyph.engine.predict.PredictionSettings
+import nextglyph.engine.predict.noisy.NoisyConfig
+import nextglyph.engine.profile.AndroidInputConstants as C
+import nextglyph.engine.profile.InputProfileResolver
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+
+/** Correction automatique sûre des mots tapés en mode extrême (issue #104, §5.15, §10.4). */
+class InputSessionExtremeCorrectionTest {
+
+    private val french = listOf(
+        "bonjour" to 40_000L, "bon" to 8_000L, "jour" to 8_000L, "c'est" to 90_000L, "le" to 200_000L, "chat" to 3_000L,
+        "de" to 1_000_000L, "je" to 100_000L, "monsieur" to 10_000L,
+    )
+    private val editor = FakeEditor("")
+    private val field = SessionField(InputProfileResolver.resolve(C.TYPE_CLASS_TEXT, 0, null), EnterBehavior.EnterKey)
+
+    /** Une disposition du mode extrême et ses cases. */
+    private class Board(kind: ExtremeLayoutKind) {
+        private val geometry = KeyboardGeometry.compute(ExtremeLayouts.of(kind, LayoutKind.AZERTY), 360f, 38f, 0f)
+        val cells = ExtremeCells(geometry)
+
+        fun rect(letter: Char) = geometry.rows.flatten().first { it.key.kind == KeyKind.LETTER && it.key.label == letter.toString() }
+    }
+
+    private val alphabetic = Board(ExtremeLayoutKind.ALPHABETIC)
+    private val classic = Board(ExtremeLayoutKind.CLASSIC)
+
+    private fun session(noisy: NoisyConfig = NoisyConfig(), learning: SessionLearning? = null): InputSession {
+        val session = InputSession(editor)
+        session.learning = learning
+        val set = LexiconSet(LexiconFixtures.lexicon(french, "fr"))
+        session.setPredictors(PredictionStack.build(mapOf("fr" to set), KeyboardLayouts.AZERTY, config = PredictionConfig(noisy = noisy)), "fr")
+        session.onStartInput(field, 0, 0)
+        return session
+    }
+
+    /**
+     * Tape [text] en mode extrême : chaque lettre obtenue vient d'un doigt posé au centre de la case de la lettre de
+     * même rang de [aimed], décalé de [shift] case vers la gauche quand les deux diffèrent.
+     */
+    private fun InputSession.type(text: String, aimed: String = text, board: Board = alphabetic, shift: Float = 0f) {
+        text.forEachIndexed { i, c ->
+            val target = board.rect(aimed[i])
+            val x = if (aimed[i] == c) target.centerX else target.centerX - shift * target.width
+            onExtremeTap(ExtremeTapInfo(board.cells, x, target.centerY, c, true))
+            onKey(board.rect(c).key)
+            editor.deliver(this)
+        }
+    }
+
+    private fun InputSession.space() {
+        onSpace()
+        editor.deliver(this)
+    }
+
+    private fun InputSession.backspace() {
+        onBackspace()
+        editor.deliver(this)
+    }
+
+    @Nested
+    inner class HappyPath {
+        @ParameterizedTest
+        @EnumSource(ExtremeLayoutKind::class)
+        fun `une lettre redistribuée est corrigée d'après le point touché sur les deux dispositions`(kind: ExtremeLayoutKind) {
+            val session = session()
+
+            session.type("bonjpur", "bonjour", Board(kind))
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @ParameterizedTest
+        @EnumSource(ExtremeLayoutKind::class)
+        fun `une correction du moteur que le point touché dément n'est pas faite`(kind: ExtremeLayoutKind) {
+            val session = session()
+
+            session.type("bonjpur", board = Board(kind))
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `un mot rouvert par effacement garde ses positions`() {
+            val session = session()
+            session.type("bpnj", "bonj")
+            session.space()
+            assertThat(editor.toString()).isEqualTo("bpnj ")
+
+            session.backspace()
+            session.type("our")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `la saisie libre verrouillée garde la validation normale`() {
+            val session = session()
+            session.onFreeKeyLongPress()
+
+            session.type("bonjpur")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `le modèle spatial appris de la disposition extrême est celui qui juge`() {
+            val data = LearnedData()
+            repeat(200) { data.extremeAlphabetic.stage('o', 0.3, 0.0, PredictionSettings()) }
+            data.extremeAlphabetic.confirm()
+            val learning = SessionLearning(data).also { it.extremeModel = data.extremeAlphabetic }
+
+            // Un point entre les deux cases : « o » n'y est plus vraisemblable qu'avec des frappes de « o » apprises à droite.
+            val decisive = (20..80).map { it / 100f }.filter { fromP ->
+                listOf(null, learning).map { model ->
+                    editor.text.setLength(0)
+                    editor.selStart = 0
+                    editor.selEnd = 0
+                    val session = session(learning = model)
+                    session.type("bonjpur", "bonjour", shift = fromP - 1f)
+                    session.space()
+                    editor.toString() == "bonjour "
+                } == listOf(false, true)
+            }
+
+            assertThat(decisive).isNotEmpty()
+        }
+    }
+
+    @Nested
+    inner class ErrorCases {
+        @Test
+        fun `un mot libre n'est jamais corrigé`() {
+            val session = session()
+            session.onFreeKey(0L)
+
+            session.type("bonjpur", "bonjour")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `un mot libre rouvert n'est pas jugé d'après ses positions`() {
+            val session = session()
+            session.onFreeKey(0L)
+            session.type("bonjpur")
+            session.space()
+
+            session.backspace()
+            session.space()
+
+            // Sans positions, le moteur décide comme avant ; avec elles, le point touché aurait démenti sa correction.
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `un curseur déplacé par l'utilisateur fait oublier les positions`() {
+            val session = session()
+            session.type("bonjp")
+
+            editor.moveCursor(session, 0)
+            editor.moveCursor(session, 5)
+            session.type("ur")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `un changement de champ fait oublier les positions`() {
+            val session = session()
+            session.type("bonjp")
+
+            session.onStartInput(field, 5, 5)
+            session.type("ur")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+
+        @Test
+        fun `sans la correction en mode extrême, le moteur décide comme avant`() {
+            val session = session(NoisyConfig(extreme = false))
+
+            session.type("bonjpur")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+    }
+
+    @Nested
+    inner class BoundaryValues {
+        @Test
+        fun `un changement de disposition au milieu d'un mot oublie les positions précédentes`() {
+            val session = session()
+            session.type("bonjp", "bonjo")
+
+            session.type("ur", board = classic)
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `un retour au clavier normal au milieu d'un mot oublie les positions extrêmes`() {
+            val session = session()
+            session.type("bonjp", "bonjo")
+
+            for (letter in "ur") {
+                session.onLetter(letter.toString(), false, TapOffset(0.0, 0.0))
+                editor.deliver(session)
+            }
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjpur ")
+        }
+
+        @Test
+        fun `réglé pour corriger seul, le décodeur répare deux lettres redistribuées`() {
+            val session = session(NoisyConfig(extremeSoloThreshold = 0.999999))
+
+            session.type("bpnjpur", "bonjour")
+            session.space()
+
+            assertThat(editor.toString()).isEqualTo("bonjour ")
+        }
+    }
+}
