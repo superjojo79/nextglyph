@@ -844,7 +844,7 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 
 **Variante par défaut.** Américain pour `en` sans région, `en-US` et ses territoires, `en-CA`, `en-PH` ; britannique pour toute autre région anglophone, `en-001`, `en-150` et `en-BE` compris.
 
-**Graphies admises.** Une graphie juste au Royaume-Uni n'est jamais corrigée en un autre mot ; la forme en `-ise` reste proposée, et une faute dans un mot en `z` va vers elle. `gray` ou `honor` tapés sont gardés tels quels plutôt que réécrits en `grey` ou `Gray`.
+**Graphies admises.** Une graphie juste au Royaume-Uni n'est jamais corrigée en un autre mot ; la forme en `-ise` reste proposée, et une faute dans un mot en `z` va vers elle. Toute graphie américaine appariée tapée juste (`gray`, `armor`, `airplane`) est gardée telle quelle, sans être proposée : ne l'admettre que pour les noms la faisait changer en un autre mot (`armor` → `armorial`, `centered` → `entered`). Conséquence acceptée : `armor` ne devient plus seul `armour`, qui est offert dans la barre. Un mot à majuscule qui est un nom connu n'est traduit dans aucun sens (`Matt`, `Tyre`).
 
 **Alternatives écartées.** Modèles `.ngrm`/`.nglm` britanniques : le corpus britannique est trop mince et l'APK grossirait. Table VarCon complète : absente de l'archive, ce serait une nouvelle source. Ajouter `en-GB.nglx` aux paquets : la liste de fichiers est fermée, les applications déjà installées refuseraient le paquet. Mettre les graphies admises dans le lexique à basse fréquence : elles seraient proposées et pèseraient sur les corrections.
 

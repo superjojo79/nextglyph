@@ -8,6 +8,8 @@ import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.PredictionSettings
 import nextglyph.engine.predict.Predictor
+import nextglyph.engine.predict.TypedTap
+import nextglyph.engine.predict.WordTaps
 import nextglyph.tools.lexicons.LexiconCompiler
 import nextglyph.tools.wordlists.Archives
 import nextglyph.tools.wordlists.BritishVariant
@@ -50,6 +52,9 @@ private class Tally {
     var fixedAmerican = 0
     var left = 0
     var other = 0
+    var otherPreferred = 0
+    var fixedTapped = 0
+    var otherTapped = 0
     var completionWords = 0
     var completed = 0
     var next = 0
@@ -64,6 +69,10 @@ private fun typo(word: String, random: Random): String {
         else -> if (i + 1 < word.length) word.substring(0, i) + word[i + 1] + word[i] + word.substring(i + 2) else word.dropLast(1)
     }
 }
+
+/** Frappes au centre des touches du mot tapé (`null` hors `a`–`z`). */
+private fun centeredTaps(word: String) =
+    WordTaps(word.lowercase(Locale.ROOT).map { if (it in 'a'..'z') TypedTap(it, 0.0, 0.0) else null })
 
 private fun lexicon(file: File): Lexicon = RandomAccessFile(file, "r").use {
     Lexicon.load(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()))
@@ -81,7 +90,7 @@ fun main(args: Array<String>) {
     val perGroup = args.getOrNull(5)?.toInt() ?: 1500
 
     val variantsFile = File(lexicons, "en-GB.variants.tsv")
-    val variantLines = File(wordlists, "en-GB.variants.tsv").readLines()
+    val variantLines = File(wordlists, "en-GB.variants.tsv").readLines().filter { !it.startsWith("=") }
     val pairs = variantLines.filter { !it.startsWith("<") }.map { it.split('\t') }.filter { it.size == 2 && it[1].isNotEmpty() }
     val americanOf = pairs.associate { it[1] to it[0] }
     val variantWords = variantLines.flatMap { it.removePrefix("<").split('\t') }.filterTo(HashSet()) { it.isNotEmpty() }
@@ -99,10 +108,7 @@ fun main(args: Array<String>) {
     File(corpus, "en-train.txt").useLines { lines -> lines.forEach { counter.addSentence(tokenizer.tokens(it)) } }
     val before = EnglishWordList.buildBritish(scowl, counter, BritishVariant.GENERAL_RULES)
     val beforeBytes = LexiconCompiler.compile("en-GB", before.result.entries).bytes
-    val beforeSpellings = SpellingVariants.parse(
-        (before.variants.map { "${it.american}\t${it.british.orEmpty()}" } +
-            before.contextPairs.map { "<${it.first}\t${it.second}" }).asSequence(),
-    )
+    val beforeSpellings = SpellingVariants.parse(before.spellingLines().asSequence())
     val beforeAccepted = AcceptedSpellings.parse(before.accepted.map { "${it.form}\t${it.preferred.orEmpty()}" }.asSequence())
     val pairedBefore = before.variants.mapNotNullTo(HashSet()) { it.british }
     val lateWords = britishLower.filterTo(HashSet()) { it in americanOf && it !in pairedBefore }
@@ -153,6 +159,12 @@ fun main(args: Array<String>) {
                         americanOf[word] -> t.fixedAmerican++
                         else -> t.other++
                     }
+                    if (corrected != word && corrected.equals(accepted.preferredOf(word), ignoreCase = true)) t.otherPreferred++
+                    when (predictor.predict(before2 + typed, state, settings, centeredTaps(typed)).inserted) {
+                        word -> t.fixedTapped++
+                        typed, americanOf[word] -> Unit
+                        else -> t.otherTapped++
+                    }
                     var bar = emptyList<String>()
                     if (word.length >= 5) {
                         bar = predictor.predict(before2 + word.dropLast(2), state, settings).bar.slots.map { it.text }
@@ -185,6 +197,9 @@ fun main(args: Array<String>) {
         row("Une faute : changée en la graphie américaine") { percent(it.fixedAmerican, it.words) }
         row("Une faute : laissée telle quelle") { percent(it.left, it.words) }
         row("Une faute : autre mot") { percent(it.other, it.words) }
+        row("Une faute : autre mot, dont la forme proposée par la variante") { percent(it.otherPreferred, it.words) }
+        row("Une faute, positions au centre des touches : mot voulu rétabli") { percent(it.fixedTapped, it.words) }
+        row("Une faute, positions au centre des touches : autre mot") { percent(it.otherTapped, it.words) }
         row("Mot voulu dans la barre, 2 lettres manquantes") { percent(it.completed, it.completionWords) }
         row("Mot suivant dans les 3 premiers") { percent(it.next, it.words) }
         appendLine()
