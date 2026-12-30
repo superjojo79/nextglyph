@@ -37,6 +37,9 @@ interface SpeechEngine {
     /** Prend [voice] ; faux si le moteur la refuse. */
     fun select(voice: VoiceInfo): Boolean
 
+    /** La voix avec laquelle le moteur parlerait maintenant, ou `null` s'il ne la connaît pas. */
+    fun current(): VoiceInfo?
+
     /** Dit [texts] à la suite ; [id] revient à la fin. Faux si le moteur refuse. */
     fun speak(texts: List<String>, id: Int): Boolean
 
@@ -59,8 +62,10 @@ enum class NarratorState {
 }
 
 /**
- * Cycle de vie de la voix : démarrage, choix d'une voix hors ligne, une seule prononciation à la fois. Les retours d'une
- * prononciation remplacée ou interrompue sont ignorés. Non thread-safe : fil de l'interface.
+ * Cycle de vie de la voix : démarrage, choix d'une voix hors ligne, une seule prononciation à la fois. La voix est
+ * **revérifiée avant chaque prononciation** : un moteur relancé, ou remplacé par le système, peut ne plus la connaître
+ * et parler avec sa voix par défaut, qui peut passer par le réseau. Les retours d'une prononciation remplacée ou
+ * interrompue sont ignorés. Non thread-safe : fil de l'interface.
  */
 class Narrator(private val engine: SpeechEngine, private val language: String) {
 
@@ -73,14 +78,28 @@ class Narrator(private val engine: SpeechEngine, private val language: String) {
 
     private var lastId = 0
 
+    /** Nom de la voix hors ligne choisie. */
+    private var chosen: String? = null
+
     /** Réponse du moteur à son démarrage. */
     fun onInit(success: Boolean) {
         if (state != NarratorState.STARTING) return
         state = when {
             !success -> NarratorState.FAILED
-            VoiceChoice.candidates(engine.voices(), language).any(engine::select) -> NarratorState.READY
+            choose() -> NarratorState.READY
             else -> NarratorState.NO_VOICE
         }
+    }
+
+    private fun choose(): Boolean {
+        chosen = VoiceChoice.candidates(engine.voices(), language).firstOrNull(engine::select)?.name
+        return chosen != null
+    }
+
+    /** Vrai si le moteur parlerait avec la voix choisie, toujours installée et sans réseau. */
+    private fun verified(): Boolean {
+        val voice = engine.current() ?: return false
+        return voice.name == chosen && voice.installed && !voice.requiresNetwork
     }
 
     /** Le démarrage a trop duré. */
@@ -93,13 +112,17 @@ class Narrator(private val engine: SpeechEngine, private val language: String) {
         if (state != NarratorState.READY) return null
         stop()
         val id = ++lastId
-        if (!engine.speak(texts, id)) {
+        // Sans voix hors ligne vérifiée, rien n'est dit : d'abord un nouveau choix, sinon l'échec.
+        if (!(verified() || (choose() && verified())) || !engine.speak(texts, id)) {
             state = NarratorState.FAILED
             return null
         }
         speaking = id
         return id
     }
+
+    /** Vrai si le premier mot de la prononciation en cours, [id], vient d'être dit. */
+    fun onWord(id: Int): Boolean = id == speaking
 
     /** Vrai si la prononciation [id], celle en cours, vient de finir. */
     fun onDone(id: Int): Boolean {
@@ -115,10 +138,12 @@ class Narrator(private val engine: SpeechEngine, private val language: String) {
         return true
     }
 
-    fun stop() {
-        if (speaking == null) return
+    /** Coupe la prononciation en cours ; vrai s'il y en avait une. */
+    fun stop(): Boolean {
+        if (speaking == null) return false
         speaking = null
         engine.stop()
+        return true
     }
 
     /** Arrête et libère le moteur, une seule fois. */

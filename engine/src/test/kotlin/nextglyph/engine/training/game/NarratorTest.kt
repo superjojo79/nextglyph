@@ -12,6 +12,9 @@ class NarratorTest {
         var accepts: Boolean = true,
     ) : SpeechEngine {
         val selected = ArrayList<String>()
+
+        /** La voix du moteur lié à cet instant : `null` s'il ne connaît pas celle qu'on a prise. */
+        var current: VoiceInfo? = null
         val spoken = ArrayList<Pair<List<String>, Int>>()
         var stops = 0
         var shutdowns = 0
@@ -21,8 +24,11 @@ class NarratorTest {
         override fun select(voice: VoiceInfo): Boolean {
             if (voice.name in refused) return false
             selected += voice.name
+            current = voice
             return true
         }
+
+        override fun current() = current
 
         override fun speak(texts: List<String>, id: Int): Boolean {
             if (accepts) spoken += texts to id
@@ -76,6 +82,45 @@ class NarratorTest {
         }
 
         @Test
+        fun `apres un changement de moteur une autre voix hors ligne est choisie avant de parler`() {
+            val engine = FakeEngine()
+            val narrator = ready(engine)
+            engine.voices = listOf(voice("autre"))
+            engine.current = null
+
+            val id = narrator.say(listOf("chat"))
+
+            assertThat(engine.selected).containsExactly("fr-1", "autre")
+            assertThat(engine.spoken).containsExactly(listOf("chat") to id!!)
+            assertThat(narrator.state).isEqualTo(NarratorState.READY)
+        }
+
+        @Test
+        fun `une voix intacte n'est pas reprise a chaque mot`() {
+            val engine = FakeEngine()
+            val narrator = ready(engine)
+
+            narrator.say(listOf("un"))
+            narrator.say(listOf("deux"))
+
+            assertThat(engine.selected).containsExactly("fr-1")
+            assertThat(engine.spoken).hasSize(2)
+        }
+
+        @Test
+        fun `le premier mot d'une prononciation est signale`() {
+            val narrator = ready()
+            val old = narrator.say(listOf("un"))!!
+            val id = narrator.say(listOf("deux"))!!
+
+            assertThat(narrator.onWord(old)).isFalse()
+            assertThat(narrator.onWord(id)).isTrue()
+            assertThat(narrator.speaking).isEqualTo(id)
+            assertThat(narrator.stop()).isTrue()
+            assertThat(narrator.onWord(id)).isFalse()
+        }
+
+        @Test
         fun `une nouvelle prononciation arrete la precedente`() {
             val engine = FakeEngine()
             val narrator = ready(engine)
@@ -100,6 +145,51 @@ class NarratorTest {
             assertThat(narrator.state).isEqualTo(NarratorState.NO_VOICE)
             assertThat(engine.selected).isEmpty()
             assertThat(narrator.say(listOf("chat"))).isNull()
+            assertThat(engine.spoken).isEmpty()
+        }
+
+        @Test
+        fun `jamais de voix reseau - sans autre voix hors ligne, rien n'est dit`() {
+            // La voix choisie est devenue une voix réseau, a disparu ou n'est plus installée.
+            val replaced = listOf(voice("fr-1", network = true), voice("fr-1", installed = false))
+            for (now in replaced) {
+                val engine = FakeEngine()
+                val narrator = ready(engine)
+                engine.voices = listOf(now)
+                engine.current = now
+
+                assertThat(narrator.say(listOf("chat"))).isNull()
+                assertThat(narrator.state).isEqualTo(NarratorState.FAILED)
+                assertThat(engine.spoken).isEmpty()
+            }
+        }
+
+        @Test
+        fun `une voix par defaut qui n'est pas la voix choisie ne parle pas`() {
+            // Le moteur accepte le choix mais parlerait avec une autre voix, même hors ligne.
+            val engine = FakeEngine()
+            val narrator = ready(engine)
+            engine.voices = emptyList()
+            engine.current = voice("defaut")
+
+            assertThat(narrator.say(listOf("chat"))).isNull()
+            assertThat(narrator.state).isEqualTo(NarratorState.FAILED)
+            assertThat(engine.spoken).isEmpty()
+        }
+
+        @Test
+        fun `un moteur qui accepte la voix sans la prendre ne parle pas`() {
+            val engine = FakeEngine()
+            // Choix accepté, voix courante inchangée : réseau.
+            val stubborn = object : SpeechEngine by engine {
+                override fun select(voice: VoiceInfo) = true
+
+                override fun current() = voice("fr-1", network = true)
+            }
+            val deaf = Narrator(stubborn, "fr").apply { onInit(true) }
+
+            assertThat(deaf.say(listOf("chat"))).isNull()
+            assertThat(deaf.state).isEqualTo(NarratorState.FAILED)
             assertThat(engine.spoken).isEmpty()
         }
 
@@ -159,9 +249,9 @@ class NarratorTest {
             val engine = FakeEngine()
             val narrator = ready(engine)
 
-            narrator.stop()
+            assertThat(narrator.stop()).isFalse()
             val id = narrator.say(listOf("chat"))!!
-            narrator.stop()
+            assertThat(narrator.stop()).isTrue()
 
             assertThat(engine.stops).isEqualTo(1)
             assertThat(narrator.onDone(id)).isFalse()

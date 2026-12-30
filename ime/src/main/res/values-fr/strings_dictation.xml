@@ -6,13 +6,13 @@
     <string name="dictation_intro">Le téléphone dit un mot, une phrase qui le contient, puis le mot encore. Écrivez le mot, puis une espace ou Entrée. Nombre de mots : %1$d. Les accents ne sont pas exigés : la bonne orthographe est montrée.</string>
     <string name="dictation_voice_starting">La voix du téléphone démarre…</string>
     <string name="dictation_voice_none">Aucune voix hors ligne n’est installée pour cette langue. Vous pouvez en installer une dans les réglages de synthèse vocale du système ; NextGlyph ne télécharge rien.</string>
-    <string name="dictation_voice_failed">Le moteur de synthèse vocale du téléphone ne répond pas.</string>
+    <string name="dictation_voice_failed">Le moteur de synthèse vocale du téléphone ne répond pas, ou n’offre plus de voix hors ligne.</string>
     <string name="dictation_voice_settings">Réglages de synthèse vocale</string>
     <string name="dictation_voice_retry">Réessayer</string>
-    <string name="dictation_volume">Le volume des médias est à zéro : montez-le pour entendre le mot.</string>
+    <string name="dictation_volume">Le volume des médias est à zéro : montez-le, puis touchez « Réécouter ».</string>
     <string name="dictation_focus">Une autre application ou un appel occupe le son. Touchez « Réécouter » ensuite.</string>
     <string name="dictation_audio">Ce jeu demande d’entendre. Sinon, un autre exercice :</string>
-    <string name="dictation_engine">Le mot et sa phrase sont transmis au moteur de synthèse vocale du système, qui les prononce. NextGlyph ne choisit qu’une voix installée qui n’a pas besoin du réseau.</string>
+    <string name="dictation_engine">Le mot et sa phrase sont transmis au moteur de synthèse vocale du système, qui les prononce. NextGlyph ne choisit qu’une voix installée qui n’a pas besoin du réseau. Ce moteur est une application distincte : NextGlyph ne contrôle pas ce qu’elle fait du texte.</string>
     <string name="dictation_privacy">Gardé sur cet appareil : votre meilleur score par disposition et langue. Ni mot tapé, ni temps, ni date, ni historique. « Effacer les données apprises » le supprime. La frappe de jeu ne règle jamais le clavier.</string>
     <string name="dictation_no_words">Aucun mot à dicter pour cette langue.</string>
     <string name="dictation_listen">Réécouter</string>

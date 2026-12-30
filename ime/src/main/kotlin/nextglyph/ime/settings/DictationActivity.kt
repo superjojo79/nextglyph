@@ -9,12 +9,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import nextglyph.engine.layout.LayoutKind
+import nextglyph.engine.lexicon.LexiconLanguage
+import nextglyph.engine.lexicon.SpellingVariants
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.game.DictationAnswer
@@ -89,9 +92,22 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
             .setAudioAttributes(SystemSpeech.ATTRIBUTES)
             .setOnAudioFocusChangeListener({ change ->
                 // Appel, autre lecteur : la voix se tait, « Réécouter » la redemandera.
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) silence()
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    // En cours de mot, l'écran dit pourquoi la voix s'est tue.
+                    if (narrator?.speaking != null) warning = R.string.dictation_focus
+                    silence()
+                    updateVoice()
+                }
             }, handler)
             .build()
+    }
+
+    /** Graphies américaines et britanniques (table de l'anglais britannique, §10.6) ; illisible : aucune. */
+    private val spellings: SpellingVariants? by lazy {
+        if (language != LexiconLanguage.ENGLISH) return@lazy null
+        runCatching {
+            assets.open(LexiconLanguage.BRITISH_SPELLINGS).bufferedReader(Charsets.UTF_8).use { SpellingVariants.parse(it.lineSequence()) }
+        }.onFailure { Log.w(LOG_TAG, "Table des graphies illisible : seule la graphie de la phrase est admise", it) }.getOrNull()
     }
 
     private val available: Boolean by lazy { sentencesOf(language).any { DictationWords.candidates(it, language).isNotEmpty() } }
@@ -181,7 +197,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private fun silence() {
         delayed?.let(handler::removeCallbacks)
         utterance?.let(handler::removeCallbacks)
-        narrator?.stop()
+        if (narrator?.stop() == true) session?.startClock(spokenRank, audible())
         audio.abandonAudioFocusRequest(focus)
     }
 
@@ -196,7 +212,24 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         if (narrator?.onDone(id) != true) return
         utterance?.let(handler::removeCallbacks)
         audio.abandonAudioFocusRequest(focus)
-        session?.heard(spokenRank)
+        heard(whole = true)
+    }
+
+    override fun onWord(id: Int) {
+        if (narrator?.onWord(id) == true) heard(whole = false)
+    }
+
+    private fun audible(): Boolean =
+        audio.getStreamVolume(AudioManager.STREAM_MUSIC) > 0 && !audio.isStreamMute(AudioManager.STREAM_MUSIC)
+
+    /** La voix vient de dire le mot seul, ou tout : le chronomètre part, sauf à volume nul. */
+    private fun heard(whole: Boolean) {
+        val audible = audible()
+        if (whole) session?.heard(spokenRank, audible) else session?.startClock(spokenRank, audible)
+        if (!audible) {
+            warning = R.string.dictation_volume
+            updateVoice()
+        }
     }
 
     override fun onError(id: Int) {
@@ -230,12 +263,18 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         val item = current.current ?: return
         val voice = narrator ?: return
         if (current.paused || voice.state != NarratorState.READY) return
+        // À volume nul, rien n'est dit : le mot n'est pas entendu et le chronomètre ne part pas.
+        if (!audible()) {
+            warning = R.string.dictation_volume
+            updateVoice()
+            return
+        }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             warning = R.string.dictation_focus
             updateVoice()
             return
         }
-        warning = if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) R.string.dictation_volume else null
+        warning = null
         spokenRank = current.index
         val id = voice.say(item.spoken)
         utterance?.let(handler::removeCallbacks)
@@ -349,7 +388,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
             return
         }
         val items = DictationWords.draw(sentencesOf(language), language, Random(SystemClock.elapsedRealtimeNanos()))
-        session = DictationSession(items, clock)
+        session = DictationSession(items, spellings, clock)
         result = null
         feedback = ""
         played.reset()
@@ -501,6 +540,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
     private companion object {
         const val MASK = "_____"
+        const val LOG_TAG = "Nextglyph"
         const val TTS_SETTINGS = "com.android.settings.TTS_SETTINGS"
         const val START_TIMEOUT_MS = 8_000L
 

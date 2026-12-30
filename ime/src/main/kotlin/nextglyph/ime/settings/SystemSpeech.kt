@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import nextglyph.engine.training.game.SpeechEngine
 import nextglyph.engine.training.game.VoiceInfo
 
@@ -18,6 +19,9 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
 
     interface Listener {
         fun onInit(success: Boolean)
+
+        /** Le mot seul, première partie de la prononciation [id], vient d'être dit. */
+        fun onWord(id: Int)
 
         fun onDone(id: Int)
 
@@ -36,10 +40,17 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
 
-            // Seule la dernière partie porte l'identifiant nu : la prononciation est finie avec elle.
+            // Seule la dernière partie porte l'identifiant nu : la prononciation est finie avec elle. La première est le
+            // mot seul.
             override fun onDone(utteranceId: String?) {
-                val id = utteranceId?.toIntOrNull() ?: return
-                post { listener.onDone(id) }
+                val whole = utteranceId?.toIntOrNull()
+                if (whole != null) {
+                    post { listener.onDone(whole) }
+                    return
+                }
+                if (utteranceId?.endsWith(FIRST_PART) != true) return
+                val id = utteranceId.removeSuffix(FIRST_PART).toIntOrNull() ?: return
+                post { listener.onWord(id) }
             }
 
             @Deprecated("Ancienne forme, encore appelée par certains moteurs.")
@@ -64,18 +75,19 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
     }
 
     // Un moteur tiers défaillant ne doit pas fermer l'application : sa réponse vaut alors « aucune voix ».
-    override fun voices(): List<VoiceInfo> = runCatching {
-        tts.voices.orEmpty().map {
-            VoiceInfo(
-                name = it.name,
-                language = it.locale.language,
-                quality = it.quality,
-                latency = it.latency,
-                requiresNetwork = it.isNetworkConnectionRequired,
-                installed = TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty(),
-            )
-        }
-    }.getOrDefault(emptyList())
+    override fun voices(): List<VoiceInfo> = runCatching { tts.voices.orEmpty().map(::info) }.getOrDefault(emptyList())
+
+    // `tts.voice` cherche le nom choisi chez le moteur lié à cet instant : `null` si c'en est un autre.
+    override fun current(): VoiceInfo? = runCatching { tts.voice?.let(::info) }.getOrNull()
+
+    private fun info(voice: Voice) = VoiceInfo(
+        name = voice.name,
+        language = voice.locale.language,
+        quality = voice.quality,
+        latency = voice.latency,
+        requiresNetwork = voice.isNetworkConnectionRequired,
+        installed = TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty(),
+    )
 
     override fun select(voice: VoiceInfo): Boolean = runCatching {
         val found = tts.voices.orEmpty().firstOrNull { it.name == voice.name }
@@ -108,6 +120,7 @@ class SystemSpeech(context: Context, private val listener: Listener) : SpeechEng
             .build()
 
         private const val PART = "."
+        private const val FIRST_PART = "${PART}0"
         private const val SILENCE_MS = 400L
     }
 }

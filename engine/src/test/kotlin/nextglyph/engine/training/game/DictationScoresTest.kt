@@ -13,6 +13,7 @@ class DictationScoresTest {
     private fun played(right: Int, words: Int = 3): DictationSession {
         val session = DictationSession(List(words) { DictationItem(1, "Le chat.", 3, "chat", "chat") }) { 0 }
         repeat(right) {
+            session.heard(session.index)
             "chat".indices.forEach { session.type("chat".substring(0, it + 1)) }
             session.submit()
         }

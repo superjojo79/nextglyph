@@ -958,3 +958,13 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 
 - `followSystemLocale()` compare toute la liste des langues du système, et non la seule première : la variante anglaise suit la première locale anglaise, qui peut être secondaire.
 - Les lectures de #81 (`englishVariant()`, `englishVariantChoice()`) passent par `SystemLocales` ; `Resources.getSystem()` peut porter la langue d'application depuis Android 13.
+
+## 2026-12-30 — « Mots dictés » : corrections de revue (#110)
+
+Remplace, dans la première entrée #110, le chronomètre « à partir de la fin de la prononciation » et son bonus entier avant la fin.
+
+- **Voix revérifiée avant chaque prononciation** : le choix fait au démarrage ne tient pas si le moteur est remplacé, et il parlerait alors avec sa voix par défaut. `tts.voice` doit porter le nom choisi, installée et sans réseau ; sinon nouveau choix, sinon échec expliqué. La promesse reste bornée par ce que le moteur déclare.
+- **Chronomètre** à la fin du mot seul (première partie de la prononciation) ou à la première écoute coupée : « Réécouter » avant la fin donnait un temps illimité avec bonus entier.
+- **Volume nul** : rien n'est dit, pas de chronomètre. Un mot dont le chronomètre n'est pas parti vaut 100 points, sans bonus, sans quoi couper le son rendait le temps illimité.
+- **Accords inaudibles** (phrases françaises 3459 et 3177) : mots écartés de la dictée plutôt que deux formes acceptées ; le corpus (#107) n'est pas touché. Relevé à la main sur les 200 phrases.
+- **Graphies US et UK** acceptées en anglais avec la table de #81 ; table illisible, seule la graphie de la phrase vaut.

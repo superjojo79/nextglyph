@@ -1,5 +1,6 @@
 package nextglyph.engine.training.game
 
+import nextglyph.engine.lexicon.SpellingVariants
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
@@ -55,6 +56,7 @@ class DictationSessionTest {
             assertThat(session.heard).isTrue()
 
             session.answer("chat")
+            session.heard(1)
             val accents = session.answer("fete")
             session.answer("chien")
             session.skip()
@@ -74,6 +76,32 @@ class DictationSessionTest {
             session.resume()
 
             assertThat(session.answer("chat").points).isEqualTo(150)
+        }
+
+        @Test
+        fun `en anglais les graphies americaine et britannique valent`() {
+            val table = SpellingVariants.parse(
+                sequenceOf(
+                    "apologized\tapologised",
+                    "neighbors\tneighbours",
+                    "math\tmaths",
+                    "favorite\tfavourite",
+                    "gray\tgrey",
+                ),
+            )
+            // Le corpus mêle les deux : la phrase peut porter l'une ou l'autre.
+            val pairs = listOf(
+                "apologized" to "apologised",
+                "neighbors" to "neighbours",
+                "math" to "maths",
+                "favorite" to "favourite",
+                "grey" to "gray",
+            )
+            val session = DictationSession(pairs.flatMap { (word, _) -> listOf(item(word), item(word)) }, table) { now }
+
+            val answers = pairs.flatMap { (word, other) -> listOf(session.answer(other), session.answer(word)) }
+
+            assertThat(answers).allMatch { it.verdict == DictationVerdict.EXACT }
         }
 
         @Test
@@ -132,6 +160,18 @@ class DictationSessionTest {
             assertThat(answer.points).isZero()
             assertThat(answer.typed).isEqualTo("chta")
             assertThat(answer.correct).isFalse()
+        }
+
+        @Test
+        fun `sans table ou hors de la table, seule la graphie de la phrase vaut`() {
+            val table = SpellingVariants.parse(sequenceOf("color\tcolour"))
+            val without = session(item("color"))
+            val with = DictationSession(listOf(item("color"), item("color"))) { now }
+            val other = DictationSession(listOf(item("color")), table) { now }
+
+            assertThat(without.answer("colour").verdict).isEqualTo(DictationVerdict.WRONG)
+            assertThat(with.answer("colour").verdict).isEqualTo(DictationVerdict.WRONG)
+            assertThat(other.answer("colors").verdict).isEqualTo(DictationVerdict.WRONG)
         }
 
         @Test
@@ -227,13 +267,68 @@ class DictationSessionTest {
         }
 
         @Test
-        fun `repondre avant la fin de la voix vaut le bonus entier`() {
+        fun `un mot jamais dit n'a pas de bonus de rapidite`() {
             val session = session()
             now += 100_000
             session.pause()
             session.resume()
 
+            assertThat(session.answer("chat").points).isEqualTo(100)
+        }
+
+        @Test
+        fun `repondre apres le mot seul, avant la phrase, se chronometre depuis le mot`() {
+            val session = session()
+            session.startClock(0)
+            now += 2600
+
+            assertThat(session.heard).isFalse()
+            assertThat(session.answer("chat").points).isEqualTo(150)
+        }
+
+        @Test
+        fun `reecouter avant la fin ne rend pas de temps`() {
+            val session = session(item("chat"), item("chat"))
+            // L'écoute coupée démarre le chronomètre ; ni la suivante ni sa fin ne le relancent.
+            session.startClock(0)
+            now += 1600
+            session.startClock(0)
+            now += 1000
+            session.heard(0)
+
+            assertThat(session.answer("chat").points).isEqualTo(150)
+            now += 100_000
+            session.startClock(1)
             assertThat(session.answer("chat").points).isEqualTo(200)
+        }
+
+        @Test
+        fun `a volume nul le mot n'est pas entendu et le chronometre ne part pas`() {
+            val session = session()
+            session.startClock(0, audible = false)
+            session.heard(0, audible = false)
+            assertThat(session.heard).isFalse()
+            now += 60_000
+            session.pause()
+            session.resume()
+            now += 60_000
+            session.heard(0)
+            now += 2600
+
+            assertThat(session.answer("chat").points).isEqualTo(150)
+        }
+
+        @Test
+        fun `le chronometre d'un mot passe ne sert pas au suivant`() {
+            val session = session(item("chat"), item("chat"))
+            session.startClock(0)
+            session.skip()
+            session.startClock(0)
+            session.pause()
+            session.resume()
+            now += 100_000
+
+            assertThat(session.answer("chat").points).isEqualTo(100)
         }
 
         @Test
