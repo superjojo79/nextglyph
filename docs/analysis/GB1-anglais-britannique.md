@@ -65,7 +65,7 @@ Les règles tardives portent l'appariement de 3 922 à 4 051 formes. Leur effet 
 
 Faute sur un mot en `-ize` en variante UK : **44,9 % corrigés vers la forme en `-ise`**, 0,0 % vers `-ize`, 54,3 % laissés, 0,8 % vers un autre mot (sans positions). Avec positions, 42,9 % changent de mot, forme en `-ise` comprise.
 
-Les « autres » graphies comprennent désormais toutes les formes américaines appariées (`color`, `armor`). Leur prix : elles ne sont pas proposées, une faute sur elles n'est presque jamais rétablie et va plus souvent ailleurs, avec (1,3 → 3,4 %) comme sans positions (2,0 → 9,8 %). Une relecture indépendante, faite avant l'admission de toutes les formes appariées et non reproduite ici, donnait 0,7 % en US et 0,8 % en UK avec positions ; protocole et population n'ont pas été comparés.
+Les « autres » graphies comprennent désormais toutes les formes américaines appariées (`color`, `armor`). Leur prix : elles ne sont pas proposées, une faute sur elles n'est presque jamais rétablie et va plus souvent ailleurs, avec (1,3 → 3,4 %) comme sans positions (2,0 → 9,8 %). D'après une relecture indépendante, non reproduite ici, la hausse avec positions vient de la population élargie par l'admission de toutes les formes appariées : sur l'ancienne population, US 0,7 % et UK 0,9 % ; sur les formes ajoutées, US 1,1 % et UK 3,4 %.
 
 ## Phrases neutres (1 500 phrases, 5 115 mots)
 
