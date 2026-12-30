@@ -549,6 +549,26 @@ Une disposition qui change en cours de route (TalkBack, paysage) ou un autre cla
 
 La logique (course, fantôme, records, badges) est dans `nextglyph.engine.training.game`, avec horloge injectée, réutilisable par les jeux suivants (#109, #110).
 
+### 5.19 Jeu « Mots qui tombent »
+
+Issue #109. Ouvert depuis l'écran d'entraînement (§5.17) par le bouton « Mots qui tombent », dans la disposition et la langue qui y sont choisies (`FallingActivity`, non exportée). But premier : apprendre la grille alphabétique du mode extrême. Le champ est celui des jeux (§5.18) : vrai clavier, clavier physique refusé, **aucune frappe n'alimente un modèle** ni une mesure.
+
+**Mots.** Tirés des seules phrases d'entraînement du projet, jamais du dictionnaire personnel ni des contacts : 3 à 8 lettres (`a`–`z` une fois les accents retirés), en minuscules avec leurs accents ; sont écartés les mots à apostrophe ou trait d'union, à chiffre, et ceux qui portent une majuscule ailleurs qu'en début de phrase (noms propres). Jamais deux mots à l'écran avec la même première lettre ; les huit derniers tirés sont évités. Le tirage favorise les mots aux lettres rares dans ce lot.
+
+**Partie.** 20 mots, 3 vies. Un mot est détruit dès que toutes ses lettres sont tapées (accents et majuscules ignorés), sans valider ; le mot visé est encadré et ses lettres tapées sont soulignées. Une espace ou Entrée abandonne le mot entamé ; un début qu'aucun mot n'a est signalé ; deux lettres ou plus arrivées d'un coup ne comptent pas. Un mot qui touche le bas coûte une vie et son texte reste écrit. Décompte de 3 s avant de partir, qui attend que le clavier soit là.
+
+**Vitesse.** Lente (défaut, 18 s de chute, 2 mots au plus), normale (13 s, 3) ou rapide (9 s, 4). L'allure part à 0,85, monte de 0,04 par mot détruit et descend de 0,15 par mot manqué, entre 0,7 et 1,5. Un mot à l'écran au départ, un de plus tous les trois mots détruits, dans la limite de la vitesse et de la hauteur disponible. Tous descendent à la même allure : aucun n'en rattrape un autre. Score : 10 points par lettre, multipliés par l'allure.
+
+**Pause.** La partie attend quand l'écran est quitté ou couvert, que le clavier est masqué ou change, que la disposition affichée n'est plus la bonne, à la rotation, ou par le bouton « Pause » ; « Reprendre » relance le décompte. Un pas de temps ne compte jamais plus de 100 ms : un saut d'horloge ne fait pas perdre de vie. « Quitter » abandonne : rien n'est enregistré.
+
+**Sans chute.** Animations système coupées ou TalkBack actif : un mot à la fois, écrit et annoncé, sans limite de temps ni vie, avec « Passer ce mot ». Les badges comptent ; aucun score n'est gardé. Si ce réglage change en cours de partie, elle est abandonnée avec un message.
+
+**Affichage.** Une seule vue dessinée (`FallingView`), sans allocation par image ; la boucle `Choreographer` est arrêtée en pause et hors écran. La surface prend la hauteur laissée par le champ, les boutons et le clavier ; en paysage, les boutons puis les compteurs vont dans une colonne latérale. Le mode extrême reste réservé au portrait.
+
+**Score et badges** (§12) : le meilleur score par disposition, langue et vitesse (et par ordre AZERTY ou QWERTY sauf en grille alphabétique), et les badges « Première partie » (une partie finie, gagnée ou perdue), « Tous les mots, sans en manquer un » et « Une partie finie en grille alphabétique » (les 20 mots sortis sans perdre les trois vies ; sans chute, sans mot passé). Chaîne versionnée (`f1`), 60 scores au plus, lecture tolérante, fuzzée.
+
+La logique (tirage à graine injectée, simulation à pas de temps injecté, scores) est dans `nextglyph.engine.training.game`, sans Android ni horloge.
+
 
 ---
 
@@ -822,6 +842,7 @@ docs/        Cette spécification, décisions d'architecture.
 - Modèles spatiaux du mode extrême (issue #106, §5.15) : un modèle par disposition, seulement des agrégats par lettre (nombre de frappes, moyennes et variances), sans ordre, horodatage ni texte ; les positions du mot en cours ne vivent qu'en mémoire vive, sont bornées et jamais enregistrées.
 - Entraînement (issue #107, §5.17) : seuls des agrégats sont enregistrés (par disposition : nombre de séances, vitesse et part d'erreurs de la dernière et de la meilleure, disposition AZERTY ou QWERTY de la dernière, essais et ratés par lettre ; par langue : rang de la prochaine phrase), dans des préférences à part (`nextglyph_training`) exclues des sauvegardes. Ni texte, ni séquence, ni horodatage. Le texte tapé et les positions ne vivent qu'en mémoire, le temps de la phrase. « Effacer les données apprises » les supprime.
 - Jeu « Bats ton record » (issue #108, §5.18), **exception acceptée à la règle « ni temps ni détail par phrase »** : pour les seules phrases du projet, par disposition, par langue et par disposition des lettres (AZERTY ou QWERTY, sauf en grille alphabétique), le **temps par mot** de la meilleure course est enregistré, avec la liste des badges obtenus, dans les mêmes préférences à part. Rien d'autre : ni temps par lettre, ni date, ni texte tapé, ni historique des courses, ni ordre dans lequel les records ont été établis. Chaque record porte aussi le numéro de la phrase et une empreinte de son texte, publique puisque la phrase est livrée avec l'application. L'identifiant de la phrase et sa place dans le fichier disent quelles phrases ont été courues. Stockage borné et versionné, exclu des sauvegardes, effacé par « Effacer les données apprises ». La frappe de jeu n'alimente aucun modèle.
+- Jeu « Mots qui tombent » (issue #109, §5.19) : seuls le meilleur score par disposition, langue, vitesse (et AZERTY ou QWERTY, sauf en grille alphabétique) et les badges sont enregistrés, dans les mêmes préférences à part, exclues des sauvegardes. Ni mot, ni temps, ni date, ni historique. Les mots viennent des seules phrases du projet ; la frappe de jeu n'alimente aucun modèle. Stockage borné et versionné, effacé par « Effacer les données apprises ».
 - Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation, modèles spatiaux du mode extrême) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
@@ -835,7 +856,7 @@ docs/        Cette spécification, décisions d'architecture.
 - **Mode extrême** (§5.15) : désactivé quand TalkBack est actif ; une lettre inactive y reste décrite « inactive » et non activable pour les autres services d'accessibilité ; contraste de libellé d'une lettre inactive ≥ 3:1, d'une lettre active ≥ 4,5:1 (`KeyStyleTest`).
 - **Animations** : supprimées si les animations système sont désactivées.
 - **Entraînement** (§5.17) : vues du cadre Android aux couleurs du thème, cibles d'au moins 48 dp, titres de section déclarés comme tels, phrase et messages en zones annoncées par TalkBack, contenu défilant à texte agrandi, boutons de séance hors du défilement (en colonne en paysage) ; la rotation conserve la séance.
-- **Jeux** (§5.18) : mêmes règles que l'entraînement ; l'avancement et celui du record sont écrits (la barre seule ne porte aucune information et n'est pas lue), le bilan est annoncé par TalkBack, la barre du record ne glisse pas quand les animations système sont désactivées.
+- **Jeux** (§5.18, §5.19) : mêmes règles que l'entraînement ; « Mots qui tombent » n'a pas de chute quand les animations sont coupées ou sous TalkBack (un mot à la fois, sans limite de temps), ne porte aucune information par la seule couleur et ne clignote pas ; l'avancement et celui du record sont écrits (la barre seule ne porte aucune information et n'est pas lue), le bilan est annoncé par TalkBack, la barre du record ne glisse pas quand les animations système sont désactivées.
 - **Tailles** : hauteur de rangée réglable de 34 à 46 dp ; zones de tap jamais inférieures à 32 × 32 dp après adaptation (sauf mode élastique explicitement choisi).
 - **Marge basse** : la dernière rangée reste au-dessus des éléments système du bas. Le padding bas est le plus grand des encarts `navigationBars()`, `captionBar()`, `tappableElement()` et `displayCutout()` (en navigation par gestes, la barre des boutons « changer de clavier » / « masquer le clavier » est déclarée comme `captionBar()` dans la fenêtre du clavier, issue #20), plus la marge basse réglée (§14). Les barres comptent aussi lorsqu'elles sont momentanément masquées (encarts hors visibilité), et les encarts sont relus à chaque recréation de la vue (changement de thème jour/nuit, retour de veille, issue #42).
 

@@ -902,3 +902,16 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 **Limites.** Le plafond des paires dépend du bassin filtré, pas de la sélection ; la rareté est mesurée sur la présence dans le bassin, pas dans la langue en général. Les filtres de mots interdits sont imparfaits par nature (formes fléchies manquantes) ; la relecture manuelle corrige ce qui passe entre les mailles, au prix d'une itération à chaque ajout de mot.
 
 **Alternatives écartées.** Tirage aléatoire pondéré (couverture des 10 premières phrases non garantie) ; sélection par programmation linéaire (dépendance nouvelle interdite, gain marginal) ; phrases synthétiques (hors licence Tatoeba, moins naturelles).
+
+## 2026-12-30 — « Mots qui tombent » : partie courte, une seule allure, peu de données (#109)
+
+- **Mots des phrases du projet**, déjà relues : ni dictionnaire personnel, ni contacts, ni nouvelle liste à filtrer. Apostrophes, traits d'union, chiffres et noms propres reconnaissables sont écartés pour que « les lettres à taper » soient sans ambiguïté.
+- **Premières lettres distinctes** à l'écran : la première frappe désigne la cible, sans choix à faire ni curseur.
+- **Rareté** : poids d'un mot = moyenne de la racine de (lettres du lot / occurrences de la lettre). La racine évite que trois mots en w ou k reviennent sans cesse ; les huit derniers mots sont évités.
+- **Une seule allure pour tous les mots** : deux mots ne se rattrapent pas, et l'adaptation reste douce (+0,04 par réussite, −0,15 par mot manqué, bornes 0,7 à 1,5). Écarté : une vitesse par mot.
+- **Validation automatique** dès la dernière lettre ; l'espace sert à abandonner un mot entamé. Plusieurs lettres d'un coup sont refusées, comme à l'entraînement.
+- **Pas de temps réel dans le moteur** : pas de temps injecté, plafonné à 100 ms, et graine injectée. Une application figée ou un écran éteint ne coûte pas de vie.
+- **Sans chute** quand les animations sont coupées ou sous TalkBack, plutôt qu'un délai à tenir : pas de score gardé, faute de pouvoir le comparer.
+- **Vitesse non mémorisée** (lente par défaut) : une donnée de moins ; elle survit à la rotation.
+- **Stockage** : un entier par disposition, langue et vitesse, et les badges ; ni mot, ni temps, ni date, ni historique. Même fichier que l'entraînement, donc déjà effacé avec les données apprises.
+- **Paysage** : compteurs sous les boutons dans la colonne latérale, pour que « Pause » et « Quitter » restent au-dessus du clavier.
