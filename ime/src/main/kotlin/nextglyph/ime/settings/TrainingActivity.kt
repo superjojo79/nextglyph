@@ -49,6 +49,7 @@ import nextglyph.ime.view.HeatmapMode
 import nextglyph.ime.view.HeatmapView
 import java.io.IOException
 import java.text.NumberFormat
+import kotlin.math.max
 
 /**
  * Entraînement à la frappe (issue #107), ouvert depuis les réglages : cinq phrases recopiées avec le vrai clavier
@@ -71,6 +72,11 @@ class TrainingActivity : Activity() {
     private lateinit var services: AppServices
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
+
+    /** Boutons de la séance, hors du défilement : ils restent à l'écran, clavier ouvert. */
+    private lateinit var actions: LinearLayout
+
+    private val landscape: Boolean get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private var session: Session? = null
     private var disposition = TrainingDisposition.NORMAL
@@ -111,20 +117,12 @@ class TrainingActivity : Activity() {
             ?: active.first()
         done = retained?.done
 
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        scroll = ScrollView(this).apply {
-            clipToPadding = false
-            isFillViewport = true
-            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        setContentView(scroll)
+        val root = buildViews()
+        setContentView(root)
 
         // Bord à bord imposé dès Android 15 : on laisse la place aux barres système et au clavier.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
+            root.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
                 )
@@ -134,6 +132,34 @@ class TrainingActivity : Activity() {
         }
         services.learned.load()
         render()
+    }
+
+    /** Contenu défilant et boutons : en dessous en portrait, en colonne sur le côté en paysage. */
+    private fun buildViews(): LinearLayout {
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        // Le champ reste à l'écran quand le clavier réduit la place.
+        scroll.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) showField()
+        }
+        actions = LinearLayout(this).apply {
+            orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (landscape) Gravity.CENTER_HORIZONTAL else Gravity.END
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        // La colonne défile à son tour si un texte très agrandi la fait dépasser.
+        val side = ScrollView(this)
+        side.addView(actions)
+        return LinearLayout(this).apply {
+            val match = ViewGroup.LayoutParams.MATCH_PARENT
+            val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+            orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            addView(scroll, if (landscape) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f))
+            addView(side, if (landscape) LinearLayout.LayoutParams(wrap, match) else LinearLayout.LayoutParams(match, wrap))
+        }
     }
 
     @Deprecated("Seul moyen du cadre Android de garder un objet à la rotation sans AndroidX.")
@@ -163,7 +189,14 @@ class TrainingActivity : Activity() {
         keyboardNotice = null
         keyboardButton = null
         startButton = null
+        actions.removeAllViews()
         val current = session
+        actions.visibility = if (current == null) View.GONE else View.VISIBLE
+        // En paysage, clavier ouvert, chaque ligne compte pendant la séance.
+        val compact = current != null && landscape
+        actionBar?.let { if (compact) it.hide() else it.show() }
+        val vertical = dp(if (compact) 4 else 16)
+        content.setPadding(dp(16), vertical, dp(16), vertical)
         if (current == null) renderSetup() else renderSession(current)
         refreshKeyboard()
     }
@@ -244,12 +277,15 @@ class TrainingActivity : Activity() {
 
     private fun renderSession(current: Session) {
         val run = current.run
-        heading(content, getString(R.string.training_progress, run.position + 1, run.sentences.size))
+        val progress = getString(R.string.training_progress, run.position + 1, run.sentences.size)
+        if (!landscape) heading(content, progress)
         content.addView(
             TextView(this).apply {
                 text = run.sentence.text
-                setTextAppearance(android.R.style.TextAppearance_Material_Headline)
-                setPadding(0, dp(8), 0, dp(8))
+                setTextAppearance(
+                    if (landscape) android.R.style.TextAppearance_Material_Medium else android.R.style.TextAppearance_Material_Headline,
+                )
+                setPadding(0, dp(if (landscape) 2 else 8), 0, dp(if (landscape) 2 else 8))
                 setTextIsSelectable(false)
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             },
@@ -268,13 +304,9 @@ class TrainingActivity : Activity() {
         }
         status = text(content, "").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
 
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-        content.addView(row)
-        button(row, R.string.training_quit) { quit() }
-        if (blocked == null) button(row, R.string.training_validate) { validate() }
+        button(actions, R.string.training_quit) { quit() }
+        if (blocked == null) button(actions, R.string.training_validate) { validate() }
+        if (landscape) heading(actions, progress)
         field?.requestFocus()
         field?.post { field?.let { getSystemService(InputMethodManager::class.java).showSoftInput(it, 0) } }
     }
@@ -327,10 +359,10 @@ class TrainingActivity : Activity() {
                     s.clear()
                     updating = false
                     run.restart()
-                    status?.setText(R.string.training_inactive)
+                    say(R.string.training_inactive)
                     return
                 }
-                status?.text = ""
+                say(null)
                 current.layout = services.trainingLayout ?: current.layout
                 run.attempt.onText(clean)
                 if (run.attempt.bulkInserted) {
@@ -338,7 +370,7 @@ class TrainingActivity : Activity() {
                     s.clear()
                     updating = false
                     run.restart()
-                    status?.setText(R.string.training_bulk)
+                    say(R.string.training_bulk)
                     return
                 }
                 // Entrée vaut « Phrase suivante ».
@@ -353,12 +385,28 @@ class TrainingActivity : Activity() {
         return edit
     }
 
+    /** Affiche [message] sous le champ, ou l'efface (`null`), en le gardant à l'écran. */
+    private fun say(message: Int?) {
+        val view = status ?: return
+        if (message == null && view.text.isEmpty()) return
+        if (message == null) view.text = "" else view.setText(message)
+        showField()
+    }
+
+    /** Fait défiler jusqu'au champ, et au message s'il y en a un, quand la place manque. */
+    private fun showField() {
+        scroll.post {
+            val target = status?.takeIf { it.text.isNotEmpty() } ?: field ?: return@post
+            scroll.scrollTo(0, max(0, target.bottom - scroll.height))
+        }
+    }
+
     private fun validate() {
         val current = session ?: return
         val run = current.run
         val outcome = run.validate()
         if (outcome == null) {
-            status?.setText(R.string.training_empty)
+            say(R.string.training_empty)
             return
         }
         services.saveTrainingCursor(current.options.language, current.first + run.position)
@@ -433,7 +481,7 @@ class TrainingActivity : Activity() {
     private fun extremeBlock(disposition: TrainingDisposition): Int? = when {
         disposition.extremeKind == null -> null
         getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled -> R.string.training_extreme_talkback
-        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE -> R.string.training_extreme_landscape
+        landscape -> R.string.training_extreme_landscape
         else -> null
     }
 
