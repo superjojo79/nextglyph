@@ -136,6 +136,10 @@ class AppServices private constructor(context: Context) {
     /** Disposition des lettres que le clavier affiche dans ce champ : celle de la carte par touche des résultats. */
     var trainingLayout: LayoutKind? = null
 
+    /** Disposition extrême réellement affichée par le clavier, 
+ull pour le clavier normal ou sans clavier. */
+    var trainingExtremeShown: () -> ExtremeLayoutKind? = { null }
+
     /** Reçoit les frappes de lettres de ce champ, le temps de la phrase en cours. Elles ne sont jamais enregistrées. */
     var trainingTapListener: ((TrainingTap) -> Unit)? = null
 

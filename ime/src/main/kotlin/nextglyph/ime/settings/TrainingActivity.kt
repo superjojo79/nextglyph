@@ -92,6 +92,9 @@ class TrainingActivity : Activity() {
 
     private val tapListener: (TrainingTap) -> Unit = { tap -> session?.run?.attempt?.onTap(tap) }
 
+    /** TalkBack change la disposition affichée : l'écran est refait, et la phrase suspendue s'il le faut. */
+    private val explorationListener = AccessibilityManager.TouchExplorationStateChangeListener { render() }
+
     // Dans la langue des textes de l'écran : « 0,8 % » en français.
     private val speed: NumberFormat by lazy { NumberFormat.getIntegerInstance(resources.configuration.locales[0]) }
     private val percent: NumberFormat by lazy {
@@ -168,11 +171,13 @@ class TrainingActivity : Activity() {
     override fun onResume() {
         super.onResume()
         services.trainingTapListener = tapListener
+        getSystemService(AccessibilityManager::class.java).addTouchExplorationStateChangeListener(explorationListener)
         refreshKeyboard()
     }
 
     override fun onPause() {
         if (services.trainingTapListener === tapListener) services.trainingTapListener = null
+        getSystemService(AccessibilityManager::class.java).removeTouchExplorationStateChangeListener(explorationListener)
         super.onPause()
     }
 
@@ -353,13 +358,14 @@ class TrainingActivity : Activity() {
                 if (updating) return
                 val typed = s.toString()
                 val clean = typed.replace("\n", "")
-                if (clean != run.attempt.text && services.trainingField != current.options) {
-                    // Un autre clavier, ou NextGlyph pas encore prêt pour ce champ : rien n'est compté.
+                // Un autre clavier, NextGlyph pas encore prêt pour ce champ, ou une autre disposition à l'écran : rien n'est compté.
+                val refused = if (clean == run.attempt.text) null else refusal(current)
+                if (refused != null) {
                     updating = true
                     s.clear()
                     updating = false
                     run.restart()
-                    say(R.string.training_inactive)
+                    say(refused)
                     return
                 }
                 say(null)
@@ -401,9 +407,25 @@ class TrainingActivity : Activity() {
         }
     }
 
+    /** Pourquoi le texte du champ ne peut pas être mesuré, ou `null` s'il le peut. */
+    private fun refusal(current: Session): Int? = when {
+        services.trainingField != current.options -> R.string.training_inactive
+        !current.options.disposition.isShownBy(services.trainingExtremeShown()) ->
+            extremeBlock(current.options.disposition) ?: R.string.training_other_layout
+        else -> null
+    }
+
     private fun validate() {
         val current = session ?: return
         val run = current.run
+        // La disposition a pu changer depuis la dernière frappe : la phrase est alors recommencée.
+        val shown = services.trainingExtremeShown()
+        if (run.attempt.started && services.trainingField == current.options && !current.options.disposition.isShownBy(shown)) {
+            run.restart()
+            field?.text?.clear()
+            say(extremeBlock(current.options.disposition) ?: R.string.training_other_layout)
+            return
+        }
         val outcome = run.validate()
         if (outcome == null) {
             say(R.string.training_empty)

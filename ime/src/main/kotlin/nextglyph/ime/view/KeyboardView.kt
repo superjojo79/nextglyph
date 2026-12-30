@@ -432,6 +432,9 @@ class KeyboardView(context: Context) : View(context) {
         return if (extremeLayout != null && ExtremeActivation.isActive(true, isPortrait, touchExploration)) extremeLayout else fieldKeyboard.main
     }
 
+    /** Vrai si les lettres sont affichées dans la disposition du mode extrême. */
+    val extremeShown: Boolean get() = lettersLayout === fieldKeyboard.extremeLayout
+
     /** Mode extrême effectivement actif sur la couche affichée. */
     private fun activeExtreme(): ExtremeKeyboard? = if (symbolsShown) null else extreme
 

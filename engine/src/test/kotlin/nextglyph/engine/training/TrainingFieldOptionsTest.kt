@@ -44,6 +44,17 @@ class TrainingFieldOptionsTest {
         }
 
         @Test
+        fun `la frappe ne compte pour un mode extrême que si le clavier affiche sa disposition`() {
+            assertThat(TrainingDisposition.EXTREME_CLASSIC.isShownBy(ExtremeLayoutKind.CLASSIC)).isTrue()
+            assertThat(TrainingDisposition.NORMAL.isShownBy(null)).isTrue()
+            // TalkBack ou le paysage : le clavier normal est affiché à la place.
+            assertThat(TrainingDisposition.EXTREME_CLASSIC.isShownBy(null)).isFalse()
+            assertThat(TrainingDisposition.EXTREME_ALPHABETIC.isShownBy(null)).isFalse()
+            assertThat(TrainingDisposition.EXTREME_ALPHABETIC.isShownBy(ExtremeLayoutKind.CLASSIC)).isFalse()
+            assertThat(TrainingDisposition.NORMAL.isShownBy(ExtremeLayoutKind.CLASSIC)).isFalse()
+        }
+
+        @Test
         fun `le profil d'entraînement ne corrige, ne propose et n'apprend rien`() {
             val profile = InputProfileResolver.resolve(C.TYPE_CLASS_TEXT, 0, null)
 

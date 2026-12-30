@@ -266,6 +266,7 @@ class NextglyphInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        if (::services.isInitialized) services.trainingExtremeShown = { null }
         clipboard?.removePrimaryClipChangedListener(clipListener)
         services.saveStats()
         services.saveHeatmap()
@@ -487,7 +488,10 @@ class NextglyphInputMethodService : InputMethodService() {
         val profile = fieldKeyboard.profile.let { if (training == null) it else it.forTraining() }
         field = SessionField(profile, enter, settings.autocommit, settings.prudence, settings.nextWord)
         session.textShortcuts = if (training == null) services.shortcuts.shortcuts else null
-        if (training != null) services.trainingLayout = fieldKeyboard.main.kind
+        if (training != null) {
+            services.trainingLayout = fieldKeyboard.main.kind
+            services.trainingExtremeShown = { keyboardView?.takeIf { it.extremeShown }?.let { extremeKind() } }
+        }
         keyboardView?.let { view ->
             view.setKeyboard(fieldKeyboard, EnterKeyLabel.of(enter))
             view.resetAdaptation()
@@ -968,6 +972,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private fun setTraining(options: TrainingFieldOptions?) {
         training = options
         services.trainingField = options
+        if (options == null) services.trainingExtremeShown = { null }
     }
 
     private fun applyTrainingLanguage() {

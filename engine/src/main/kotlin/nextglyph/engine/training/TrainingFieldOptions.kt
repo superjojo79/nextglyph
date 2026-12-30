@@ -15,6 +15,13 @@ enum class TrainingDisposition(val storedName: String, val extremeKind: ExtremeL
     EXTREME_ALPHABETIC("extreme_alphabetic", ExtremeLayoutKind.ALPHABETIC),
     ;
 
+    /**
+     * Vrai si le clavier affiche bien cette disposition : [displayed] est la disposition extrême à l'écran, `null`
+     * pour le clavier normal. TalkBack ou le paysage font revenir le clavier normal (§5.15) : la frappe ne doit alors
+     * pas être comptée pour le mode extrême.
+     */
+    fun isShownBy(displayed: ExtremeLayoutKind?): Boolean = displayed == extremeKind
+
     companion object {
         fun of(storedName: String?): TrainingDisposition? = entries.firstOrNull { it.storedName == storedName }
     }
