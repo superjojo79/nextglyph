@@ -13,6 +13,10 @@ import nextglyph.engine.pack.PackStore
 import nextglyph.engine.extreme.ExtremeLayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.engine.stats.TypingStats
+import nextglyph.engine.training.TrainingDisposition
+import nextglyph.engine.training.TrainingFieldOptions
+import nextglyph.engine.training.TrainingResults
+import nextglyph.engine.training.TrainingTap
 import nextglyph.ime.contacts.ContactsRepository
 import nextglyph.ime.contacts.ContactsSource
 import nextglyph.ime.learn.LearnedStore
@@ -125,6 +129,34 @@ class AppServices private constructor(context: Context) {
         if (dirty) editor.apply()
     }
 
+    /** Champ d'entraînement que le clavier sert en ce moment (issue #107), `null` partout ailleurs. En mémoire. */
+    var trainingField: TrainingFieldOptions? = null
+
+    /** Reçoit les frappes de lettres de ce champ, le temps de la phrase en cours. Elles ne sont jamais enregistrées. */
+    var trainingTapListener: ((TrainingTap) -> Unit)? = null
+
+    /** Résultats d'entraînement et rang des phrases servies : fichier de préférences à part, exclu des sauvegardes. */
+    private val trainingPreferences: SharedPreferences = app.getSharedPreferences(TRAINING_PREFERENCES, Context.MODE_PRIVATE)
+
+    fun trainingResults(disposition: TrainingDisposition): TrainingResults =
+        TrainingResults.parse(trainingPreferences.getString(KEY_TRAINING_RESULTS + disposition.storedName, null))
+
+    fun saveTrainingResults(disposition: TrainingDisposition, results: TrainingResults) {
+        trainingPreferences.edit().putString(KEY_TRAINING_RESULTS + disposition.storedName, results.serialize()).apply()
+    }
+
+    /** Nombre de phrases de [language] déjà servies : la séance suivante reprend après elles. */
+    fun trainingCursor(language: String): Int = trainingPreferences.getInt(KEY_TRAINING_CURSOR + language, 0).coerceAtLeast(0)
+
+    fun saveTrainingCursor(language: String, cursor: Int) {
+        trainingPreferences.edit().putInt(KEY_TRAINING_CURSOR + language, cursor).apply()
+    }
+
+    /** « Effacer les données apprises » : résultats d'entraînement et rang des phrases. */
+    fun clearTraining() {
+        trainingPreferences.edit().clear().apply()
+    }
+
     /**
      * À appeler après une installation ou un retour à l'origine d'un paquet : incrémente
      * [KeyboardSettings.KEY_DICTIONARIES_GENERATION], que le service écoute pour recharger ses dictionnaires.
@@ -161,6 +193,9 @@ class AppServices private constructor(context: Context) {
         const val SHORTCUTS_FILE = "shortcuts.tsv"
         const val PACKS_DIRECTORY = "packs"
         const val STATS_PREFERENCES = "nextglyph_stats"
+        const val TRAINING_PREFERENCES = "nextglyph_training"
+        private const val KEY_TRAINING_RESULTS = "results_"
+        private const val KEY_TRAINING_CURSOR = "cursor_"
         private const val KEY_STATS = "typing_stats"
         private const val KEY_HEATMAP = "key_heatmap"
         private const val KEY_HEATMAP_EXTREME_CLASSIC = "key_heatmap_extreme_classic"

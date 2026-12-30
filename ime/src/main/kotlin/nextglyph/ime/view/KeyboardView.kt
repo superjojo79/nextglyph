@@ -110,6 +110,12 @@ class KeyboardView(context: Context) : View(context) {
          */
         fun onExtremeTap(tap: ExtremeTapInfo) {}
 
+        /**
+         * Frappe d'une lettre du clavier normal, annoncée **juste avant** [onKey] quand [reportLetterTaps] est vrai
+         * (champ d'entraînement, issue #107) : point ([x], [y]) dans la géométrie au repos [geometry] et lettre décodée.
+         */
+        fun onLetterTap(geometry: KeyboardGeometry, x: Float, y: Float, letter: Char) {}
+
         /** Case choisie dans un menu d'appui long. */
         fun onPopup(action: PopupAction)
 
@@ -191,6 +197,9 @@ class KeyboardView(context: Context) : View(context) {
 
     /** Vrai si les frappes du mode extrême peuvent être apprises ([ExtremeTapInfo.informative]) ; elles sont toujours décrites à l'écouteur. */
     var extremeLearning: Boolean = false
+
+    /** Vrai dans un champ d'entraînement du clavier normal : chaque frappe de lettre est annoncée ([Listener.onLetterTap]). */
+    var reportLetterTaps: Boolean = false
 
     /** Cases de la géométrie au repos des frappes du mode extrême, recalculées quand la géométrie change. */
     private var extremeCells: ExtremeCells? = null
@@ -1774,7 +1783,10 @@ class KeyboardView(context: Context) : View(context) {
                 }
                 pointerUp(now)
                 invalidate()
-                if (target != null && !swipeUp) describeExtremeTap(x, y - layerTopPx, decoded, rest)
+                if (target != null && !swipeUp) {
+                    describeExtremeTap(x, y - layerTopPx, decoded, rest)
+                    if (reportLetterTaps) describeLetterTap(x, y - layerTopPx, decoded, rest)
+                }
                 if (target != null) dispatch(target, swipeUp, if (swipeUp) null else offset)
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -1919,6 +1931,14 @@ class KeyboardView(context: Context) : View(context) {
         val informative = extremeLearning && key.kind == KeyKind.LETTER && keyboard.free == FreeMode.MAGIC && !extremeDecoding.redistributed &&
             (keyboard.isWordStart || cells.hasActiveNeighbour(letter, keyboard.activeMask))
         listener?.onExtremeTap(ExtremeTapInfo(cells, x, y, letter, informative))
+    }
+
+    /** Annonce la frappe de lettre ([x], [y]) du clavier normal, dans la géométrie au repos [rest] (issue #107). */
+    private fun describeLetterTap(x: Float, y: Float, decoded: DecodedTap?, rest: KeyboardGeometry) {
+        if (extreme != null || symbolsShown) return
+        val key = decoded?.key ?: return
+        if (key.kind != KeyKind.LETTER) return
+        listener?.onLetterTap(rest, x, y, key.label.singleOrNull() ?: return)
     }
 
     private fun dispatch(key: Key, upper: Boolean, offset: TapOffset?) {
