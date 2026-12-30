@@ -10,7 +10,6 @@ import nextglyph.engine.predict.TypedTap
 import nextglyph.engine.text.TextNormalizer
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
 
 /**
  * Un mot envisagé par le décodeur : clé normalisée, vraisemblance des frappes seule ([logLikelihood]), a priori
@@ -75,7 +74,11 @@ class NoisyVerdict(
 class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout, private val config: NoisyConfig) {
 
     private val tapModel = NoisyTapModel(layout, config.sigma)
-    private val decoders = arrayOfNulls<EditDecoder>(sets.size)
+
+    // Modèle des cases de la dernière disposition du mode extrême vue (§5.15) : construit au premier mot qui y est jugé.
+    // Une seule est gardée : la disposition est recréée à chaque champ.
+    private var surfaceModel: Pair<KeyboardLayout, NoisyTapModel>? = null
+    private val decoders = Array(sets.size) { EditDecoder(sets[it], tapModel, config) }
     private val nats = DoubleArray(sets.size) { Double.NaN }
 
     /** Modèles de bigrammes par langue, dans l'ordre de [sets] (`null` : unigrammes). */
@@ -89,7 +92,15 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     /** Suivants du mot précédent par langue : une seule entrée par langue (le mot précédent change à chaque mot). */
     private val followersOf = HashMap<Int, Pair<String, Map<String, Double>>>()
 
-    private class Last(val key: String, val taps: List<TypedTap?>, val spatial: TapSpatialModel, val context: String?, val weights: List<Double>, val verdict: NoisyVerdict?)
+    private class Last(
+        val key: String,
+        val taps: List<TypedTap?>,
+        val spatial: TapSpatialModel,
+        val surface: KeyboardLayout?,
+        val context: String?,
+        val weights: List<Double>,
+        val verdict: NoisyVerdict?,
+    )
 
     private var last: Last? = null
 
@@ -107,11 +118,11 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
     fun forget() {
         last = null
         followersOf.clear()
-        for (decoder in decoders) decoder?.forget()
+        for (decoder in decoders) decoder.forget()
     }
 
     /** Aucun texte tapé n'est retenu (pour les tests). */
-    internal val isForgotten: Boolean get() = last == null && followersOf.isEmpty() && decoders.all { it == null || it.cacheSize == 0 }
+    internal val isForgotten: Boolean get() = last == null && followersOf.isEmpty() && decoders.all { it.cacheSize == 0 }
 
     /**
      * Avis sur le texte tapé [key] (clé normalisée), ou `null` si le décodeur ne se prononce pas : texte trop court ou
@@ -120,17 +131,43 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
      * @param taps une entrée par caractère de [key] (`null` : position inconnue).
      * @param context mot précédent (forme écrite), `null` si inconnu.
      * @param weights poids des langues, dans l'ordre de [sets].
+     * @param surface disposition du mode extrême sur laquelle les frappes ont été faites : leur vraisemblance part de ses
+     *   cases, avec son modèle spatial [spatial] ; `null` : disposition du prédicteur.
      */
-    fun judge(key: String, taps: List<TypedTap?>, spatial: TapSpatialModel, context: String?, weights: DoubleArray): NoisyVerdict? {
+    fun judge(
+        key: String,
+        taps: List<TypedTap?>,
+        spatial: TapSpatialModel,
+        context: String?,
+        weights: DoubleArray,
+        surface: KeyboardLayout? = null,
+    ): NoisyVerdict? {
         if (!config.enabled || key.length < config.minLength || key.length > config.maxLength || taps.size != key.length) return null
         val w = weights.toList()
-        last?.let { if (it.key == key && it.taps == taps && it.spatial === spatial && it.context == context && it.weights == w) return it.verdict }
-        val verdict = compute(key, taps, spatial, context, weights)
-        last = Last(key, ArrayList(taps), spatial, context, w, verdict)
+        last?.let {
+            if (it.key == key && it.taps == taps && it.spatial === spatial && it.surface === surface && it.context == context && it.weights == w) {
+                return it.verdict
+            }
+        }
+        val verdict = compute(key, taps, spatial, context, weights, modelOf(surface))
+        last = Last(key, ArrayList(taps), spatial, surface, context, w, verdict)
         return verdict
     }
 
-    private fun compute(key: String, taps: List<TypedTap?>, spatial: TapSpatialModel, context: String?, weights: DoubleArray): NoisyVerdict? {
+    private fun modelOf(surface: KeyboardLayout?): NoisyTapModel {
+        if (surface == null) return tapModel
+        surfaceModel?.let { if (it.first === surface) return it.second }
+        return NoisyTapModel(surface, config.sigma).also { surfaceModel = surface to it }
+    }
+
+    private fun compute(
+        key: String,
+        taps: List<TypedTap?>,
+        spatial: TapSpatialModel,
+        context: String?,
+        weights: DoubleArray,
+        model: NoisyTapModel,
+    ): NoisyVerdict? {
         val total = weights.sum()
         if (total <= 0.0) return null
         val contextKey = context?.let(::keyOf)
@@ -140,13 +177,13 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         for (i in sets.indices) {
             val share = weights[i] / total
             if (share <= 0.0) continue
-            val hypotheses = decoder(i).decode(key, taps, spatial, config.maxErrors) ?: return null
+            val hypotheses = decoders[i].decode(key, taps, spatial, config.maxErrors, model) ?: return null
             scale += share * natsPerLetter(i)
-            val followers = contextKey?.let { followers(i, it) }?.takeIf { it.isNotEmpty() }
+            val followers = contextKey?.let { followers(i, it) }.orEmpty()
             for (h in hypotheses) {
-                likelihood[h.word] = max(likelihood[h.word] ?: Double.NEGATIVE_INFINITY, h.logLikelihood)
+                likelihood.merge(h.word, h.logLikelihood, Math::max)
                 val unigram = exp(h.logPrior)
-                val p = if (followers == null) unigram else config.contextWeight * (followers[h.word] ?: 0.0) + (1.0 - config.contextWeight) * unigram
+                val p = if (followers.isEmpty()) unigram else config.contextWeight * (followers[h.word] ?: 0.0) + (1.0 - config.contextWeight) * unigram
                 prior.merge(h.word, share * p, Double::plus)
             }
         }
@@ -160,7 +197,7 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         }
         if (words.isEmpty()) return null
         val order = words.indices.sortedWith(compareByDescending<Int> { scores[it] }.thenBy { words[it] })
-        val asTyped = key.indices.sumOf { tapModel.logLikelihood(taps[it], key[it], key[it], spatial) }
+        val asTyped = key.indices.sumOf { model.logLikelihood(taps[it], key[it], key[it], spatial) }
         val typedPrior = ln(config.oovPrior) - (key.length + 1) * scale
         scores += typedPrior + asTyped
         val top = scores.max()
@@ -170,8 +207,6 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         val ranked = kept.map { NoisyWord(words[it], likelihood.getValue(words[it]), scores[it] - likelihood.getValue(words[it]), exp(scores[it] - top) / sum) }
         return NoisyVerdict(ranked, asTyped, typedPrior, top + ln(dropped))
     }
-
-    private fun decoder(i: Int): EditDecoder = decoders[i] ?: EditDecoder(sets[i], tapModel, config).also { decoders[i] = it }
 
     /** Information moyenne par lettre (fin de mot comprise) des [NoisyConfig.calibrationWords] mots les plus fréquents. */
     internal fun natsPerLetter(i: Int): Double {
@@ -193,15 +228,15 @@ class NoisyCorrector(private val sets: List<LexiconSet>, layout: KeyboardLayout,
         return nats[i]
     }
 
-    private fun followers(i: Int, previous: String): Map<String, Double>? {
-        val model = models.getOrNull(i) ?: return null
+    private fun followers(i: Int, previous: String): Map<String, Double> {
+        val model = models.getOrNull(i) ?: return emptyMap()
         followersOf[i]?.let { if (it.first == previous) return it.second }
         val map = HashMap<String, Double>()
         val following = try {
             model.next(listOf(previous), config.followers)
         } catch (_: NgramFormatException) {
             // Fichier corrompu à l'endroit lu : les unigrammes suffisent, jamais d'exception sur le fil de frappe.
-            return null
+            return emptyMap()
         }
         for (next in following) {
             val key = keyOf(next.text) ?: continue

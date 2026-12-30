@@ -23,7 +23,7 @@ class NoisyTapModel(layout: KeyboardLayout, private val sigma: Double) {
 
     init {
         require(sigma > 0.0 && sigma.isFinite()) { "L'écart-type doit être strictement positif ($sigma)." }
-        layout.rows.forEachIndexed { r, row ->
+        for ((r, row) in layout.rows.withIndex()) {
             var edge = row.leadingInset.toDouble()
             for (key in row.keys) {
                 val c = key.label.singleOrNull()
@@ -45,10 +45,10 @@ class NoisyTapModel(layout: KeyboardLayout, private val sigma: Double) {
      * [NO_TAP_MISMATCH] sinon.
      */
     fun logLikelihood(tap: TypedTap?, typed: Char, intended: Char, spatial: TapSpatialModel): Double {
-        if (tap == null || tap.letter !in 'a'..'z' || intended !in 'a'..'z') return if (typed == intended) 0.0 else NO_TAP_MISMATCH
+        if (tap == null || tap.letter !in 'a'..'z' || intended !in 'a'..'z') return otherLogLikelihood(typed, intended)
         val t = tap.letter - 'a'
         val c = intended - 'a'
-        if (!present[t] || !present[c]) return if (typed == intended) 0.0 else NO_TAP_MISMATCH
+        if (!present[t] || !present[c]) return otherLogLikelihood(typed, intended)
         val px = centerX[t] + tap.dx * width[t]
         val py = centerY[t] + tap.dy
         val sx = sigma * width[c] * spatial.sigmaScaleX(intended)
@@ -57,6 +57,9 @@ class NoisyTapModel(layout: KeyboardLayout, private val sigma: Double) {
         val dy = (py - centerY[c] - spatial.offsetY(intended)) / sy
         return -(dx * dx + dy * dy) / 2 - ln(sx * sy)
     }
+
+    /** Sans position exploitable : 0 si [intended] est le caractère tapé, [NO_TAP_MISMATCH] sinon. */
+    fun otherLogLikelihood(typed: Char, intended: Char): Double = if (typed == intended) 0.0 else NO_TAP_MISMATCH
 
     companion object {
         private const val LETTERS = 26

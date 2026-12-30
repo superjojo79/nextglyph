@@ -222,6 +222,19 @@ class PredictorNoisyTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `la préparation construit l'index d'un lexique anglais, correction sûre activée ou non`() {
+            for (noisy in listOf(NoisyConfig(enabled = false), NoisyConfig())) {
+                val lexicon = LexiconFixtures.lexicon(listOf("hello" to 40_000L, "help" to 8_000L), "en")
+                val predictor = Predictor(mapOf("en" to LexiconSet(lexicon)), KeyboardLayouts.AZERTY, PredictionConfig(noisy = noisy))
+                assertThat(lexicon.isIndexed).isFalse()
+
+                predictor.prepare()
+
+                assertThat(lexicon.isIndexed).`as`("correction sûre activée : ${noisy.enabled}").isTrue()
+            }
+        }
+
+        @Test
         fun `le seuil dépend de la prudence`() {
             val corrector = nextglyph.engine.predict.noisy.NoisyCorrector(listOf(set), KeyboardLayouts.AZERTY, NoisyConfig())
             // Décalage pour lequel le mot corrigé a une probabilité entre 0,90 (Audacieuse) et 0,97 (Prudente).

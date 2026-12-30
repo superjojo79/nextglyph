@@ -838,6 +838,29 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 
 **Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
 
+## Coût de la correction sûre : mêmes résultats, moins de calcul (2026-12-30)
+
+**Constat.** Avec le décodeur à canal bruité, `Predictor.decide` prenait 7,1 à 8,5 ms au p95 sur PC selon la charge (7,8 à 9,6 ms après une faute), pour une cible de 2 ms.
+
+**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis (ensemble fixe des 2 048 blocs les plus lourds, construit une fois d'après le seul lexique : rien de ce qui est tapé n'y reste, §12), préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près, un autre un décodeur gardé à un décodeur neuf après des centaines d'élagages du cache : le compteur qui marque les préfixes fusionnés appartient au décodeur et n'est jamais remis à zéro. Mesure reproductible : `:tools:analyzeCost`.
+
+**Mesure.** p95 de 0,92 à 1,11 ms sur les deux dernières passes, machine presque au repos (1,06 à 1,25 ms après une faute), 1,2 à 2,4 ms sur les précédentes, sous charge (`docs/analysis/NC4-cout-et-mode-extreme.md`).
+
+**Limites.** Aucune mesure sur téléphone ; sur un PC chargé, la cible est à la limite.
+
+**Alternative écartée.** Réduire le faisceau du décodeur : plus rapide, mais d'autres résultats.
+
+## Correction sûre en mode extrême : le décodeur ne corrige pas seul (2026-12-30)
+
+**Constat.** Le mode extrême était exclu de la correction sûre. Appliquer la règle du mode normal corrige près de quatre fois plus de fautes, mais ajoute 42 % de corrections fausses par rapport à l'état actuel, au-delà du critère de livraison (pas plus de corrections fausses ni de mots hors lexique abîmés qu'avant).
+
+**Décision.** Sur les deux dispositions, le décodeur part des cases de la disposition affichée et ne corrige que vers le mot que le moteur propose aussi en tête ; il peut retenir une correction du moteur. Seuils de prudence inchangés (`NoisyConfig.extremeSoloThreshold` = `null`).
+
+**Mesure.** `:tools:analyzeExtremeCorrection`, trois échantillons : critère respecté aux 12 réglages, corrections fausses en baisse de 17 à 32 % par réglage, fautes corrigées à peu près inchangées (de -11 à +9).
+
+**Limites.** Utilisateur simulé, aucun essai sur téléphone.
+
+**Alternative écartée.** Laisser le décodeur corriger seul au-delà de 0,999999 : environ un tiers de fautes corrigées en plus, mais critère dépassé à 4 réglages sur 12 sur le troisième échantillon.
 ## 2026-12-30 — Variante britannique de l'anglais (#81)
 
 **Choix.** `en` reste une seule langue ; la variante ne change que le fichier de lexique (`en-GB.nglx`, APK). Deux tables déduites des listes SCOWL l'accompagnent : `en-GB.variants.tsv` (réécriture de lettres ; fréquences et traduction des modèles de mot suivant et neuronal) et `en-GB.accepted.tsv` (graphies justes mais non proposées : `-ize`, `judgment`, `gray`). Le format des paquets signés ne change pas.
