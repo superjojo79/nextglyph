@@ -221,7 +221,7 @@ class ExtremeCorrectionAnalysisTest {
             val after = before.copy(fixed = 3, wrong = 1, knownRightChanged = 2, unknownRightChanged = 0)
             val kind = ExtremeLayoutKind.entries.first()
 
-            val report = ExtremeCorrectionAnalysis.render(listOf(row(before, after)))
+            val report = ExtremeCorrectionAnalysis.render(listOf(row(before, after)), Nc4Config())
 
             assertThat(report).contains(
                 "| ${kind.name} | NORMAL | 0.25 | avant | 10 | 4 | 2 | 3 | 0/5 | 1/1 |\n",
@@ -259,7 +259,7 @@ class ExtremeCorrectionAnalysisTest {
 
             assertThat(moreWrong.accepted).isFalse()
             assertThat(moreDamaged.accepted).isFalse()
-            assertThat(ExtremeCorrectionAnalysis.render(listOf(moreWrong, row(base), moreDamaged)))
+            assertThat(ExtremeCorrectionAnalysis.render(listOf(moreWrong, row(base), moreDamaged), Nc4Config()))
                 .contains("- ${kind.name} : critère non respecté (CAUTIOUS σ 0.35, BOLD σ 0.25).\n")
         }
 
@@ -317,7 +317,7 @@ class ExtremeCorrectionAnalysisTest {
                 Nc4Result(second, Prudence.NORMAL, 0.25, base, base),
             )
 
-            assertThat(ExtremeCorrectionAnalysis.render(results)).contains(
+            assertThat(ExtremeCorrectionAnalysis.render(results, Nc4Config())).contains(
                 "- ${first.name} : critère non respecté (NORMAL σ 0.25).\n",
                 "- ${second.name} : critère respecté à tous les réglages.\n",
             )

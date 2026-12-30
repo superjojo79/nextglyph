@@ -98,6 +98,19 @@ class AnalyzeNc4CliTest {
         }
 
         @Test
+        fun `le rapport donne la graine et la règle mesurée`(@TempDir root: Path) {
+            prepare(root)
+            fun header(vararg more: String): String {
+                assertThat(cli(*args(root, *more)).first).isEqualTo(AnalyzeNc4Cli.EXIT_OK)
+                return Files.readString(root.resolve("out/nc4.md")).substringBefore("| disposition")
+            }
+
+            assertThat(header()).contains("Graine 104", "2 phrases et 1 de plus", "`extremeSoloThreshold = null`", "propose aussi")
+            assertThat(header("1", "0", "7", "0.5")).contains("Graine 7", "1 phrases et 0 de plus", "`extremeSoloThreshold = 0.5`", "corrige aussi seul")
+            assertThat(header("1", "0", "7", "accord")).contains("`extremeSoloThreshold = null`")
+        }
+
+        @Test
         fun `le nombre de phrases hors lexique passé en argument remplace celui de la configuration`(@TempDir root: Path) {
             prepare(root)
             Files.write(root.resolve("corpus/fr-test.txt"), listOf("Le zébu dort.", "Le zébu dort."))
@@ -130,7 +143,8 @@ class AnalyzeNc4CliTest {
         fun `des arguments invalides affichent l'usage`(@TempDir root: Path) {
             val cases = listOf(
                 emptyArray(), args(root).copyOf(2).map { it!! }.toTypedArray(), args(root, "0"), args(root, "x"),
-                args(root, "1", "-1"), args(root, "1", "x"), args(root, "1", "1", "x"), args(root, "1", "1", "1", "1"),
+                args(root, "1", "-1"), args(root, "1", "x"), args(root, "1", "1", "x"), args(root, "1", "1", "1", "x"),
+                args(root, "1", "1", "1", "1.5"), args(root, "1", "1", "1", "-0.1"), args(root, "1", "1", "1", "accord", "1"),
             )
 
             for (arguments in cases) {
@@ -204,6 +218,15 @@ class AnalyzeNc4CliTest {
             assertThat(sample(lines, small.copy(sentences = 2, unknownSentences = 0))).hasSize(2)
             assertThat(sample(lines, small.copy(sentences = 1, unknownSentences = 1)) { false }).hasSize(2)
             assertThat(sample(lines, small.copy(sentences = 9, unknownSentences = 9))).hasSize(3)
+        }
+
+        @Test
+        fun `les seuils 0 et 1 sont acceptés`(@TempDir root: Path) {
+            prepare(root)
+
+            for (threshold in listOf("0", "1")) {
+                assertThat(cli(*args(root, "1", "0", "1", threshold)).first).isEqualTo(AnalyzeNc4Cli.EXIT_OK)
+            }
         }
 
         @Test

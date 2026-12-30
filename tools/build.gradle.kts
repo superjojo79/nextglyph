@@ -345,7 +345,8 @@ pitest {
 
 // Correction sûre en mode extrême, avant et après (issue #104, NC4) ; écrit build/analysis/NC4-mode-extreme.md.
 // Phrases par langue : -Pnc4Sentences=<N> (défaut 250), phrases à mot hors lexique en plus : -Pnc4Unknown=<N> (150),
-// graine du tirage des phrases et des frappes : -Pnc4Seed=<N> (104).
+// graine du tirage des phrases et des frappes : -Pnc4Seed=<N> (104). Règles écartées : -Pnc4SoloThreshold=<0..1>,
+// seuil à partir duquel le décodeur corrige seul (par défaut « accord » : le moteur doit proposer le même mot).
 tasks.register<JavaExec>("analyzeExtremeCorrection") {
     group = "data"
     description = "Correction sûre en mode extrême : fautes corrigées, corrections fausses, mots abîmés, avant et après."
@@ -356,14 +357,16 @@ tasks.register<JavaExec>("analyzeExtremeCorrection") {
     val sentences = providers.gradleProperty("nc4Sentences")
     val unknown = providers.gradleProperty("nc4Unknown")
     val seed = providers.gradleProperty("nc4Seed")
+    val threshold = providers.gradleProperty("nc4SoloThreshold")
     args(
         listOfNotNull(
             layout.buildDirectory.dir("corpus").get().asFile.path,
             layout.buildDirectory.dir("lexicons").get().asFile.path,
             layout.buildDirectory.file("analysis/NC4-mode-extreme.md").get().asFile.path,
-            sentences.orNull ?: (unknown.orNull ?: seed.orNull)?.let { "250" },
-            unknown.orNull ?: seed.orNull?.let { "150" },
-            seed.orNull,
+            sentences.orNull ?: (unknown.orNull ?: seed.orNull ?: threshold.orNull)?.let { "250" },
+            unknown.orNull ?: (seed.orNull ?: threshold.orNull)?.let { "150" },
+            seed.orNull ?: threshold.orNull?.let { "104" },
+            threshold.orNull,
         ),
     )
     outputs.upToDateWhen { false }

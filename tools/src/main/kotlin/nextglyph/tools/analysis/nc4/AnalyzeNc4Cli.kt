@@ -24,7 +24,9 @@ import kotlin.random.Random
  * avec les lexiques et les modèles de `buildLexicons` (ceux de l'APK) et des phrases des corpus de **test** français et
  * anglais.
  *
- * Arguments : `<dossier corpus> <dossier lexicons> <fichier de sortie> [phrases par langue] [phrases hors lexique] [graine]`.
+ * Arguments : `<dossier corpus> <dossier lexicons> <fichier de sortie> [phrases par langue] [phrases hors lexique]
+ * [graine] [seuil du décodeur seul]`. Le seuil (`NoisyConfig.extremeSoloThreshold`) vaut `accord` (le moteur doit
+ * proposer le même mot) ou un nombre entre 0 et 1 ; il sert à mesurer les règles écartées.
  */
 object AnalyzeNc4Cli {
 
@@ -32,17 +34,31 @@ object AnalyzeNc4Cli {
     const val EXIT_FAILURE = 1
     const val EXIT_USAGE = 2
 
+    /** Valeur du seuil du décodeur seul qui exige l'accord du moteur. */
+    private const val AGREEMENT = "accord"
+
     fun run(arguments: Array<String>, out: PrintStream, err: PrintStream, config: Nc4Config = Nc4Config()): Int {
         val sentences = arguments.getOrNull(3)?.toIntOrNull()
         val unknown = arguments.getOrNull(4)?.toIntOrNull()
         val seed = arguments.getOrNull(5)?.toLongOrNull()
-        if (arguments.size !in 3..6 || (arguments.size > 3 && (sentences == null || sentences < 1)) ||
-            (arguments.size > 4 && (unknown == null || unknown < 0)) || (arguments.size > 5 && seed == null)
+        val rule = arguments.getOrNull(6)
+        val threshold = rule?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 }
+        if (arguments.size !in 3..7 || (arguments.size > 3 && (sentences == null || sentences < 1)) ||
+            (arguments.size > 4 && (unknown == null || unknown < 0)) || (arguments.size > 5 && seed == null) ||
+            (rule != null && rule != AGREEMENT && threshold == null)
         ) {
-            err.println("Usage : analyzeExtremeCorrection <dossier corpus> <dossier lexicons> <fichier de sortie> [phrases par langue] [phrases hors lexique] [graine]")
+            err.println(
+                "Usage : analyzeExtremeCorrection <dossier corpus> <dossier lexicons> <fichier de sortie> " +
+                    "[phrases par langue] [phrases hors lexique] [graine] [$AGREEMENT | seuil du décodeur seul]",
+            )
             return EXIT_USAGE
         }
-        val effective = config.copy(sentences = sentences ?: config.sentences, unknownSentences = unknown ?: config.unknownSentences, seed = seed ?: config.seed)
+        val effective = config.copy(
+            sentences = sentences ?: config.sentences,
+            unknownSentences = unknown ?: config.unknownSentences,
+            seed = seed ?: config.seed,
+            noisy = if (rule == null) config.noisy else config.noisy.copy(extremeSoloThreshold = threshold),
+        )
         val corpus = Paths.get(arguments[0])
         val lexicons = Paths.get(arguments[1])
         val output = Paths.get(arguments[2])
@@ -56,7 +72,7 @@ object AnalyzeNc4Cli {
                 sample(lines, language.code, Tokenizer(language), effective) { word -> known.values.any { it.containsKey(word) } }
             }
             val results = ExtremeCorrectionAnalysis(sets, models, effective).run(typed, out::println)
-            val report = ExtremeCorrectionAnalysis.render(results)
+            val report = ExtremeCorrectionAnalysis.render(results, effective)
             output.toAbsolutePath().parent?.let(Files::createDirectories)
             Files.writeString(output, report)
             out.println(report)

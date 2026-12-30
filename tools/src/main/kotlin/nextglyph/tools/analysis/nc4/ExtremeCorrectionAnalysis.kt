@@ -296,10 +296,18 @@ class ExtremeCorrectionAnalysis(
         private const val ROW_HEIGHT = 52f
         private const val ATTEMPTS = 20
 
-        /** Rapport Markdown des [results]. */
-        fun render(results: List<Nc4Result>): String {
+        /** Rapport Markdown des [results], obtenus avec [config] : la graine et la règle mesurée sont en tête. */
+        fun render(results: List<Nc4Result>, config: Nc4Config): String {
             val text = StringBuilder()
             text.append("## Correction sûre en mode extrême\n\n")
+            text.append("Graine ${config.seed} ; par langue, ${config.sentences} phrases et ${config.unknownSentences} de plus à mot hors lexique.\n")
+            val threshold = config.noisy.extremeSoloThreshold
+            val rule = if (threshold == null) {
+                "le décodeur ne corrige que vers le mot que le moteur propose aussi"
+            } else {
+                "le décodeur corrige aussi seul à partir d'une probabilité de $threshold"
+            }
+            text.append("Règle « après » : $rule (`extremeSoloThreshold = $threshold`).\n\n")
             text.append("| disposition | prudence | σ | état | mots | fautes | corrigées juste | corrections fausses | justes du lexique changés | justes hors lexique changés |\n")
             text.append("|---|---|---:|---|---:|---:|---:|---:|---:|---:|\n")
             for (r in results) {
