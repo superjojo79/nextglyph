@@ -4,7 +4,6 @@ import nextglyph.engine.text.TextNormalizer
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.PriorityQueue
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Lexique d'une langue (spec §10.1), lu directement dans son format binaire.
@@ -14,10 +13,11 @@ import java.util.concurrent.ConcurrentHashMap
  * fréquence maximale d'une forme du sous-arbre. Le format est décrit dans [LexiconFormat] et
  * le choix de structure dans `docs/DECISIONS.md`.
  *
- * Aucune structure n'est reconstruite au chargement : chaque requête lit les octets du
- * [ByteBuffer] fourni, qui peut être un `MappedByteBuffer`. Les lectures sont absolues, sans
- * état partagé : un même lexique peut être interrogé depuis plusieurs fils d'exécution, à
- * condition que personne ne modifie le contenu du tampon.
+ * Le trie n'est pas reconstruit en mémoire : chaque requête lit les octets du [ByteBuffer] fourni,
+ * qui peut être un `MappedByteBuffer`. Les lectures sont absolues. Les états dérivés (masse de la
+ * racine, index des blocs les plus chargés) sont calculés une fois puis jamais modifiés : un même
+ * lexique peut être interrogé depuis plusieurs fils d'exécution, à condition que personne ne modifie
+ * le contenu du tampon.
  *
  * Les clés et préfixes passés aux requêtes sont des clés déjà normalisées
  * (`TextNormalizer.normalize`). Un préfixe contenant un caractère hors de [LexiconAlphabet]
@@ -75,12 +75,39 @@ class Lexicon private constructor(
 
     private val rootMass: Double by lazy { distribution("").totalMass }
 
-    // Enfants des grands blocs déjà traversés, par position de bloc : sans eux, chaque descente relit tous les frères
-    // (le premier coût d'une frappe après le décodage des masses, issue #104). Partagé entre les fils de lecture.
-    private val childTables = ConcurrentHashMap<Int, IntArray>()
+    // Enfants des grands blocs les plus lourds, par position de bloc : sans eux, chaque descente relit tous les frères
+    // (le premier coût d'une frappe après le décodage des masses, issue #104). Construit en une fois à la première
+    // descente, puis seulement lu. L'ensemble ne dépend que du contenu du lexique : rien de ce qui est cherché, donc
+    // tapé, n'y est retenu (§12).
+    private val childTables: Map<Int, IntArray> by lazy { indexHeaviestBlocks() }
 
-    /** Nombre de blocs indexés (pour les tests). */
-    internal val indexedBlocks: Int get() = childTables.size
+    /** Positions des blocs indexés (pour les tests). */
+    internal val indexedBlocks: Set<Int> get() = childTables.keys
+
+    /** Bloc d'enfants à visiter, sous un nœud de masse [mass] dont l'enregistrement est en [parent]. */
+    private class Block(val mass: Double, val position: Int, val parent: Int)
+
+    /**
+     * Parcourt le trie des préfixes les plus lourds aux plus légers et indexe les blocs d'au moins
+     * [INDEXED_CHILDREN] enfants, jusqu'à [MAX_INDEXED_BLOCKS]. Le nombre de blocs visités est borné : un fichier
+     * corrompu dont les blocs se partagent des descendants ne fait pas durer le parcours.
+     */
+    private fun indexHeaviestBlocks(): Map<Int, IntArray> {
+        val tables = HashMap<Int, IntArray>()
+        val cursor = Cursor()
+        val pending = PriorityQueue<Block> { a, b -> b.mass.compareTo(a.mass) }
+        pending += Block(0.0, rootOffset, dataLength)
+        var visits = MAX_VISITED_BLOCKS
+        while (tables.size < MAX_INDEXED_BLOCKS && visits-- > 0) {
+            val block = pending.poll() ?: break
+            try {
+                cursor.visit(block, pending)?.let { tables[block.position] = it }
+            } catch (e: LexiconFormatException) {
+                // Bloc corrompu : laissé hors de l'index ; la lecture directe signalera l'erreur s'il est atteint.
+            }
+        }
+        return tables
+    }
 
     /**
      * Les [limit] formes les plus fréquentes dont la clé commence par [prefix] (le préfixe
@@ -184,34 +211,35 @@ class Lexicon private constructor(
 
         private fun findChild(block: Int, parent: Int, index: Int): Boolean {
             if (index < 0) return false
-            val known = childTables[block]
-            if (known == null) {
+            val table = childTables[block]
+            if (table == null) {
                 next = block
-                val count = u8()
-                if (count < INDEXED_CHILDREN || childTables.size >= MAX_INDEXED_BLOCKS) {
-                    repeat(count) {
-                        readChild(parent)
-                        if (firstIndex == index) return true
-                    }
-                    return false
+                repeat(u8()) {
+                    readChild(parent)
+                    if (firstIndex == index) return true
                 }
+                return false
             }
-            val record = (known ?: indexChildren(block, parent))[index]
+            val record = table[index]
             if (record == NO_CHILD) return false
             next = record
             readChild(parent)
             return true
         }
 
-        /** Position de l'enfant de chaque caractère dans le bloc [block] ([NO_CHILD] : aucun), gardée en mémoire. */
-        private fun indexChildren(block: Int, parent: Int): IntArray {
-            val table = IntArray(LexiconAlphabet.SIZE) { NO_CHILD }
-            next = block
-            repeat(u8()) {
-                readChild(parent)
-                if (table[firstIndex] == NO_CHILD) table[firstIndex] = position
+        /**
+         * Lit le bloc [block], ajoute à [pending] les blocs de ses enfants, et renvoie la position de l'enfant de chaque
+         * caractère ([NO_CHILD] : aucun) s'il en a au moins [INDEXED_CHILDREN], `null` sinon.
+         */
+        fun visit(block: Block, pending: PriorityQueue<Block>): IntArray? {
+            next = block.position
+            val count = u8()
+            val table = if (count < INDEXED_CHILDREN) null else IntArray(LexiconAlphabet.SIZE) { NO_CHILD }
+            repeat(count) {
+                readChild(block.parent)
+                if (table != null) table[firstIndex] = position
+                if (hasChildren) pending += Block(mass, childBlock, position)
             }
-            childTables[block] = table
             return table
         }
 
@@ -381,6 +409,9 @@ class Lexicon private constructor(
 
         /** Borne la mémoire des tables (environ 350 Ko par lexique). */
         internal const val MAX_INDEXED_BLOCKS = 2048
+
+        /** Borne la durée de construction de l'index. */
+        private const val MAX_VISITED_BLOCKS = 8 * MAX_INDEXED_BLOCKS
         private const val MAX_VARINT_SHIFT = 7 * LexiconFormat.MAX_VARINT_BYTES
 
         /**

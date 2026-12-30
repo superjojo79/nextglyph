@@ -17,18 +17,26 @@ class LexiconChildIndexTest {
     private val many = "bcdefgh".take(Lexicon.INDEXED_CHILDREN)
     private val few = many.drop(1)
 
+    /** Lexique dont chacun des [count] premiers préfixes de trois lettres a un nœud fourni. */
+    private fun crowded(count: Int, frequency: (Int) -> Long = { 7L }): Pair<Lexicon, List<String>> {
+        val letters = 'a'..'z'
+        val prefixes = letters.flatMap { a -> letters.flatMap { b -> letters.map { c -> "$a$b$c" } } }.take(count)
+        val builder = LexiconBuilder("fr")
+        for ((i, prefix) in prefixes.withIndex()) for (c in many) builder.add("$prefix$c", frequency(i))
+        return builder.build() to prefixes
+    }
+
     @Nested
     inner class HappyPath {
         @Test
-        fun `un nœud fourni est indexé à la première descente et répond pareil ensuite`() {
+        fun `un nœud fourni est indexé et répond comme à la lecture un à un`() {
             val lexicon = lexicon(many)
-            assertThat(lexicon.indexedBlocks).isZero()
 
-            val first = many.map { lexicon.prefixMass("a$it") }
+            val masses = many.map { lexicon.prefixMass("a$it") }
 
-            assertThat(lexicon.indexedBlocks).isEqualTo(1)
-            assertThat(many.map { lexicon.prefixMass("a$it") }).isEqualTo(first)
-            assertThat(first).isSorted.doesNotContain(0.0)
+            assertThat(lexicon.indexedBlocks).hasSize(1)
+            assertThat(masses).isSorted.doesNotContain(0.0)
+            assertThat(many.map { lexicon.prefixMass("a$it") }).isEqualTo(masses)
         }
 
         @Test
@@ -42,22 +50,30 @@ class LexiconChildIndexTest {
 
             assertThat(lexicon.prefixMass("ab")).isCloseToQuantized(3.0)
             assertThat(lexicon.prefixMass("eb")).isCloseToQuantized(5.0)
-            assertThat(lexicon.indexedBlocks).isEqualTo(2)
+            assertThat(lexicon.indexedBlocks).hasSize(2)
+        }
+
+        @Test
+        fun `ce qui est cherché ne laisse aucune trace dans l'index`() {
+            val (typed, prefixes) = crowded(40)
+            val (untouched, _) = crowded(40)
+
+            for (prefix in prefixes) typed.prefixMass("${prefix}b")
+            typed.distribution(prefixes.last())
+
+            assertThat(typed.indexedBlocks).isEqualTo(untouched.indexedBlocks)
         }
     }
 
     @Nested
     inner class ErrorCases {
         @Test
-        fun `un enfant absent ou hors alphabet est inconnu, avant comme après l'indexation`() {
+        fun `un enfant absent ou hors alphabet est inconnu`() {
             val lexicon = lexicon(many)
 
-            repeat(2) {
-                assertThat(lexicon.prefixMass("az")).isZero()
-                assertThat(lexicon.prefixMass("a?")).isZero()
-                assertThat(lexicon.distribution("az")).isEqualTo(Distribution.UNKNOWN)
-            }
-            assertThat(lexicon.indexedBlocks).isEqualTo(1)
+            assertThat(lexicon.prefixMass("az")).isZero()
+            assertThat(lexicon.prefixMass("a?")).isZero()
+            assertThat(lexicon.distribution("az")).isEqualTo(Distribution.UNKNOWN)
         }
     }
 
@@ -70,23 +86,29 @@ class LexiconChildIndexTest {
             for (c in few) assertThat(lexicon.prefixMass("a$c")).isPositive()
             assertThat(lexicon.prefixMass("az")).isZero()
 
-            assertThat(lexicon.indexedBlocks).isZero()
+            assertThat(lexicon.indexedBlocks).isEmpty()
         }
 
         @Test
         fun `le nombre d'index est borné et les réponses restent justes au-delà`() {
-            val letters = 'a'..'z'
-            val prefixes = letters.flatMap { a -> letters.flatMap { b -> letters.map { c -> "$a$b$c" } } }.take(Lexicon.MAX_INDEXED_BLOCKS + 60)
-            val builder = LexiconBuilder("fr")
-            for (prefix in prefixes) for (c in many) builder.add("$prefix$c", 7)
-            val lexicon = builder.build()
+            val (lexicon, prefixes) = crowded(Lexicon.MAX_INDEXED_BLOCKS + 60)
 
             for (prefix in prefixes) {
                 assertThat(lexicon.prefixMass("${prefix}b")).isCloseToQuantized(7.0)
                 assertThat(lexicon.prefixMass("${prefix}z")).isZero()
             }
 
-            assertThat(lexicon.indexedBlocks).isEqualTo(Lexicon.MAX_INDEXED_BLOCKS)
+            assertThat(lexicon.indexedBlocks).hasSize(Lexicon.MAX_INDEXED_BLOCKS)
+        }
+
+        @Test
+        fun `quand la place manque, les préfixes les plus lourds sont indexés`() {
+            val count = Lexicon.MAX_INDEXED_BLOCKS + 60
+            // Même trie, mêmes positions : seules les masses changent, croissantes puis décroissantes.
+            val (rising, _) = crowded(count) { 1000L + it }
+            val (falling, _) = crowded(count) { 1000L + count - it }
+
+            assertThat(rising.indexedBlocks).isNotEqualTo(falling.indexedBlocks)
         }
     }
 
