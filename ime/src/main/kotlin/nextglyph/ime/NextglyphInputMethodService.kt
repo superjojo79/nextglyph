@@ -241,7 +241,12 @@ class NextglyphInputMethodService : InputMethodService() {
         onPackFailure = { language, error ->
             Log.w(LOG_TAG, "Paquet de dictionnaires illisible ($language) : dictionnaires de l'application utilisés", error)
         },
+        onBritishFailure = ::logBritishFailure,
     )
+
+    private fun logBritishFailure(error: Exception) {
+        Log.w(LOG_TAG, "Fichiers britanniques illisibles : anglais américain utilisé", error)
+    }
 
     /** Variante anglaise effective de [of] : réglage, sinon locales du système (issue #81). */
     private fun englishVariant(of: KeyboardSettings = settings): EnglishVariant {
@@ -783,7 +788,7 @@ class NextglyphInputMethodService : InputMethodService() {
             var spelling: SpellingVariants? = null
             val model = try {
                 // Variante britannique : le modèle, appris sur l'américain, note la graphie correspondante.
-                if (british) spelling = AssetLexicons(assets).britishSpellings()
+                if (british) spelling = AssetLexicons(assets, onBritishFailure = ::logBritishFailure).britishSpellings()
                 NeuralLm.load(neuralBytes(language), language)
             } catch (e: IOException) {
                 Log.w(LOG_TAG, "Modèle neuronal illisible", e)

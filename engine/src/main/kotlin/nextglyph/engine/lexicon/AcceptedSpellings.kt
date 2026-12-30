@@ -37,9 +37,9 @@ class AcceptedSpellings private constructor(private val preferred: Map<String, S
 
         /**
          * Lit les lignes `graphie admise<TAB>forme proposée[<TAB>fréquence américaine]` (forme proposée vide : aucune ;
-         * fréquence absente : 0).
+         * fréquence absente ou illisible : 0).
          *
-         * @throws SpellingVariantsException sur une ligne sans tabulation, sans graphie admise ou de fréquence illisible.
+         * @throws SpellingVariantsException sur une ligne sans tabulation ou sans graphie admise.
          */
         fun parse(lines: Sequence<String>): AcceptedSpellings {
             val preferred = HashMap<String, String>()
@@ -48,8 +48,8 @@ class AcceptedSpellings private constructor(private val preferred: Map<String, S
                 if (line.isEmpty()) return@forEachIndexed
                 val tab = line.indexOf('\t')
                 val columns = line.split('\t')
-                val frequency = columns.getOrNull(2)?.let { it.toLongOrNull() ?: -1L } ?: 0L
-                if (tab <= 0 || frequency < 0L) {
+                val frequency = columns.getOrNull(2)?.toLongOrNull() ?: 0L
+                if (tab <= 0) {
                     throw SpellingVariantsException("Table des graphies admises, ligne ${index + 1} invalide : « $line ».")
                 }
                 val key = line.substring(0, tab).lowercase(Locale.ROOT)

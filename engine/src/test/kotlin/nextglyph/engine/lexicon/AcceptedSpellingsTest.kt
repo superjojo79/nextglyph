@@ -34,7 +34,7 @@ class AcceptedSpellingsTest {
     @Nested
     inner class ErrorCases {
         @ParameterizedTest
-        @ValueSource(strings = ["realize", "\trealise", "realize\trealise\tbeaucoup", "realize\trealise\t-1", "realize\trealise\t"])
+        @ValueSource(strings = ["realize", "\trealise"])
         fun `une ligne incomplète est refusée`(line: String) {
             assertThatThrownBy { AcceptedSpellings.parse(sequenceOf(line)) }
                 .isInstanceOf(SpellingVariantsException::class.java)
@@ -66,6 +66,15 @@ class AcceptedSpellingsTest {
             val table = AcceptedSpellings.parse(sequenceOf("advisor\t\t1", "honor\thonour\t0", "gray\tgrey"))
 
             assertThat(listOf("advisor", "honor", "gray", "the").map(table::frequencyOf)).containsExactly(1L, 0L, 0L, 0L)
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["beaucoup", "-1", "", "99999999999999999999"])
+        fun `une fréquence illisible vaut 0, la graphie reste admise`(frequency: String) {
+            val table = AcceptedSpellings.parse(sequenceOf("advisor\tadviser\t$frequency"))
+
+            assertThat(table.frequencyOf("advisor")).isZero()
+            assertThat(table.preferredOf("advisor")).isEqualTo("adviser")
         }
 
         @Test
