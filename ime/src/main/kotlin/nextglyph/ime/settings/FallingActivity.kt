@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
+import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
@@ -284,13 +285,7 @@ class FallingActivity : PracticeActivity() {
             }
         }
         button(row, R.string.training_quit) { quit() }
-        if (paired) {
-            for (index in 0 until row.childCount) {
-                val button = row.getChildAt(index)
-                button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                button.setPadding(dp(4), button.paddingTop, dp(4), button.paddingBottom)
-            }
-        }
+        if (paired) pair(row)
         // En paysage, les compteurs vont sous les boutons, dans leur colonne : la hauteur va aux mots et au champ, et
         // les boutons restent au-dessus du clavier.
         if (landscape) hud = counters(actions).apply { width = dp(SIDE_WIDTH_DP) }
@@ -301,6 +296,19 @@ class FallingActivity : PracticeActivity() {
         toldHidden = false
         // Sans champ (mode extrême indisponible), aucun clavier n'est attendu.
         if (blocked == null) watchKeyboard()
+    }
+
+    /** Deux boutons de même taille sur une ligne : un libellé long rétrécit au lieu de passer à la ligne. */
+    private fun pair(row: LinearLayout) {
+        row.isBaselineAligned = false
+        for (index in 0 until row.childCount) {
+            val button = row.getChildAt(index) as Button
+            // Hauteur fixe : la réduction automatique du texte en a besoin.
+            button.layoutParams = LinearLayout.LayoutParams(0, dp(PAIRED_HEIGHT_DP), 1f)
+            button.setPadding(dp(4), 0, dp(4), 0)
+            button.maxLines = 1
+            button.setAutoSizeTextTypeUniformWithConfiguration(PAIRED_MIN_TEXT_SP, PAIRED_MAX_TEXT_SP, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
     }
 
     private fun counters(parent: LinearLayout): TextView =
@@ -549,6 +557,9 @@ class FallingActivity : PracticeActivity() {
     private companion object {
         const val SIDE_WIDTH_DP = 160
         const val PAIRED_MAX_FONT_SCALE = 1.15f
+        const val PAIRED_MIN_TEXT_SP = 10
+        const val PAIRED_MAX_TEXT_SP = 14
+        const val PAIRED_HEIGHT_DP = 48
         const val MESSAGE_LINES = 2
 
         /** Le temps que le clavier finisse de monter avant de mesurer la place. */
