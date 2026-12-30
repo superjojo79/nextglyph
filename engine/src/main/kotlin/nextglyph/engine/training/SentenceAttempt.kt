@@ -87,6 +87,9 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
     var bulkInserted: Boolean = false
         private set
 
+    /** Vrai si moins de la moitié de la phrase est tapée : la mesurer ferait disparaître ses erreurs de la séance. */
+    val incomplete: Boolean get() = FoldedText.of(text).text.trimEnd().length * 2 < expectedText.length
+
     /** Vrai dès la première frappe : le chronomètre tourne. */
     val started: Boolean get() = lastAt != null
 

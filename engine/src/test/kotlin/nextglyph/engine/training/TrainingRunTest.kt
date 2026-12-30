@@ -82,6 +82,21 @@ class TrainingRunTest {
         }
 
         @Test
+        fun `une phrase à peine commencée ne se valide pas, et ses erreurs ne disparaissent pas de la séance`() {
+            val sentences = List(5) { TrainingSentence(it.toLong(), "le chat dort") }
+            val run = TrainingRun(sentences) { now }
+
+            // « x » validé quatre fois donnait ensuite 60 mots/min et 0 % d'erreur.
+            repeat(4) {
+                run.type("x")
+                assertThat(run.validate()).isNull()
+            }
+
+            assertThat(run.position).isZero()
+            assertThat(run.outcomes).isEmpty()
+        }
+
+        @Test
         fun `une séance abandonnée n'a pas de score`() {
             val run = run()
             run.type("un")
@@ -93,6 +108,19 @@ class TrainingRunTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `la moitié de la phrase suffit à la valider, avec les caractères manquants comptés faux`() {
+            val run = TrainingRun(listOf(TrainingSentence(1, "le chat dort"))) { now }
+            run.type("le ch")
+            assertThat(run.attempt.incomplete).isTrue()
+            assertThat(run.validate()).isNull()
+
+            run.attempt.onText("le cha")
+
+            assertThat(run.attempt.incomplete).isFalse()
+            assertThat(run.validate()!!.errors).isEqualTo(6)
+        }
+
         @Test
         fun `recommencer oublie la phrase en cours`() {
             val run = run()

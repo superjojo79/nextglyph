@@ -27,7 +27,7 @@
     <string name="training_field">Copy the sentence here</string>
     <string name="training_validate">Next</string>
     <string name="training_quit">Quit</string>
-    <string name="training_empty">Type the sentence before going on.</string>
+    <string name="training_empty">Type the whole sentence before going on.</string>
     <string name="training_bulk">Text was inserted in one go, so this sentence does not count. Type it again.</string>
     <string name="training_other_layout">The keyboard is not showing the chosen layout: the sentence starts again.</string>
     <string name="training_inactive">The NextGlyph keyboard is not active in this field. Tap the field and type again.</string>

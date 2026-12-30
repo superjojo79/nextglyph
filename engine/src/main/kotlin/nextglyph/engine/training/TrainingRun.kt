@@ -59,9 +59,12 @@ class TrainingRun(val sentences: List<TrainingSentence>, private val clock: () -
     /** Phrases terminées. */
     val outcomes: List<AttemptOutcome> get() = done
 
-    /** Termine la phrase en cours et passe à la suivante ; `null` (rien ne change) si rien n'a été tapé. */
+    /**
+     * Termine la phrase en cours et passe à la suivante ; `null` (rien ne change) si elle est à peine commencée
+     * ([SentenceAttempt.incomplete]) ou si du texte a été inséré en bloc.
+     */
     fun validate(): AttemptOutcome? {
-        if (finished) return null
+        if (finished || attempt.incomplete) return null
         val outcome = attempt.finish() ?: return null
         done += outcome
         attempt = SentenceAttempt(sentence.text, clock)

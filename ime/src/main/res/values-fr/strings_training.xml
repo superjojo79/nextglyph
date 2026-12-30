@@ -27,7 +27,7 @@
     <string name="training_field">Recopiez la phrase ici</string>
     <string name="training_validate">Phrase suivante</string>
     <string name="training_quit">Quitter</string>
-    <string name="training_empty">Tapez la phrase avant de continuer.</string>
+    <string name="training_empty">Tapez la phrase entière avant de continuer.</string>
     <string name="training_bulk">Du texte a été inséré d\'un bloc : la phrase ne compte pas. Recommencez-la en la tapant.</string>
     <string name="training_other_layout">Le clavier n\'affiche pas la disposition choisie : la phrase recommence.</string>
     <string name="training_inactive">Le clavier NextGlyph n\'est pas actif dans ce champ. Touchez le champ et recommencez.</string>
