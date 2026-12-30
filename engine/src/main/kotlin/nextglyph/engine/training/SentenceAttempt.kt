@@ -37,7 +37,7 @@ class CalibrationWord(val expected: String, val taps: List<TrainingTap?>)
 /**
  * Mesure d'une phrase recopiée. Ne garde que des nombres, sauf [words], qui sert à la calibration puis est oublié.
  *
- * @property typedChars caractères du texte final.
+ * @property typedChars caractères du texte final, sans dépasser le texte comparé augmenté de la ponctuation de la phrase.
  * @property durationMs de la première frappe à la dernière modification, chaque intervalle plafonné à 5 s.
  * @property errors caractères faux restés dans le texte, plus ceux qui ont été effacés.
  * @property comparedChars base de la part d'erreurs : caractères attendus, plus les faux effacés.
@@ -63,6 +63,9 @@ class AttemptOutcome(
 class SentenceAttempt(expected: String, private val clock: () -> Long) {
 
     private val expectedText = FoldedText.of(expected).text.trimEnd()
+
+    // Ce que la phrase compte en plus de sa forme comparée : ponctuation, apostrophes, traits d'union.
+    private val punctuation = (expected.trim().length - expectedText.length).coerceAtLeast(0)
 
     /** Dernier texte reçu. */
     var text: String = ""
@@ -183,7 +186,8 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
             if (step.kind != EditKind.MATCH) letterMisses[letter - 'a']++
         }
         return AttemptOutcome(
-            typedChars = text.trim().length,
+            // La ponctuation et les espaces répétées, ignorées par la comparaison, n'ajoutent pas de vitesse.
+            typedChars = minOf(text.trim().length, typed.length + punctuation),
             durationMs = activeMs,
             errors = alignment.distance + corrected,
             comparedChars = expectedText.length + corrected,

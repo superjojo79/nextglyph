@@ -135,6 +135,22 @@ class SentenceAttemptTest {
         }
 
         @Test
+        fun `de la ponctuation ou des espaces répétées n'ajoutent pas de caractères tapés`() {
+            val padded = attempt("Bonjour tout le monde.")
+            padded.type("Bonjour" + ",".repeat(60) + " tout le monde")
+            val spaced = attempt("Bonjour tout le monde.")
+            spaced.type("Bonjour      tout le monde.....")
+            val faithful = attempt("Bonjour tout le monde.")
+            faithful.type("Bonjour, tout le monde.")
+
+            assertThat(padded.finish()!!.errors).isZero()
+            assertThat(padded.finish()!!.typedChars).isEqualTo(22)
+            assertThat(spaced.finish()!!.typedChars).isEqualTo(22)
+            // Une virgule de plus que la phrase : elle n'est pas comptée non plus.
+            assertThat(faithful.finish()!!.typedChars).isEqualTo(22)
+        }
+
+        @Test
         fun `une faute laissée dans le texte est comptée contre la lettre attendue`() {
             val attempt = attempt()
             attempt.type("salit toi")
