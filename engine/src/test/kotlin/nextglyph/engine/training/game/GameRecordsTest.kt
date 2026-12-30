@@ -1,0 +1,213 @@
+package nextglyph.engine.training.game
+
+import nextglyph.engine.training.TrainingDisposition
+import nextglyph.engine.training.TrainingScore
+import nextglyph.engine.training.TrainingSentence
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+class GameRecordsTest {
+
+    private val normal = TrainingDisposition.NORMAL
+    private val alphabetic = TrainingDisposition.EXTREME_ALPHABETIC
+
+    /** Toutes les lettres, en deux phrases. */
+    private val halves = listOf(TrainingSentence(1, "Abcdéfghijklm !"), TrainingSentence(2, "nopqrstuvwxyz"))
+
+    private fun result(vararg wordMs: Int, errors: Int = 0, compared: Int = 20, interrupted: Boolean = false) =
+        RaceResult(wordMs.sum().toLong(), errors, compared, interrupted, wordMs.toList(), TrainingScore(30.0, 0.0))
+
+    private fun GameRecords.race(
+        result: RaceResult,
+        sentence: Long = 7,
+        disposition: TrainingDisposition = normal,
+        language: String = "fr",
+    ) = submit(disposition, language, sentence, result, halves)
+
+    private fun GameRecords.times(sentence: Long = 7, words: Int = 2, disposition: TrainingDisposition = normal, language: String = "fr") =
+        ghost(disposition, language, sentence, words)?.wordMs
+
+    @Nested
+    inner class HappyPath {
+        @Test
+        fun `la première course fait le record, sans fantôme avant elle`() {
+            val records = GameRecords()
+            assertThat(records.times()).isNull()
+
+            val submission = records.race(result(400, 600))
+
+            assertThat(submission.outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
+            assertThat(submission.recordMs).isNull()
+            assertThat(submission.newBadges).containsExactly(Badge.FIRST_RACE, Badge.FLAWLESS)
+            assertThat(records.times()).containsExactly(400, 600)
+            assertThat(records.size).isEqualTo(1)
+        }
+
+        @Test
+        fun `seule une course plus rapide remplace le record, en entier`() {
+            val records = GameRecords()
+            records.race(result(400, 600))
+
+            val slower = records.race(result(100, 901))
+            assertThat(slower.outcome).isEqualTo(RaceOutcome.NOT_BEATEN)
+            assertThat(slower.recordMs).isEqualTo(1_000)
+            assertThat(slower.newBadges).isEmpty()
+            assertThat(records.times()).containsExactly(400, 600)
+
+            val faster = records.race(result(500, 499))
+            assertThat(faster.outcome).isEqualTo(RaceOutcome.RECORD_BEATEN)
+            assertThat(faster.recordMs).isEqualTo(1_000)
+            assertThat(faster.newBadges).containsExactly(Badge.RECORD_BEATEN)
+            assertThat(records.times()).containsExactly(500, 499)
+        }
+
+        @Test
+        fun `un record par phrase, disposition et langue`() {
+            val records = GameRecords()
+            records.race(result(1, 2))
+            records.race(result(3, 4), sentence = 8)
+            records.race(result(5, 6), disposition = alphabetic)
+            records.race(result(7, 8), language = "en")
+
+            assertThat(records.times()).containsExactly(1, 2)
+            assertThat(records.times(sentence = 8)).containsExactly(3, 4)
+            assertThat(records.times(disposition = alphabetic)).containsExactly(5, 6)
+            assertThat(records.times(language = "en")).containsExactly(7, 8)
+        }
+
+        @Test
+        fun `l'état se relit à l'identique, sans trace de l'ordre des courses`() {
+            val records = GameRecords()
+            records.race(result(3, 4), sentence = 9)
+            records.race(result(1, 2), sentence = 8)
+            val other = GameRecords()
+            other.race(result(1, 2), sentence = 8)
+            other.race(result(3, 4), sentence = 9)
+
+            val stored = records.serialize()
+
+            assertThat(stored).isEqualTo("g1;first_race,flawless\nnormal;fr;8;1,2\nnormal;fr;9;3,4").isEqualTo(other.serialize())
+            val read = GameRecords.parse(stored)
+            assertThat(read.serialize()).isEqualTo(stored)
+            assertThat(read.badges).containsExactlyInAnyOrder(Badge.FIRST_RACE, Badge.FLAWLESS)
+        }
+
+        @Test
+        fun `le badge de l'alphabet demande les 26 lettres en records alphabétiques`() {
+            val records = GameRecords()
+
+            assertThat(records.race(result(10), sentence = 1, disposition = alphabetic).newBadges).doesNotContain(Badge.ALPHABET)
+            records.race(result(10), sentence = 2, disposition = normal)
+            records.race(result(10), sentence = 2, disposition = alphabetic, language = "en")
+            assertThat(records.badges).doesNotContain(Badge.ALPHABET)
+
+            assertThat(records.race(result(10), sentence = 2, disposition = alphabetic).newBadges).containsExactly(Badge.ALPHABET)
+        }
+    }
+
+    @Nested
+    inner class ErrorCases {
+        @Test
+        fun `une course interrompue ne crée ni ne bat un record, et n'est pas sans faute`() {
+            val records = GameRecords()
+
+            val first = records.race(result(400, 600, interrupted = true))
+            assertThat(first.outcome).isEqualTo(RaceOutcome.INTERRUPTED)
+            assertThat(first.newBadges).containsExactly(Badge.FIRST_RACE)
+            assertThat(records.times()).isNull()
+
+            records.race(result(400, 600))
+            assertThat(records.race(result(1, 1, interrupted = true)).outcome).isEqualTo(RaceOutcome.INTERRUPTED)
+            assertThat(records.times()).containsExactly(400, 600)
+        }
+
+        @Test
+        fun `trop de corrections ne font pas un record`() {
+            val records = GameRecords()
+
+            val submission = records.race(result(400, 600, errors = 3, compared = 20))
+
+            assertThat(submission.outcome).isEqualTo(RaceOutcome.TOO_MANY_ERRORS)
+            assertThat(submission.newBadges).containsExactly(Badge.FIRST_RACE)
+            assertThat(records.size).isZero()
+        }
+
+        @Test
+        fun `un stockage absent, étranger ou démesuré donne un état vide`() {
+            for (stored in listOf(null, "", "g2;\nnormal;fr;7;1", "g1\nnormal;fr;7;1", "g1;;x\nnormal;fr;7;1")) {
+                assertThat(GameRecords.parse(stored).serialize()).describedAs("$stored").isEqualTo("g1;")
+            }
+            val huge = "g1;flawless\nnormal;fr;7;1\n" + "x".repeat(GameRecords.MAX_CHARS)
+            assertThat(GameRecords.parse(huge).serialize()).isEqualTo("g1;")
+        }
+
+        @Test
+        fun `une ligne abîmée est ignorée, les autres sont gardées`() {
+            val stored = listOf(
+                "g1;flawless,inconnu",
+                "normal;fr;7",
+                "inconnue;fr;7;1",
+                "normal;français;7;1",
+                "normal;fr;0;1",
+                "normal;fr;x;1",
+                "normal;fr;7;",
+                "normal;fr;7;-1",
+                "normal;fr;7;0,0",
+                "normal;fr;7;${Race.MAX_WORD_MS + 1}",
+                "normal;fr;7;${List(Race.MAX_WORDS + 1) { 1 }.joinToString(",")}",
+                "normal;fr;8;0,${Race.MAX_WORD_MS}",
+            ).joinToString("\n")
+
+            assertThat(GameRecords.parse(stored).serialize()).isEqualTo("g1;flawless\nnormal;fr;8;0,${Race.MAX_WORD_MS}")
+        }
+    }
+
+    @Nested
+    inner class BoundaryValues {
+        @Test
+        fun `dix pour cent de corrections sont encore admis`() {
+            assertThat(GameRecords().race(result(10, errors = 2, compared = 20)).outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
+        }
+
+        @Test
+        fun `égaler son record ne le bat pas`() {
+            val records = GameRecords()
+            records.race(result(400, 600))
+
+            assertThat(records.race(result(600, 400)).outcome).isEqualTo(RaceOutcome.NOT_BEATEN)
+        }
+
+        @Test
+        fun `un record d'une phrase qui a changé de nombre de mots est oublié`() {
+            val records = GameRecords()
+            records.race(result(400, 600))
+
+            assertThat(records.times(words = 3)).isNull()
+            assertThat(records.race(result(900, 900, 900)).outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
+        }
+
+        @Test
+        fun `une course sans durée ne laisse pas de record`() {
+            val records = GameRecords()
+
+            records.race(result(0))
+
+            assertThat(records.size).isZero()
+        }
+
+        @Test
+        fun `le stockage est borné`() {
+            val records = GameRecords()
+            for (sentence in 1..GameRecords.MAX_RECORDS) records.race(result(1), sentence = sentence.toLong())
+            records.race(result(2), sentence = 1, language = "nl")
+            // Un record déjà présent se remplace sans rien évincer.
+            records.race(result(2), sentence = 2, language = "nl")
+            records.race(result(1), sentence = 2, language = "nl")
+
+            assertThat(records.size).isEqualTo(GameRecords.MAX_RECORDS)
+            assertThat(records.times(sentence = 2, words = 1, language = "nl")).containsExactly(1)
+            assertThat(records.serialize().length).isLessThan(GameRecords.MAX_CHARS)
+        }
+    }
+}

@@ -104,4 +104,14 @@ public final class ClusterFuzzTargets {
             new StoredStateFuzzTest().new ErrorCases().arbitraryCountersNeverThrow(data);
         }
     }
+
+    /** {@link StoredStateFuzzTest}, records des jeux. */
+    public static final class GameRecords {
+        private GameRecords() {
+        }
+
+        public static void fuzzerTestOneInput(FuzzedDataProvider data) {
+            new StoredStateFuzzTest().new ErrorCases().arbitraryGameRecordsNeverThrow(data);
+        }
+    }
 }
