@@ -643,6 +643,30 @@ pitest {
     excludedClasses.addAll("nextglyph.tools.lm.JudgeAnalysis*", "nextglyph.tools.lm.Counts*", "nextglyph.tools.lm.Measures*")
 }
 
+// Mesure GB1 (issue #81) : variante britannique contre américaine, -PbritishSentences=<N> par groupe (défaut 1 500).
+tasks.register<JavaExec>("analyzeBritish") {
+    group = "data"
+    description = "Mesure GB1 : effet de la variante britannique de l'anglais."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.AnalyzeBritishMainKt")
+    maxHeapSize = "2g"
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("wordlists").get().asFile.path,
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/GB1-results.md").get().asFile.path,
+            providers.gradleProperty("britishSentences").orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    // Outil de mesure hors ligne (rapport GB1), non livré.
+    excludedClasses.addAll("nextglyph.tools.analysis.AnalyzeBritishMainKt*", "nextglyph.tools.analysis.Tally")
+}
 // ---------------------------------------------------------------------------
 // Découpage de PIT en deux lots pour la CI (-PpitShard=analyses|reste), chacun sur sa machine. Sans la propriété,
 // PIT mute tout le module et applique ses seuils. Avec elle, les seuils ne sont pas vérifiés par lot : la CI les

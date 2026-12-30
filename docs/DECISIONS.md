@@ -837,3 +837,11 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle coûte un peu aux textes mélangés.
 
 **Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
+
+## 2026-12-30 — Variante britannique de l'anglais (#81)
+
+**Choix.** `en` reste une seule langue ; la variante ne change que le fichier de lexique (`en-GB.nglx`, APK). Une table `en-GB.variants.tsv`, déduite des listes SCOWL par réécriture de lettres, sert à la fois aux fréquences (occurrences américaines ajoutées à la forme britannique) et à la traduction des modèles de mot suivant et neuronal, appris sur les deux orthographes. Le format des paquets signés ne change pas.
+
+**Alternatives écartées.** Modèles `.ngrm`/`.nglm` britanniques : le corpus britannique est trop mince et l'APK grossirait. Table VarCon complète : absente de l'archive, ce serait une nouvelle source. Ajouter `en-GB.nglx` aux paquets : la liste de fichiers est fermée, les applications déjà installées refuseraient le paquet.
+
+**Conséquence.** L'appariement est partiel (formes sans équivalent écartées des suggestions) et le lexique britannique ne suit pas les mises à jour de dictionnaires.

@@ -88,4 +88,4 @@ Constats sur Android 16 : un `EditText` `numberDecimal` refuse la virgule en `fr
 - **Prototype** : n'implémente pas encore la correction des préfixes connus du §5.5 révisé ; ses valeurs par défaut sont alignées sur la spec.
 - **SCOWL** : mention de données COCA dans son README, à relire avant publication.
 - **TalkBack** : à vérifier sur un appareil ou une image avec TalkBack (exploration, « relâcher pour saisir », annonces) ; l'ordre « lettres probables d'abord » du §13 n'est pas réalisé.
-- **Variante anglaise** (§14) : sans lexique britannique, le réglage n'est pas proposé.
+- **Variante britannique** (#81, livrée le 2026-12-30, `docs/analysis/GB1-anglais-britannique.md`) : à essayer sur appareil (réglage, changement à chaud). Les graphies en `-ize` sont absentes du lexique britannique ; le lexique britannique ne suit pas les paquets de dictionnaires (§10.7) ; `mom` et les autres formes américaines sans équivalent peuvent y être corrigées.
