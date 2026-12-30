@@ -64,3 +64,29 @@ pitest {
     timestampedReports.set(false)
     threads.set(Runtime.getRuntime().availableProcessors())
 }
+
+// ---------------------------------------------------------------------------
+// Découpage de PIT en deux lots pour la CI (-PpitShard=prediction|reste), chacun sur sa machine, comme dans tools.
+// Sans la propriété, PIT mute tout le module et applique ses seuils. Avec elle, les seuils ne sont pas vérifiés par
+// lot : la CI les applique à la somme des deux lots (scripts/check-pitest-shards.sh).
+// Les lots sont équilibrés par temps d'analyse, pas par nombre de classes (« prediction » a moins de la moitié des
+// mutants, mais ils lancent bien plus de tests). Un paquet nouveau tombe dans « reste ».
+// ---------------------------------------------------------------------------
+val pitShard: String? = providers.gradleProperty("pitShard").orNull
+// -P vaut pour tous les modules : « analyses » est le lot propre à tools, ignoré ici.
+if (pitShard != null && pitShard != "analyses") {
+    require(pitShard == "prediction" || pitShard == "reste") { "pitShard doit valoir « prediction » ou « reste » : « $pitShard »." }
+    val shardPackages = listOf(
+        "nextglyph.engine.adapt.*",
+        "nextglyph.engine.glide.*",
+        "nextglyph.engine.predict.*",
+        "nextglyph.engine.training.*",
+    )
+    pitest {
+        // Sans cela, PIT ne lancerait que les tests des paquets du lot.
+        targetTests.set(listOf("nextglyph.engine.*"))
+        if (pitShard == "prediction") targetClasses.set(shardPackages) else excludedClasses.addAll(shardPackages)
+        mutationThreshold.set(0)
+        coverageThreshold.set(0)
+    }
+}

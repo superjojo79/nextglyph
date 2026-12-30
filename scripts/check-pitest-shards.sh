@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Applique les seuils PIT de tools à la somme des lots (tools/build.gradle.kts, -PpitShard).
+# Applique les seuils PIT d'un module (engine ou tools) à la somme de ses lots (build.gradle.kts, -PpitShard).
 # Usage : check-pitest-shards.sh <journal du lot 1> <journal du lot 2>
-# Les seuils sont ceux de tools/build.gradle.kts ; les pourcentages sont tronqués, jamais arrondis au-dessus.
+# Les seuils sont ceux d'engine/build.gradle.kts et de tools/build.gradle.kts ; les pourcentages sont tronqués, jamais arrondis au-dessus.
 set -euo pipefail
 
 MUTATION_THRESHOLD=85
