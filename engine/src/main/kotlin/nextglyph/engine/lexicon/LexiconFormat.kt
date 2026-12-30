@@ -79,7 +79,16 @@ internal object MassCodec {
         return code.coerceIn(0L, MAX_CODE.toLong()).toInt()
     }
 
-    fun decode(code: Int): Double = StrictMath.pow(2.0, code.toDouble() / STEPS_PER_OCTAVE)
+    /** Codes précalculés : 40 octaves (masses jusqu'à 2^40, au-delà de tout lexique du projet), 160 Ko. */
+    const val TABLE_SIZE: Int = 40 * STEPS_PER_OCTAVE
+
+    // La lecture d'un nœud décode la masse de chacun de ses frères : `StrictMath.pow` à chaque fois était le premier
+    // coût d'une frappe (issue #104). La table rend exactement les mêmes valeurs.
+    private val table = DoubleArray(TABLE_SIZE) { power(it) }
+
+    fun decode(code: Int): Double = if (code < TABLE_SIZE) table[code] else power(code)
+
+    private fun power(code: Int): Double = StrictMath.pow(2.0, code.toDouble() / STEPS_PER_OCTAVE)
 }
 
 /** Tampon d'écriture extensible, utilisé par [LexiconBuilder]. */

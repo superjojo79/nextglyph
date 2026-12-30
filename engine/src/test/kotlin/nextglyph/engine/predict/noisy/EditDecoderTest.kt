@@ -11,6 +11,7 @@ import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import kotlin.math.exp
+import kotlin.math.ln
 
 /** Décodeur à canal bruité, fautes de proximité et de structure (issue #104, §10.4 ; mesure NC2). */
 class EditDecoderTest {
@@ -28,8 +29,78 @@ class EditDecoderTest {
     private fun decode(typed: String, shifted: Map<Int, Double> = emptyMap(), maxErrors: Int = 2, config: NoisyConfig = NoisyConfig()) =
         decoder(config).decode(typed, taps(typed, shifted), TapSpatialModel.NONE, maxErrors)!!
 
+    /** Lexique où les lettres extrêmes de l'alphabet s'inversent et se remplacent. */
+    private val edges = LexiconSet(LexiconFixtures.lexicon(listOf("gaz" to 100L, "zoo" to 100L, "chat" to 300L, "chut" to 100L), "fr"))
+
+    private fun atEdges(typed: String, maxErrors: Int = 1) =
+        EditDecoder(edges, tapModel, NoisyConfig()).decode(typed, taps(typed), TapSpatialModel.NONE, maxErrors)!!
+
+    /** Vraisemblance des frappes au centre des touches de [typed] lues comme les lettres de [intended]. */
+    private fun likelihood(typed: String, intended: String) =
+        typed.indices.sumOf { tapModel.logLikelihood(taps(typed)[it], typed[it], intended[it], TapSpatialModel.NONE) }
+
     @Nested
     inner class HappyPath {
+        @Test
+        fun `a et z se remplacent comme les autres lettres, avec la vraisemblance de leur position`() {
+            assertThat(atEdges("gat").single { it.word == "gaz" }.logLikelihood).isCloseTo(likelihood("gat", "gaz"), within(1e-9))
+            assertThat(atEdges("gqz").single { it.word == "gaz" }.logLikelihood).isCloseTo(likelihood("gqz", "gaz"), within(1e-9))
+            assertThat(atEdges("chzt").map { it.word }).contains("chat", "chut")
+        }
+
+        @Test
+        fun `a et z s'inversent comme les autres lettres`() {
+            for ((typed, word) in listOf("gza" to "gaz", "ozo" to "zoo", "caht" to "chat", "chta" to "chat")) {
+                val found = atEdges(typed).single { it.word == word }
+
+                assertThat(found.errors).`as`(typed).isEqualTo(1)
+                assertThat(found.logLikelihood).`as`(typed).isCloseTo(likelihood(typed, typed) + NoisyConfig().transpositionCost, within(1e-9))
+            }
+        }
+
+        @Test
+        fun `deux lettres identiques ne s'inversent pas`() {
+            assertThat(atEdges("zoo").single { it.word == "zoo" }.logLikelihood).isCloseTo(likelihood("zoo", "zoo"), within(1e-9))
+        }
+
+        @Test
+        fun `les chemins vers un même préfixe s'additionnent`() {
+            assertThat(EditDecoder.logSum(0.0, 0.0)).isCloseTo(ln(2.0), within(1e-12))
+        }
+
+        @Test
+        fun `le budget est compté comme par le décodeur d'origine, couches reprises ou non`() {
+            for (typed in listOf("bonjuor", "bonjpur")) {
+                var renounced = 0
+                for (budget in 1..900) {
+                    val config = NoisyConfig(nodeBudget = budget)
+                    val expected = ReferenceEditDecoder(lexicon, tapModel, config).decode(typed, taps(typed), TapSpatialModel.NONE, 2) == null
+                    val fresh = decoder(config)
+                    val resumed = decoder(config).also { it.decode(typed.dropLast(1), taps(typed.dropLast(1)), TapSpatialModel.NONE, 2) }
+
+                    for (decoder in listOf(fresh, resumed, fresh)) {
+                        assertThat(decoder.decode(typed, taps(typed), TapSpatialModel.NONE, 2) == null).`as`("$typed $budget").isEqualTo(expected)
+                    }
+                    if (expected) renounced++
+                }
+                assertThat(renounced).`as`("le seuil est bien encadré").isBetween(1, 899)
+            }
+        }
+
+        @Test
+        fun `une recherche de plus d'un millier d'états garde les mêmes résultats`() {
+            val letters = 'a'..'z'
+            val all = letters.flatMap { a -> letters.flatMap { b -> letters.map { c -> "$a$b$c" to 1L + (a.code + 3 * b.code + 7 * c.code) % 11 } } }
+            val large = LexiconSet(LexiconFixtures.lexicon(all, "fr"))
+            val config = NoisyConfig(beam = 3000, nodeBudget = 2_000_000, cacheLimit = 100_000)
+
+            val result = EditDecoder(large, tapModel, config).decode("abc", taps("abc"), TapSpatialModel.NONE, 1)!!
+            val expected = ReferenceEditDecoder(large, tapModel, config).decode("abc", taps("abc"), TapSpatialModel.NONE, 1)!!
+
+            assertThat(result.size).isGreaterThan(50)
+            assertThat(result.map { it.word }).containsExactlyElementsOf(expected.map { it.word })
+            result.zip(expected).forEach { (a, b) -> assertThat(a.score).isCloseTo(b.score, within(1e-9)) }
+        }
         @Test
         fun `une lettre voisine tapée près de la voulue est corrigée`() {
             val result = decode("bonjpur", mapOf(4 to -0.45))
@@ -117,6 +188,36 @@ class EditDecoderTest {
         }
 
         @Test
+        fun `un signe tapé entre deux lettres n'est pas une frappe en trop`() {
+            assertThat(decode("ch'at").map { it.word }).doesNotContain("chat")
+        }
+
+        @Test
+        fun `un signe tapé ne s'inverse pas avec une lettre`() {
+            assertThat(decode("ce'st", maxErrors = 1).map { it.word }).doesNotContain("c'est")
+        }
+
+        @Test
+        fun `une inversion ne s'ajoute pas à une faute quand une seule est admise`() {
+            assertThat(atEdges("cgta").map { it.word }).doesNotContain("chat")
+            assertThat(atEdges("gza", maxErrors = 0)).isEmpty()
+            assertThat(decode("onjou", maxErrors = 1).map { it.word }).doesNotContain("bonjour")
+        }
+
+        @Test
+        fun `chaque hypothèse est un mot du lexique, de probabilité finie`() {
+            for (typed in listOf("bonjour", "bonjpur", "cest", "chta")) {
+                val result = decode(typed)
+
+                assertThat(result).isNotEmpty().allSatisfy {
+                    assertThat(words.map { w -> w.first }).contains(it.word)
+                    assertThat(it.logPrior).isFinite()
+                    assertThat(it.toString()).contains(it.word, "errors=${it.errors}")
+                }
+            }
+        }
+
+        @Test
         fun `un texte sans aucun mot à portée ne donne rien`() {
             assertThat(decode("zzzzzz")).isEmpty()
         }
@@ -155,6 +256,36 @@ class EditDecoderTest {
             small.decode("bonjour", taps("bonjour"), TapSpatialModel.NONE, 1)
 
             assertThat(small.cacheSize).isLessThanOrEqualTo(3)
+        }
+
+        @Test
+        fun `le cache n'est élagué qu'au-delà de sa limite, aux préfixes encore utiles`() {
+            // « bonjour » lit huit préfixes (de vide à lui-même), « chat » quatre de plus ; seuls ses cinq restent utiles.
+            fun cached(limit: Int): Pair<Int, Int> {
+                val decoder = decoder(NoisyConfig(cacheLimit = limit))
+                fun read(typed: String) = decoder.decode(typed, taps(typed), TapSpatialModel.NONE, 0).let { decoder.cacheSize }
+                return read("bonjour") to read("chat")
+            }
+
+            assertThat(cached(100)).isEqualTo(8 to 12)
+            assertThat(cached(12)).isEqualTo(8 to 12)
+            assertThat(cached(8)).isEqualTo(8 to 5)
+            assertThat(cached(5)).isEqualTo(0 to 5)
+            assertThat(cached(4)).isEqualTo(0 to 0)
+        }
+
+        @Test
+        fun `une inversion impossible ne lit pas le préfixe qu'elle supposerait`() {
+            fun cached(typed: String): Int {
+                val decoder = EditDecoder(LexiconSet(LexiconFixtures.lexicon(listOf("ab" to 1L), "fr")), tapModel, NoisyConfig())
+                decoder.decode(typed, taps(typed), TapSpatialModel.NONE, 1)
+                return decoder.cacheSize
+            }
+
+            // « ax » lit vide, « a » et « ab » ; « xa » seulement vide et « a ». Ni « x » (seconde lettre impossible après le
+            // préfixe), ni « ax » (première lettre impossible après la seconde).
+            assertThat(cached("ax")).isEqualTo(3)
+            assertThat(cached("xa")).isEqualTo(2)
         }
 
         @Test

@@ -52,6 +52,8 @@ class NoisyConfigTest {
             refused { NoisyConfig(beam = 0) }
             refused { NoisyConfig(nodeBudget = 0) }
             refused { NoisyConfig(cacheLimit = 0) }
+            refused { NoisyConfig(extremeSoloThreshold = -0.1) }
+            refused { NoisyConfig(extremeSoloThreshold = 1.1) }
         }
     }
 
@@ -60,7 +62,11 @@ class NoisyConfigTest {
         @Test
         fun `les bornes incluses sont acceptées`() {
             assertThat(NoisyConfig(maxErrors = 0, contextWeight = 0.0, followers = 1, calibrationWords = 1, minLength = 1, maxLength = 1, beam = 1, nodeBudget = 1, cacheLimit = 1).maxErrors).isZero()
+            assertThat(NoisyConfig(extremeSoloThreshold = 0.0).extremeSoloThreshold).isZero()
+            assertThat(NoisyConfig(extremeSoloThreshold = 1.0).extremeSoloThreshold).isEqualTo(1.0)
             assertThat(NoisyConfig(contextWeight = 1.0).contextWeight).isEqualTo(1.0)
+            assertThat(NoisyConfig(judgeWeight = 0.0).judgeWeight).isZero()
+            assertThat(NoisyConfig(judgeWeight = 1.0).judgeWeight).isEqualTo(1.0)
         }
     }
 }

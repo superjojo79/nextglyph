@@ -10,6 +10,9 @@ import nextglyph.engine.ngram.NgramModel
 import nextglyph.engine.predict.Prediction
 import nextglyph.engine.predict.PredictionSettings
 import nextglyph.engine.predict.Predictor
+import nextglyph.engine.predict.SpaceCase
+import nextglyph.engine.predict.TypedTap
+import nextglyph.engine.predict.WordTaps
 import nextglyph.engine.profile.AndroidInputConstants as C
 import nextglyph.engine.profile.InputProfileResolver
 import org.assertj.core.api.Assertions.assertThat
@@ -166,6 +169,19 @@ class InputSessionBritishTest {
             uk.type("my $typed ")
 
             assertThat(uk.text).isEqualTo("my $expected ")
+        }
+
+        @ParameterizedTest
+        @CsvSource("organizr,organise", "organizatiom,organisation", "realizr,realise")
+        fun `avec les positions des frappes, le décodeur laisse au moteur un z voulu`(typed: String, expected: String) {
+            val set = LexiconSet(listOf(LexiconFixtures.lexicon(british, "en")), accepted = accepted)
+            val predictor = Predictor(mapOf("en" to set), KeyboardLayouts.QWERTY)
+            val taps = WordTaps(typed.map { TypedTap(it, 0.0, 0.0) })
+
+            val result = predictor.predict(typed, predictor.initialLanguageState("en"), PredictionSettings(), taps)
+
+            assertThat(result.case).isEqualTo(SpaceCase.DOMINANT)
+            assertThat(result.inserted).isEqualTo(expected)
         }
 
         @Test

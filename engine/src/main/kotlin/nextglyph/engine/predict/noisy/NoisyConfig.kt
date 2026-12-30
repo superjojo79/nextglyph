@@ -7,6 +7,10 @@ import kotlin.math.ln
  * (`docs/analysis/NC2-fautes-structure-modele-extreme.md`).
  *
  * @property enabled décodeur actif ; sinon le moteur décide seul, comme avant #104.
+ * @property extreme décodeur consulté aussi pour les frappes du mode extrême (§5.15) ; il ne l'est pas sans [enabled].
+ * @property extremeSoloThreshold en mode extrême, probabilité a posteriori minimale pour que le décodeur corrige vers un
+ *   mot que le moteur ne propose pas (le seuil de la prudence s'applique aussi) ; `null` : jamais (mesure NC4). Vers
+ *   le mot que le moteur propose aussi, le seuil de la prudence suffit.
  * @property maxErrors fautes au plus entre le texte tapé et le mot corrigé (NC2 : 2).
  * @property sigma écart-type des frappes, en largeurs de touche (NC2 : 0,30).
  * @property omissionCost coût (log) d'une lettre sautée ; [insertionCost] d'une frappe en trop ; [transpositionCost]
@@ -22,6 +26,8 @@ import kotlin.math.ln
  */
 data class NoisyConfig(
     val enabled: Boolean = true,
+    val extreme: Boolean = true,
+    val extremeSoloThreshold: Double? = null,
     val maxErrors: Int = 2,
     val sigma: Double = 0.30,
     val omissionCost: Double = ln(0.008),
@@ -40,6 +46,7 @@ data class NoisyConfig(
 ) {
     init {
         require(maxErrors >= 0) { "maxErrors ne peut pas être négatif ($maxErrors)." }
+        require(extremeSoloThreshold == null || extremeSoloThreshold in 0.0..1.0) { "extremeSoloThreshold doit être dans [0, 1] ($extremeSoloThreshold)." }
         require(sigma > 0.0 && sigma.isFinite()) { "sigma doit être strictement positif ($sigma)." }
         require(omissionCost < 0.0 && insertionCost < 0.0 && transpositionCost < 0.0) { "Les coûts sont des logarithmes de probabilités (< 0)." }
         require(oovPrior > 0.0 && oovPrior < 1.0) { "oovPrior doit être dans ]0 ; 1[ ($oovPrior)." }

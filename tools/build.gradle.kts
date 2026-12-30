@@ -366,6 +366,62 @@ pitest {
     excludedClasses.add("nextglyph.tools.analysis.nc2.AnalyzeNc2MainKt")
 }
 
+// Coût par frappe du prédicteur, sans et avec la correction automatique sûre (issue #104) ;
+// écrit build/analysis/cost-results.md. Mots mesurés par langue (défaut 500) : -PcostWords=<N>.
+tasks.register<JavaExec>("analyzeCost") {
+    group = "data"
+    description = "Coût par frappe du prédicteur, sans et avec le décodeur à canal bruité."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.cost.AnalyzeCostMainKt")
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/cost-results.md").get().asFile.path,
+            providers.gradleProperty("costWords").orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.cost.AnalyzeCostMainKt")
+}
+
+// Correction sûre en mode extrême, avant et après (issue #104, NC4) ; écrit build/analysis/NC4-mode-extreme.md.
+// Phrases par langue : -Pnc4Sentences=<N> (défaut 250), phrases à mot hors lexique en plus : -Pnc4Unknown=<N> (150),
+// graine du tirage des phrases et des frappes : -Pnc4Seed=<N> (104). Règles écartées : -Pnc4SoloThreshold=<0..1>,
+// seuil à partir duquel le décodeur corrige seul (par défaut « accord » : le moteur doit proposer le même mot).
+tasks.register<JavaExec>("analyzeExtremeCorrection") {
+    group = "data"
+    description = "Correction sûre en mode extrême : fautes corrigées, corrections fausses, mots abîmés, avant et après."
+    dependsOn("buildLexicons")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("nextglyph.tools.analysis.nc4.AnalyzeNc4MainKt")
+    maxHeapSize = "2g"
+    val sentences = providers.gradleProperty("nc4Sentences")
+    val unknown = providers.gradleProperty("nc4Unknown")
+    val seed = providers.gradleProperty("nc4Seed")
+    val threshold = providers.gradleProperty("nc4SoloThreshold")
+    args(
+        listOfNotNull(
+            layout.buildDirectory.dir("corpus").get().asFile.path,
+            layout.buildDirectory.dir("lexicons").get().asFile.path,
+            layout.buildDirectory.file("analysis/NC4-mode-extreme.md").get().asFile.path,
+            sentences.orNull ?: (unknown.orNull ?: seed.orNull ?: threshold.orNull)?.let { "250" },
+            unknown.orNull ?: (seed.orNull ?: threshold.orNull)?.let { "150" },
+            seed.orNull ?: threshold.orNull?.let { "104" },
+            threshold.orNull,
+        ),
+    )
+    outputs.upToDateWhen { false }
+}
+
+pitest {
+    excludedClasses.add("nextglyph.tools.analysis.nc4.AnalyzeNc4MainKt")
+}
+
 // Analyse M55 : contexte de la correction (issue #55), formes confondues décidées par le mot précédent ; écrit
 // build/analysis/M55-context-results.md. Phrases par langue (défaut 20 000) : -PcontextSentences=<N>.
 tasks.register<JavaExec>("analyzeContext") {
