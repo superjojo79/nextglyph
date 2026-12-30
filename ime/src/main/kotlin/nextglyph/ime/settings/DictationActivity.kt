@@ -25,6 +25,7 @@ import nextglyph.engine.training.game.DictationVerdict
 import nextglyph.engine.training.game.DictationWords
 import nextglyph.engine.training.game.Narrator
 import nextglyph.engine.training.game.NarratorState
+import nextglyph.engine.training.game.PlayedLetters
 import nextglyph.ime.R
 import nextglyph.ime.SystemLocales
 import kotlin.random.Random
@@ -36,7 +37,7 @@ import kotlin.random.Random
  */
 class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
-    private class Retained(val session: DictationSession?, val result: String?, val feedback: String, val played: LayoutKind?)
+    private class Retained(val session: DictationSession?, val result: String?, val feedback: String, val played: PlayedLetters)
 
     private var disposition = TrainingDisposition.NORMAL
     private var language = ""
@@ -49,7 +50,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private var feedback = ""
 
     /** Ordre des lettres affiché à la première frappe de la séance : le score est rangé sous lui. */
-    private var played: LayoutKind? = null
+    private var played = PlayedLetters()
 
     /** Ce que le dernier affichage du choix montrait ([state]). */
     private var shownState = ""
@@ -108,7 +109,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         session = retained?.session
         result = retained?.result
         feedback = retained?.feedback.orEmpty()
-        played = retained?.played
+        played = retained?.played ?: PlayedLetters()
         render()
     }
 
@@ -351,7 +352,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         session = DictationSession(items, clock)
         result = null
         feedback = ""
-        played = null
+        played.reset()
         render()
         scroll.scrollTo(0, 0)
         speakNewWord()
@@ -403,8 +404,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
     private fun onTyped(current: DictationSession, typed: String): Int? {
         consumed = false
-        val shown = letters()
-        if (typed.isNotEmpty() && shown != (played ?: shown.also { played = it })) {
+        if (typed.isNotEmpty() && !played.accept(letters())) {
             // Hors du suivi du champ, que l'arrêt retire de l'écran.
             scroll.post {
                 if (session === current) {
@@ -468,7 +468,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private fun finishSession(current: DictationSession) {
         // Relus ici : ils ont pu être effacés pendant la séance.
         val scores = services.dictationScores()
-        val submission = scores.submit(disposition, played ?: letters(), language, current)
+        val submission = scores.submit(disposition, played.value ?: letters(), language, current)
         services.saveDictationScores(scores)
         result = summary(current, submission)
         quit()
