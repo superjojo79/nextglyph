@@ -24,6 +24,7 @@ import nextglyph.engine.input.TextUnits
 import nextglyph.engine.input.WordDeletion
 import nextglyph.engine.layout.Key
 import nextglyph.engine.layout.KeyKind
+import nextglyph.engine.layout.KeyboardLayout
 import nextglyph.engine.lexicon.Distribution
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.ngram.NextWordContext
@@ -183,6 +184,14 @@ class InputSession(
 
     // Frappes du mot en cours (issue #53) : en mémoire seulement, transmises à la seule prédiction.
     private val wordTaps = ArrayList<TypedTap?>()
+
+    // Disposition du mode extrême (§5.15) et son modèle spatial pour les frappes de [wordTaps] ; `null` : disposition
+    // normale. Les positions de deux dispositions ne se mélangent jamais dans un mot.
+    private var tapSurface: KeyboardLayout? = null
+    private var surfaceSpatial: TapSpatialModel = TapSpatialModel.NONE
+
+    /** Disposition du mode extrême des frappes gardées (pour les tests). */
+    internal val tapsSurface: KeyboardLayout? get() = tapSurface
     private var editState = EditState.INITIAL
     private var undo: PendingUndo? = null
 
@@ -367,6 +376,8 @@ class InputSession(
         awaitsGlide = false
         learning?.onWordAbandoned()
         forgetHeat()
+        // Le curseur est parti ailleurs : les positions du mode extrême du mot quitté ne valent plus.
+        if (tapSurface != null) clearTaps()
         cursor = if (selStart >= 0 && selEnd >= 0) minOf(selStart, selEnd) else UNKNOWN
         selectionLength = if (cursor == UNKNOWN) 0 else abs(selEnd - selStart)
         if (composing.isNotEmpty()) {
@@ -460,9 +471,15 @@ class InputSession(
         extremeTap = null
         learning?.onLetter(letter, offset, field.prediction)
         extreme?.let { learning?.onExtremeTap(it.cells, it.x, it.y, it.decoded, it.informative) }
-        if (composing.isEmpty()) wordTaps.clear()
-        addTap(letter, offset)
-        trackLetter(letter, offset ?: extreme?.let { it.cells.offsetOf(it.decoded, it.x, it.y) })
+        if (composing.isEmpty()) clearTaps()
+        val extremeOffset = extreme?.let { it.cells.offsetOf(it.decoded, it.x, it.y) }
+        if (extremeOffset != null) {
+            useSurface(extreme.cells.layout, learning?.extremeModel ?: TapSpatialModel.NONE)
+        } else if (offset != null) {
+            useSurface(null, TapSpatialModel.NONE)
+        }
+        addTap(letter, offset ?: extremeOffset)
+        trackLetter(letter, offset ?: extremeOffset)
         batch { typeIntoWord(text) }
         if (composing == text) {
             // Première lettre d'un mot : d'où vient sa majuscule.
@@ -612,7 +629,7 @@ class InputSession(
         val trail = if (word.last() in JOINERS) "" else " "
         forgetUndo()
         shortcutUndo = null
-        wordTaps.clear()
+        clearTaps()
         endedWord = ""
         endedTaps.clear()
         forgetHeat()
@@ -788,6 +805,7 @@ class InputSession(
         learning?.onWordAbandoned()
         forgetHeat()
         free.endWord()
+        clearTaps()
         if (!field.readsText) {
             target.sendBackspaceKey()
             cursor = UNKNOWN
@@ -1185,7 +1203,11 @@ class InputSession(
         if (!next.isNullOrEmpty() && next[0].isLetterOrDigit()) return
         target.setComposingRegion(cursor - word.length, cursor)
         composing = word
-        if (wordTaps.isEmpty() && word == endedWord) wordTaps.addAll(endedTaps)
+        if (wordTaps.isEmpty() && word == endedWord) {
+            wordTaps.addAll(endedTaps)
+            tapSurface = endedSurface
+            surfaceSpatial = endedSpatial
+        }
     }
 
     private fun commit(text: String) {
@@ -1241,10 +1263,15 @@ class InputSession(
     /** Frappes du dernier mot terminé : un mot rouvert par ⌫ est jugé comme à sa première validation (§10.4). */
     private var endedWord = ""
     private val endedTaps = ArrayList<TypedTap?>()
+    private var endedSurface: KeyboardLayout? = null
+    private var endedSpatial: TapSpatialModel = TapSpatialModel.NONE
 
     private fun forgetTyped() {
         endedWord = ""
         endedTaps.clear()
+        endedSurface = null
+        endedSpatial = TapSpatialModel.NONE
+        clearTaps()
         predictors?.forget()
     }
 
@@ -1262,9 +1289,28 @@ class InputSession(
         while (wordTaps.size > MAX_TAPS) wordTaps.removeAt(0)
     }
 
-    /** Frappes du mot en cours avec le modèle spatial appris, ou `null` sans frappe. */
-    private fun currentTaps(): WordTaps? =
-        if (wordTaps.isEmpty()) null else WordTaps(ArrayList(wordTaps), learning?.data?.spatial ?: TapSpatialModel.NONE)
+    private fun clearTaps() {
+        wordTaps.clear()
+        tapSurface = null
+        surfaceSpatial = TapSpatialModel.NONE
+    }
+
+    /**
+     * La frappe qui vient a été faite sur [surface] (`null` : disposition normale) : si les précédentes du mot venaient
+     * d'une autre disposition, leurs positions sont oubliées.
+     */
+    private fun useSurface(surface: KeyboardLayout?, spatial: TapSpatialModel) {
+        if (surface !== tapSurface) wordTaps.fill(null)
+        tapSurface = surface
+        surfaceSpatial = spatial
+    }
+
+    /** Frappes du mot en cours avec le modèle spatial appris de leur disposition, ou `null` sans frappe. */
+    private fun currentTaps(): WordTaps? = when {
+        wordTaps.isEmpty() -> null
+        tapSurface == null -> WordTaps(ArrayList(wordTaps), learning?.data?.spatial ?: TapSpatialModel.NONE)
+        else -> WordTaps(ArrayList(wordTaps), surfaceSpatial, tapSurface)
+    }
 
     /** Prédicteur du niveau de contexte des contacts (§6.3) pour le texte [before]. */
     private fun predictorFor(before: CharSequence?): Predictor? {
@@ -1306,10 +1352,12 @@ class InputSession(
     }
 
     private fun refresh() {
+        // Le mot libre `✦` n'est jamais corrigé, même rouvert après sa validation : ses positions ne sont pas gardées.
+        if (free.mode == FreeMode.WORD) wordTaps.fill(null)
         state = if (!field.readsText) {
             offeredShortcut = null
             prediction = null
-            wordTaps.clear()
+            clearTaps()
             KeyboardState(shortcutsOrEmpty(), null, null, manualShift, null, languageVersion)
         } else {
             val before = target.textBeforeCursor(LOOKBACK)
@@ -1323,8 +1371,10 @@ class InputSession(
                     endedWord = previousWord
                     endedTaps.clear()
                     endedTaps.addAll(wordTaps)
+                    endedSurface = tapSurface
+                    endedSpatial = surfaceSpatial
                 }
-                wordTaps.clear()
+                clearTaps()
             }
             val shift = if (before == null) manualShift else AutoCapitalization.shiftFor(before, field.textProfile, field.capsMode, manualShift)
             val prefix = if (field.adaptation && lang != null) WordPrefix.of(before, selectionLength, elisionLanguage()) else null

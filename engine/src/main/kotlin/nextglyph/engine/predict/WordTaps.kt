@@ -1,6 +1,7 @@
 package nextglyph.engine.predict
 
 import nextglyph.engine.adapt.TapSpatialModel
+import nextglyph.engine.layout.KeyboardLayout
 
 /**
  * Frappe d'une lettre du mot en cours : lettre décodée (`a`–`z`) et position par rapport au centre de
@@ -13,8 +14,12 @@ data class TypedTap(val letter: Char, val dx: Double, val dy: Double)
  * Frappes du mot en cours (une entrée par caractère tapé, `null` si la position est inconnue :
  * apostrophe, trait d'union, lettre sans position) et modèle spatial appris. En mémoire seulement :
  * jamais enregistré ni transmis ailleurs qu'à [Predictor.predict].
+ *
+ * [surface] : disposition du mode extrême affichée quand les frappes ont été faites (§5.15), [spatial] étant alors le
+ * modèle spatial extrême de cette disposition ; `null` sur la disposition normale du prédicteur. Des frappes extrêmes
+ * ne servent qu'à la correction automatique sûre : la lettre décodée y dépend des lettres actives, le moteur les ignore.
  */
-class WordTaps(val taps: List<TypedTap?>, val spatial: TapSpatialModel = TapSpatialModel.NONE) {
+class WordTaps(val taps: List<TypedTap?>, val spatial: TapSpatialModel = TapSpatialModel.NONE, val surface: KeyboardLayout? = null) {
 
     /**
      * Les `key.length` dernières entrées si elles s'alignent sur [key] (au moins autant d'entrées que de
