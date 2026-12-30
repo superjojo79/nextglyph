@@ -25,6 +25,7 @@ import nextglyph.engine.layout.LayoutKind
 import nextglyph.engine.stats.KeyHeatmap
 import nextglyph.ime.AppServices
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import nextglyph.ime.settings.KeyboardSettings.Companion.storedName
 import nextglyph.ime.view.HeatmapDescriptions
 import nextglyph.ime.view.HeatmapMode
@@ -76,7 +77,7 @@ class HeatmapActivity : Activity() {
         val settings = services.settings
         mode = HeatmapMode.fromStored(local.getString(KEY_MODE, null))
         surface = HeatmapSurface.fromStored(local.getString(KEY_SURFACE, null))
-        val defaultLayout = settings.layoutFor(resources.configuration.locales[0].language)
+        val defaultLayout = settings.layoutFor(SystemLocales.primary(this)?.language)
         val bothLanguages = settings.languages.size > 1
         layout = if (bothLanguages) LayoutKind.entries.firstOrNull { storedName(it) == local.getString(KEY_LAYOUT, null) } ?: defaultLayout else defaultLayout
 

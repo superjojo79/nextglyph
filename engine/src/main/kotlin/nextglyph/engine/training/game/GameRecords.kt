@@ -7,6 +7,12 @@ import nextglyph.engine.training.TrainingSentence
 import java.util.TreeMap
 import java.util.zip.CRC32
 
+private const val NO_LETTERS = "-"
+
+/** Ordre des lettres tel qu'il entre dans la clé d'un record : la grille alphabétique n'en a pas. */
+internal fun storedLetters(disposition: TrainingDisposition, letters: LayoutKind): String =
+    if (disposition == TrainingDisposition.EXTREME_ALPHABETIC) NO_LETTERS else letters.name
+
 /** Badges locaux, peu nombreux : aucun ne demande de date, de série ni de compte. */
 enum class Badge(val storedName: String) {
     /** Une course terminée. */
@@ -154,9 +160,6 @@ class GameRecords {
     private fun key(disposition: TrainingDisposition, letters: LayoutKind, language: String, sentence: Long): String =
         "${disposition.storedName};${storedLetters(disposition, letters)};$language;$sentence"
 
-    private fun storedLetters(disposition: TrainingDisposition, letters: LayoutKind): String =
-        if (disposition == TrainingDisposition.EXTREME_ALPHABETIC) NO_LETTERS else letters.name
-
     companion object {
         /** Part de corrections au-delà de laquelle une course ne vaut pas un record. */
         const val MAX_ERROR_RATE = 0.10
@@ -168,7 +171,6 @@ class GameRecords {
         const val MAX_CHARS = 2_500_000
 
         private const val VERSION = "g1"
-        private const val NO_LETTERS = "-"
         private const val LETTERS = 26
         private const val HEX = 16
         private const val MAX_PRINT = 0xFFFF_FFFFL

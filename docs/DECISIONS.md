@@ -936,3 +936,37 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 **Limites.** Le plafond des paires dépend du bassin filtré, pas de la sélection ; la rareté est mesurée sur la présence dans le bassin, pas dans la langue en général. Les filtres de mots interdits sont imparfaits par nature (formes fléchies manquantes) ; la relecture manuelle corrige ce qui passe entre les mailles, au prix d'une itération à chaque ajout de mot.
 
 **Alternatives écartées.** Tirage aléatoire pondéré (couverture des 10 premières phrases non garantie) ; sélection par programmation linéaire (dépendance nouvelle interdite, gain marginal) ; phrases synthétiques (hors licence Tatoeba, moins naturelles).
+
+## 2026-12-30 — « Mots qui tombent » : partie courte, une seule allure, peu de données (#109)
+
+- **Mots des phrases du projet**, déjà relues : ni dictionnaire personnel, ni contacts, ni nouvelle liste à filtrer. Apostrophes, traits d'union, chiffres et noms propres reconnaissables sont écartés pour que « les lettres à taper » soient sans ambiguïté.
+- **Premières lettres distinctes** à l'écran : la première frappe désigne la cible, sans choix à faire ni curseur.
+- **Rareté** : poids d'un mot = moyenne de la racine de (lettres du lot / occurrences de la lettre). La racine évite que trois mots en w ou k reviennent sans cesse ; les huit derniers mots sont évités.
+- **Une seule allure pour tous les mots** : deux mots ne se rattrapent pas, et l'adaptation reste douce (+0,04 par réussite, −0,15 par mot manqué, bornes 0,7 à 1,5). Écarté : une vitesse par mot.
+- **Validation automatique** dès la dernière lettre ; l'espace sert à abandonner un mot entamé. Plusieurs lettres d'un coup sont refusées, comme à l'entraînement.
+- **Pas de temps réel dans le moteur** : pas de temps injecté, plafonné à 100 ms, et graine injectée. Une application figée ou un écran éteint ne coûte pas de vie.
+- **Sans chute** quand les animations sont coupées ou sous TalkBack, plutôt qu'un délai à tenir : pas de score gardé, faute de pouvoir le comparer.
+- **Vitesse non mémorisée** (lente par défaut) : une donnée de moins ; elle survit à la rotation.
+- **Stockage** : un entier par disposition, langue et vitesse, et les badges ; ni mot, ni temps, ni date, ni historique. Même fichier que l'entraînement, donc déjà effacé avec les données apprises.
+- **Paysage** : compteurs sous les boutons dans la colonne latérale, pour que « Pause » et « Quitter » restent au-dessus du clavier.
+
+## 2026-12-30 — « Mots qui tombent » : corrections de revue (#109)
+
+- **Langue du système** lue par `SystemLocales` seulement. Depuis Android 13, `Resources.getSystem()` peut porter la langue d'application et changer pendant la vie du processus : disposition affichée et clé des scores pouvaient différer. Les scores sont rangés sous la disposition que le service publie.
+- **Décompte** : les lettres y sont ignorées. Sinon, enchaîner pause et reprise permettait de finir une partie sans qu'aucun mot ne tombe.
+- **Après un mot visé manqué** : saisie ignorée 400 ms de temps de jeu, avec un message. Écarté : attendre une espace, que le jeu ne demande pas.
+- **Frappe suivant un mot détruit** : le clavier compose encore ce mot tant que la position du curseur ne lui est pas revenue. Le moteur retire ce préfixe plutôt que de redémarrer la saisie (asynchrone aussi, et qui remettrait le clavier à zéro). Constaté à la lecture du code, non reproduit sur appareil.
+- **Place** : sous 2,4 lignes visibles, passage sans chute plutôt que blocage du paysage ou défilement. Les mots en trop sont retirés et décomptés, pour que la partie garde 20 mots.
+
+## 2026-12-30 — « Mots qui tombent » : seconde revue (#109)
+
+- **Paysage** : une seule ligne réservée aux messages, et le manque de place est mesuré jusqu'au champ. À 100 % sur l'émulateur, la chute et le score passent ; à 200 %, repli sans chute. « Pause » et « Quitter » côte à côte, sinon « Manqué : … » passe sous le clavier.
+- **Pause** : mots masqués. « En pause » les recouvrait quand la surface est basse, et une pause longue permettait de les lire.
+- **Rotation** : la partie n'est pas perdue d'office ; l'avertissement précède « Reprendre », et revenir en portrait conserve le score.
+- **Locale du système** : suivie en entier (`SystemLocaleTracker`), au même endroit pour le changement de configuration et l'ouverture d'un champ. L'espagnol et le néerlandais ne deviennent jamais la langue de départ par la seule langue du système (règle existante de `LexiconLanguage.choose`), inchangé ici.
+- **« Bats ton record »** : même règle que le jeu (`PlayedLetters`).
+
+## 2026-12-30 — Langues du système : une seule voie (#109, fusion de #81)
+
+- `followSystemLocale()` compare toute la liste des langues du système, et non la seule première : la variante anglaise suit la première locale anglaise, qui peut être secondaire.
+- Les lectures de #81 (`englishVariant()`, `englishVariantChoice()`) passent par `SystemLocales` ; `Resources.getSystem()` peut porter la langue d'application depuis Android 13.

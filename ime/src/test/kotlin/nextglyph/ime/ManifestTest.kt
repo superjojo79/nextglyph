@@ -137,7 +137,7 @@ class ManifestTest {
         fun `le panel des champs de test est dans les variantes debug`() {
             for (variant in listOf("fdroidDebug", "playDebug")) {
                 assertThat(activitiesOf(mergedManifest(variant))).`as`(variant)
-                    .contains(fieldTests, "nextglyph.ime.debug.ShowcaseActivity", "nextglyph.ime.settings.SettingsActivity", "nextglyph.ime.settings.HeatmapActivity", "nextglyph.ime.settings.TrainingActivity", "nextglyph.ime.settings.RaceActivity")
+                    .contains(fieldTests, "nextglyph.ime.debug.ShowcaseActivity", "nextglyph.ime.settings.SettingsActivity", "nextglyph.ime.settings.HeatmapActivity", "nextglyph.ime.settings.TrainingActivity", "nextglyph.ime.settings.RaceActivity", "nextglyph.ime.settings.FallingActivity")
             }
         }
 
@@ -151,6 +151,7 @@ class ManifestTest {
                     "nextglyph.ime.settings.HeatmapActivity",
                     "nextglyph.ime.settings.TrainingActivity",
                     "nextglyph.ime.settings.RaceActivity",
+                    "nextglyph.ime.settings.FallingActivity",
                 )
                 assertThat(activitiesOf(release)).`as`(variant).noneMatch { it.contains(".debug.") }
             }

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- “Falling words” game (issue #109). -->
+    <string name="falling_open">Falling words</string>
+    <string name="falling_title">Falling words</string>
+    <string name="falling_intro">Type each word before it reaches the bottom. Words: %1$d. Lives: three. The fall speeds up gently as you succeed. A space erases the word you started; “Quit” abandons without keeping a score.</string>
+    <string name="falling_intro_still">Animations are off or TalkBack is on: words do not fall. Words: %1$d, one at a time, with no time limit and no saved score. A space erases the word you started.</string>
+    <string name="falling_speed">Speed</string>
+    <string name="falling_speed_slow">Slow</string>
+    <string name="falling_speed_normal">Normal</string>
+    <string name="falling_speed_fast">Fast</string>
+    <string name="falling_best">Best score: %1$d.</string>
+    <string name="falling_no_best">No score yet for this choice.</string>
+    <string name="falling_privacy">Kept on this device: your best score per layout, language and speed, and your badges. No typed word, no time, no date, no history. “Clear learned data” deletes all of it. Game typing never tunes the keyboard.</string>
+    <string name="falling_counters">Lives: %1$d · Points: %2$d · Word %3$d of %4$d</string>
+    <string name="falling_counters_still">Word %1$d of %2$d</string>
+    <string name="falling_missed">Missed: %1$s</string>
+    <string name="falling_skipped">Skipped: %1$s</string>
+    <string name="falling_field">Type the word here</string>
+    <string name="falling_pause">Pause</string>
+    <string name="falling_resume">Resume</string>
+    <string name="falling_paused">Paused</string>
+    <string name="falling_skip">Skip this word</string>
+    <string name="falling_unknown">No word starts like that: erase it.</string>
+    <string name="falling_bulk">Several letters arrived at once: type the word letter by letter.</string>
+    <string name="falling_wait">Paused: tap “Resume”.</string>
+    <string name="falling_other_layout">The keyboard is not showing the chosen layout.</string>
+    <string name="falling_mode_changed">The game stopped: animations or TalkBack changed.</string>
+    <string name="falling_over_completed">Game finished.</string>
+    <string name="falling_over_lost">No lives left: game over.</string>
+    <string name="falling_result">Words destroyed: %1$d. Score: %2$d.</string>
+    <string name="falling_result_still">Words typed: %1$d. Words skipped: %2$d.</string>
+    <string name="falling_new_best">Best score beaten (was %1$d).</string>
+    <string name="falling_first_best">First score saved for this choice.</string>
+    <string name="falling_badge_first">First game</string>
+    <string name="falling_badge_flawless">Every word, none missed</string>
+    <string name="falling_badge_grid">A game finished on the alphabetic grid</string>
+    <string name="falling_too_early">Wait for the countdown to end.</string>
+    <string name="falling_too_late">The word you were typing is gone: start again.</string>
+    <string name="falling_cramped">Not enough room on screen: words no longer fall, and no score is saved.</string>
+    <string name="falling_cramped_on_resume">Not enough room here: resuming would stop the falling, with no score. In landscape, go back to portrait.</string>
+    <string name="falling_keyboard_hidden">The on-screen keyboard is hidden: show it to start (with a physical keyboard, turn on \"Show on-screen keyboard\").</string>
+    <string name="falling_layout_changed">The keyboard layout changed: game stopped, no score.</string>
+</resources>

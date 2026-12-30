@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -41,6 +40,7 @@ import nextglyph.engine.predict.PredictionConfig
 import nextglyph.engine.predict.Prudence
 import nextglyph.ime.AppServices
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import nextglyph.ime.contacts.ContactsSource
 import nextglyph.ime.dictionary.DictionaryDownloader
 import nextglyph.ime.dictionary.DictionaryMessages
@@ -471,8 +471,7 @@ class SettingsActivity : Activity() {
     /** « Variante anglaise » (§10.6, issue #81), affichée quand l'anglais est actif. */
     private fun englishVariantChoice(root: LinearLayout, current: KeyboardSettings) {
         val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val locales = Resources.getSystem().configuration.locales
-        val selected = current.englishVariantFor(List(locales.size()) { locales.get(it).toLanguageTag() })
+        val selected = current.englishVariantFor(SystemLocales.tags(this))
         choice(
             block, R.string.pref_english_variant, R.string.pref_english_variant_summary, R.string.pref_english_variant_info,
             KeyboardSettings.KEY_ENGLISH_VARIANT, selected.code,

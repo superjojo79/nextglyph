@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -149,6 +148,8 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Mémoire volatile du séparateur décimal accepté par chaque champ (§8.1). */
     private var decimalPolicy = DecimalSeparatorPolicy()
+    private var decimalPreferred = ','
+    private var systemLocales = SystemLocaleTracker()
 
     // Champ courant : clavier, comportement de la session et clé (paquet + id) pour le séparateur décimal.
     private var fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind)
@@ -189,7 +190,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private val contactsListener = ContactsRepository.Listener { _ -> rebuildPredictors() }
 
     /** Locale du système, non celle de l'interface (§14) : disposition, langue de départ et séparateur décimal en dépendent. */
-    private fun systemLocale() = Resources.getSystem().configuration.locales.get(0)
+    private fun systemLocale() = SystemLocales.primary(this)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -199,9 +200,13 @@ class NextglyphInputMethodService : InputMethodService() {
         super.onCreate()
         services = AppServices.get(this)
         val locale = systemLocale()
-        decimalPolicy = DecimalSeparatorPolicy(DecimalSeparators.preferred(locale))
+        decimalPreferred = DecimalSeparators.preferred(locale)
+        decimalPolicy = DecimalSeparatorPolicy(decimalPreferred)
+        systemLocales = SystemLocaleTracker(SystemLocales.tags(this))
         settings = services.settings
         layoutKind = settings.layoutFor(locale?.language)
+        // Publiée dès maintenant : les jeux rangent leurs scores sous la disposition affichée, avant même un premier champ.
+        services.trainingLayout = layoutKind
         fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind, textRowHeightDp = settings.rowHeightDp.toFloat(), wideSpace = wideSpace(), extreme = extremeKind())
         session.setEditConfig(settings.editConfig)
         session.onStateChanged = { state ->
@@ -259,10 +264,8 @@ class NextglyphInputMethodService : InputMethodService() {
     }
 
     /** Variante anglaise effective de [of] : réglage, sinon locales du système (issue #81). */
-    private fun englishVariant(of: KeyboardSettings = settings): EnglishVariant {
-        val locales = Resources.getSystem().configuration.locales
-        return of.englishVariantFor(List(locales.size()) { locales.get(it).toLanguageTag() })
-    }
+    private fun englishVariant(of: KeyboardSettings = settings): EnglishVariant =
+        of.englishVariantFor(SystemLocales.tags(this))
 
     /** La clé d'un chargement porte les langues et la variante : les lire ailleurs, hors du fil principal, serait fragile. */
     private fun keyLanguages(key: String) = key.substringBefore(VARIANT_SEPARATOR).split(LANGUAGE_SEPARATOR)
@@ -463,9 +466,8 @@ class NextglyphInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         // Réglages relus à chaque ouverture (issue #42) : une modification manquée par l'écouteur des
         // préférences (marge basse notamment) est appliquée ici plutôt qu'au prochain redémarrage du service.
-        if (services.settings != settings) applySettings()
-        // La langue du téléphone a pu changer sans qu'un réglage ne bouge (issue #81).
-        refreshEnglishVariant()
+        // La langue du système a pu changer sans que la configuration de l'application ne bouge (langue d'application).
+        if (!followSystemLocale() && services.settings != settings) applySettings()
         keyboardView?.bottomMarginDp = settings.bottomMarginDp
         // La permission a pu être accordée ou retirée depuis les réglages du système.
         services.syncContacts()
@@ -631,10 +633,14 @@ class NextglyphInputMethodService : InputMethodService() {
     private fun onDecimalKey() {
         session.onDecimalSeparator(decimalPolicy, fieldKey)
         // Repli appris (le champ refuse la virgule) : la touche affiche désormais le séparateur accepté.
-        val learned = fieldKeyboard.withDecimalLabel(decimalPolicy.separatorFor(fieldKey))
-        if (learned !== fieldKeyboard) {
-            fieldKeyboard = learned
-            keyboardView?.setKeyboard(learned, EnterKeyLabel.of(field.enter))
+        showDecimalSeparator()
+    }
+
+    private fun showDecimalSeparator() {
+        val labelled = fieldKeyboard.withDecimalLabel(decimalPolicy.separatorFor(fieldKey))
+        if (labelled !== fieldKeyboard) {
+            fieldKeyboard = labelled
+            keyboardView?.setKeyboard(labelled, EnterKeyLabel.of(field.enter))
         }
     }
 
@@ -725,11 +731,33 @@ class NextglyphInputMethodService : InputMethodService() {
         }
     }
 
+    /** Langue du système changée, entre autres : disposition et séparateur décimal en sont déduits de nouveau. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!followSystemLocale()) applySettings()
+    }
+
+    /**
+     * Langues du système changées : séparateur décimal, disposition, langue de départ et variante anglaise en sont
+     * déduits de nouveau, et les réglages réappliqués ; vrai dans ce cas. Sans changement, rien n'est fait.
+     */
+    private fun followSystemLocale(): Boolean {
+        val change = systemLocales.follow(SystemLocales.tags(this), services.settings, subtypeTag()) ?: return false
+        if (change.decimal != decimalPreferred) {
+            decimalPreferred = change.decimal
+            decimalPolicy = DecimalSeparatorPolicy(change.decimal)
+            showDecimalSeparator()
+        }
+        applySettings(change.startLanguageChanged)
+        return true
+    }
+
     /** Réglages modifiés (§14) : appliqués aussitôt, sans redémarrer le clavier. */
-    private fun applySettings() {
+    private fun applySettings(startLanguageChanged: Boolean = false) {
         val previous = settings
         settings = services.settings
         val kind = settings.layoutFor(systemLocale()?.language)
+        services.trainingLayout = kind
         session.setEditConfig(settings.editConfig)
         keyboardView?.let { view ->
             view.adaptationMode = settings.adaptationMode
@@ -747,7 +775,8 @@ class NextglyphInputMethodService : InputMethodService() {
             session.onFinishInput()
             startField(field.enter, -1, -1)
         }
-        val languagesChanged = settings.languages != previous.languages || settings.preferredLanguage != previous.preferredLanguage
+        val languagesChanged = startLanguageChanged || settings.languages != previous.languages ||
+            settings.preferredLanguage != previous.preferredLanguage
         if (languagesChanged) resetLanguage = true
         if (kindChanged || languagesChanged || settings.wideSpace != previous.wideSpace) rebuildPredictors()
         if (settings.contacts != previous.contacts) services.syncContacts()
@@ -766,11 +795,6 @@ class NextglyphInputMethodService : InputMethodService() {
         loadDictionaries()
         updateNeural()
         return true
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        refreshEnglishVariant()
     }
 
     /**
@@ -1046,10 +1070,9 @@ class NextglyphInputMethodService : InputMethodService() {
     private fun wideSpace(): Boolean =
         settings.wideSpace && resources.configuration.screenWidthDp >= KeyboardLayouts.WIDE_SPACE_MIN_SCREEN_DP
 
-    private fun preferredLanguage(): String {
-        val subtype = getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
-        return settings.preferredFor(subtype?.languageTag, systemLocale()?.toLanguageTag())
-    }
+    private fun subtypeTag(): String? = getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype?.languageTag
+
+    private fun preferredLanguage(): String = settings.preferredFor(subtypeTag(), systemLocale()?.toLanguageTag())
 
     private companion object {
         const val LANGUAGE_SEPARATOR = "+"

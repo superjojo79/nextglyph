@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Jeu « Mots qui tombent » (issue #109). -->
+    <string name="falling_open">Mots qui tombent</string>
+    <string name="falling_title">Mots qui tombent</string>
+    <string name="falling_intro">Tapez chaque mot avant qu’il touche le bas : %1$d mots, trois vies. La chute accélère doucement quand vous réussissez. Une espace efface le mot entamé ; « Quitter » abandonne sans garder de score.</string>
+    <string name="falling_intro_still">Animations coupées ou TalkBack actif : les mots ne tombent pas. %1$d mots, un à la fois, sans limite de temps et sans score enregistré. Une espace efface le mot entamé.</string>
+    <string name="falling_speed">Vitesse</string>
+    <string name="falling_speed_slow">Lente</string>
+    <string name="falling_speed_normal">Normale</string>
+    <string name="falling_speed_fast">Rapide</string>
+    <string name="falling_best">Meilleur score : %1$d points.</string>
+    <string name="falling_no_best">Pas encore de score pour ce choix.</string>
+    <string name="falling_privacy">Gardés sur cet appareil : votre meilleur score par disposition, langue et vitesse, et vos badges. Ni mot tapé, ni temps, ni date, ni historique. « Effacer les données apprises » supprime tout cela. La frappe de jeu ne règle jamais le clavier.</string>
+    <string name="falling_counters">Vies : %1$d · Points : %2$d · Mot %3$d sur %4$d</string>
+    <string name="falling_counters_still">Mot %1$d sur %2$d</string>
+    <string name="falling_missed">Manqué : %1$s</string>
+    <string name="falling_skipped">Passé : %1$s</string>
+    <string name="falling_field">Tapez le mot ici</string>
+    <string name="falling_pause">Pause</string>
+    <string name="falling_resume">Reprendre</string>
+    <string name="falling_paused">En pause</string>
+    <string name="falling_skip">Passer ce mot</string>
+    <string name="falling_unknown">Aucun mot ne commence ainsi : effacez.</string>
+    <string name="falling_bulk">Plusieurs lettres sont arrivées d’un coup : tapez le mot lettre par lettre.</string>
+    <string name="falling_wait">En pause : touchez « Reprendre ».</string>
+    <string name="falling_other_layout">Le clavier n’affiche pas la disposition choisie.</string>
+    <string name="falling_mode_changed">La partie s’est arrêtée : les animations ou TalkBack ont changé.</string>
+    <string name="falling_over_completed">Partie terminée.</string>
+    <string name="falling_over_lost">Plus de vie : partie terminée.</string>
+    <string name="falling_result">Mots détruits : %1$d. Score : %2$d points.</string>
+    <string name="falling_result_still">Mots tapés : %1$d. Mots passés : %2$d.</string>
+    <string name="falling_new_best">Meilleur score battu (avant : %1$d points).</string>
+    <string name="falling_first_best">Premier score enregistré pour ce choix.</string>
+    <string name="falling_badge_first">Première partie</string>
+    <string name="falling_badge_flawless">Tous les mots, sans en manquer un</string>
+    <string name="falling_badge_grid">Une partie finie en grille alphabétique</string>
+    <string name="falling_too_early">Attendez la fin du décompte.</string>
+    <string name="falling_too_late">Le mot visé a disparu : recommencez.</string>
+    <string name="falling_cramped">Pas assez de place à l’écran : les mots ne tombent plus, sans score enregistré.</string>
+    <string name="falling_cramped_on_resume">Pas assez de place ici : reprendre arrêterait la chute, sans score. En paysage, revenez en portrait.</string>
+    <string name="falling_keyboard_hidden">Le clavier à l’écran est masqué : affichez-le pour commencer (avec un clavier physique, activez « Afficher le clavier à l’écran »).</string>
+    <string name="falling_layout_changed">La disposition du clavier a changé : partie arrêtée, sans score.</string>
+</resources>

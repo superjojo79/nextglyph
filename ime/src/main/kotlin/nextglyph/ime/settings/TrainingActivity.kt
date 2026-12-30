@@ -18,6 +18,7 @@ import nextglyph.engine.training.TrainingScore
 import nextglyph.engine.training.TrainingSentences
 import nextglyph.engine.training.TrainingTap
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import nextglyph.ime.view.HeatmapDescriptions
 import nextglyph.ime.view.HeatmapMode
 import nextglyph.ime.view.HeatmapView
@@ -67,7 +68,7 @@ class TrainingActivity : PracticeActivity() {
         session = retained?.session
         disposition = retained?.disposition ?: TrainingDisposition.NORMAL
         language = retained?.language?.takeIf { it in active }
-            ?: services.settings.preferredFor(resources.configuration.locales[0].toLanguageTag()).takeIf { it in active }
+            ?: services.settings.preferredFor(SystemLocales.primary(this)?.toLanguageTag()).takeIf { it in active }
             ?: active.first()
         done = retained?.done
 
@@ -153,6 +154,13 @@ class TrainingActivity : PracticeActivity() {
         button(root, R.string.race_open) {
             startActivity(
                 Intent(this, RaceActivity::class.java)
+                    .putExtra(RaceActivity.EXTRA_DISPOSITION, disposition.storedName)
+                    .putExtra(RaceActivity.EXTRA_LANGUAGE, language),
+            )
+        }
+        button(root, R.string.falling_open) {
+            startActivity(
+                Intent(this, FallingActivity::class.java)
                     .putExtra(RaceActivity.EXTRA_DISPOSITION, disposition.storedName)
                     .putExtra(RaceActivity.EXTRA_LANGUAGE, language),
             )

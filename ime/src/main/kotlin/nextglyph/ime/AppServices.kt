@@ -18,6 +18,7 @@ import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingResults
 import nextglyph.engine.training.TrainingTap
+import nextglyph.engine.training.game.FallingScores
 import nextglyph.engine.training.game.GameRecords
 import nextglyph.ime.contacts.ContactsRepository
 import nextglyph.ime.contacts.ContactsSource
@@ -134,7 +135,10 @@ class AppServices private constructor(context: Context) {
     /** Champ d'entraînement que le clavier sert en ce moment (issue #107), `null` partout ailleurs. En mémoire. */
     var trainingField: TrainingFieldOptions? = null
 
-    /** Disposition des lettres que le clavier affiche dans ce champ : celle de la carte par touche des résultats. */
+    /**
+     * Disposition des lettres que le clavier affiche : publiée à sa création, à chaque réglage et à chaque champ
+     * d'entraînement. Carte par touche des résultats et clé des scores de jeu.
+     */
     var trainingLayout: LayoutKind? = null
 
     /** Disposition extrême réellement affichée par le clavier, `null` pour le clavier normal ou sans clavier. */
@@ -167,7 +171,14 @@ class AppServices private constructor(context: Context) {
         trainingPreferences.edit().putString(KEY_GAME_RECORDS, records.serialize()).apply()
     }
 
-    /** « Effacer les données apprises » : résultats d'entraînement, rang des phrases, records et badges des jeux. */
+    /** Meilleurs scores et badges de « mots qui tombent » (#109), dans le même fichier. */
+    fun fallingScores(): FallingScores = FallingScores.parse(trainingPreferences.getString(KEY_FALLING_SCORES, null))
+
+    fun saveFallingScores(scores: FallingScores) {
+        trainingPreferences.edit().putString(KEY_FALLING_SCORES, scores.serialize()).apply()
+    }
+
+    /** « Effacer les données apprises » : résultats d'entraînement, rang des phrases, records, scores et badges des jeux. */
     fun clearTraining() {
         trainingPreferences.edit().clear().apply()
     }
@@ -212,6 +223,7 @@ class AppServices private constructor(context: Context) {
         private const val KEY_TRAINING_RESULTS = "results_"
         private const val KEY_TRAINING_CURSOR = "cursor_"
         private const val KEY_GAME_RECORDS = "game_records"
+        private const val KEY_FALLING_SCORES = "falling_scores"
         private const val KEY_STATS = "typing_stats"
         private const val KEY_HEATMAP = "key_heatmap"
         private const val KEY_HEATMAP_EXTREME_CLASSIC = "key_heatmap_extreme_classic"
