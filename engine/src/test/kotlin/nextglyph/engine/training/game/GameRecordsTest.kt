@@ -6,6 +6,7 @@ import nextglyph.engine.training.TrainingSentence
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.zip.CRC32
 
 class GameRecordsTest {
 
@@ -18,15 +19,24 @@ class GameRecordsTest {
     private fun result(vararg wordMs: Int, errors: Int = 0, compared: Int = 20, interrupted: Boolean = false) =
         RaceResult(wordMs.sum().toLong(), errors, compared, interrupted, wordMs.toList(), TrainingScore(30.0, 0.0))
 
+    /** La phrase de numéro [id] : celles de [halves], ou un texte quelconque. */
+    private fun sentence(id: Long) = halves.firstOrNull { it.id == id } ?: TrainingSentence(id, "phrase $id")
+
+    /** Empreinte CRC-32 de « phrase 7 » et « phrase 8 », telles qu'elles sont enregistrées. */
+    private val print7 = crc("phrase 7")
+    private val print8 = crc("phrase 8")
+
+    private fun crc(text: String) = CRC32().apply { update(text.toByteArray(Charsets.UTF_8)) }.value.toString(16)
+
     private fun GameRecords.race(
         result: RaceResult,
         sentence: Long = 7,
         disposition: TrainingDisposition = normal,
         language: String = "fr",
-    ) = submit(disposition, language, sentence, result, halves)
+    ) = submit(disposition, language, sentence(sentence), result, halves)
 
     private fun GameRecords.times(sentence: Long = 7, words: Int = 2, disposition: TrainingDisposition = normal, language: String = "fr") =
-        ghost(disposition, language, sentence, words)?.wordMs
+        ghost(disposition, language, sentence(sentence), words)?.wordMs
 
     @Nested
     inner class HappyPath {
@@ -87,7 +97,8 @@ class GameRecordsTest {
 
             val stored = records.serialize()
 
-            assertThat(stored).isEqualTo("g1;first_race,flawless\nnormal;fr;8;1,2\nnormal;fr;9;3,4").isEqualTo(other.serialize())
+            assertThat(stored).isEqualTo("g1;first_race,flawless\nnormal;fr;8;$print8;1,2\nnormal;fr;9;${crc("phrase 9")};3,4")
+                .isEqualTo(other.serialize())
             val read = GameRecords.parse(stored)
             assertThat(read.serialize()).isEqualTo(stored)
             assertThat(read.badges).containsExactlyInAnyOrder(Badge.FIRST_RACE, Badge.FLAWLESS)
@@ -135,10 +146,10 @@ class GameRecordsTest {
 
         @Test
         fun `un stockage absent, étranger ou démesuré donne un état vide`() {
-            for (stored in listOf(null, "", "g2;\nnormal;fr;7;1", "g1\nnormal;fr;7;1", "g1;;x\nnormal;fr;7;1")) {
+            for (stored in listOf(null, "", "g2;\nnormal;fr;7;0;1", "g1\nnormal;fr;7;0;1", "g1;;x\nnormal;fr;7;0;1")) {
                 assertThat(GameRecords.parse(stored).serialize()).describedAs("$stored").isEqualTo("g1;")
             }
-            val huge = "g1;flawless\nnormal;fr;7;1\n" + "x".repeat(GameRecords.MAX_CHARS)
+            val huge = "g1;flawless\nnormal;fr;7;0;1\n" + "x".repeat(GameRecords.MAX_CHARS)
             assertThat(GameRecords.parse(huge).serialize()).isEqualTo("g1;")
         }
 
@@ -146,20 +157,25 @@ class GameRecordsTest {
         fun `une ligne abîmée est ignorée, les autres sont gardées`() {
             val stored = listOf(
                 "g1;flawless,inconnu",
-                "normal;fr;7",
-                "inconnue;fr;7;1",
-                "normal;français;7;1",
-                "normal;fr;0;1",
-                "normal;fr;x;1",
-                "normal;fr;7;",
-                "normal;fr;7;-1",
-                "normal;fr;7;0,0",
-                "normal;fr;7;${Race.MAX_WORD_MS + 1}",
-                "normal;fr;7;${List(Race.MAX_WORDS + 1) { 1 }.joinToString(",")}",
-                "normal;fr;8;0,${Race.MAX_WORD_MS}",
+                "normal;fr;7;0",
+                "normal;fr;7;1",
+                "inconnue;fr;7;0;1",
+                "normal;français;7;0;1",
+                "normal;fr;0;0;1",
+                "normal;fr;x;0;1",
+                "normal;fr;7;z;1",
+                "normal;fr;7;-1;1",
+                "normal;fr;7;100000000;1",
+                "normal;fr;7;0;",
+                "normal;fr;7;0;-1",
+                "normal;fr;7;0;0,0",
+                "normal;fr;7;0;${Race.MAX_WORD_MS + 1}",
+                "normal;fr;7;0;${List(Race.MAX_WORDS + 1) { 1 }.joinToString(",")}",
+                "normal;fr;8;ffffffff;0,${Race.MAX_WORD_MS}",
             ).joinToString("\n")
 
-            assertThat(GameRecords.parse(stored).serialize()).isEqualTo("g1;flawless\nnormal;fr;8;0,${Race.MAX_WORD_MS}")
+            assertThat(GameRecords.parse(stored).serialize())
+                .isEqualTo("g1;flawless\nnormal;fr;8;ffffffff;0,${Race.MAX_WORD_MS}")
         }
     }
 
@@ -185,6 +201,32 @@ class GameRecordsTest {
 
             assertThat(records.times(words = 3)).isNull()
             assertThat(records.race(result(900, 900, 900)).outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
+        }
+
+        @Test
+        fun `un record d'une phrase dont le texte a changé sous le même numéro est ignoré puis remplacé`() {
+            val records = GameRecords()
+            records.race(result(400, 600))
+            val changed = TrainingSentence(7, "Phrase 7")
+
+            assertThat(GameRecords.parse(records.serialize()).ghost(normal, "fr", changed, 2)).isNull()
+            val submission = records.submit(normal, "fr", changed, result(900, 900), halves)
+
+            assertThat(submission.outcome).isEqualTo(RaceOutcome.FIRST_RECORD)
+            assertThat(records.ghost(normal, "fr", changed, 2)?.wordMs).containsExactly(900, 900)
+            assertThat(records.times()).isNull()
+            assertThat(records.size).isEqualTo(1)
+        }
+
+        @Test
+        fun `le badge de l'alphabet ne compte pas un record dont le texte a changé`() {
+            val records = GameRecords()
+            records.race(result(10), sentence = 1, disposition = alphabetic)
+            val changed = listOf(TrainingSentence(1, "autre texte"), halves[1])
+
+            val submission = records.submit(alphabetic, "fr", halves[1], result(10), changed)
+
+            assertThat(submission.newBadges).doesNotContain(Badge.ALPHABET)
         }
 
         @Test

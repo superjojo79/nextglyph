@@ -26,7 +26,7 @@ class StoredStateFuzzTest {
     }
 
     private static String validGameRecords() {
-        return "g1;first_race,flawless\nextreme_alphabetic;fr;12;900,1200\nnormal;en;558035;400,0,650";
+        return "g1;first_race,flawless\nextreme_alphabetic;fr;12;1a2b3c4d;900,1200\nnormal;en;558035;0;400,0,650";
     }
 
     @Nested

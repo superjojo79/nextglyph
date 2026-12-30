@@ -887,6 +887,7 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Rotation** : la course recommence, le clavier changeant de géométrie.
 - **Pas de date** : les records sont rangés par clé ; pas de série de jours ni d'historique. Le badge de l'alphabet se déduit des records existants, sans donnée de plus.
 - **Stockage** : une chaîne dans les préférences d'entraînement, déjà exclues des sauvegardes et vidées par « Effacer les données apprises ».
+- **Empreinte de la phrase** : chaque record porte le CRC-32 du texte. Un fichier de phrases révisé qui réutilise un numéro ne fait pas courir contre le temps d'un autre texte. Toute retouche, même de ponctuation, oublie le record : plus simple et plus sûr que de décider ce qui change la frappe.
 - **Socle commun** : `PracticeActivity` porte le champ protégé, le choix du clavier et les règles de disposition, partagés par l'entraînement et le jeu.
 ## Phrases d'entraînement : sélection gloutonne sur la couverture des touches (2026-12-30)
 

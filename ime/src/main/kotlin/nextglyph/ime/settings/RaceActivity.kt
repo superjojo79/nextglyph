@@ -83,7 +83,7 @@ class RaceActivity : PracticeActivity() {
         // D'abord la première phrase qui n'a pas encore de record.
         index = retained?.index
             ?: services.gameRecords().let { records ->
-                all.indexOfFirst { records.ghost(disposition, language, it.id, newRace(it).wordCount) == null }.coerceAtLeast(0)
+                all.indexOfFirst { records.ghost(disposition, language, it, newRace(it).wordCount) == null }.coerceAtLeast(0)
             }
         result = retained?.result
 
@@ -146,7 +146,7 @@ class RaceActivity : PracticeActivity() {
         val count = sentencesOf(language).size
         subtitle(content, getString(R.string.training_progress, index + 1, count))
         sentenceView(sentence.text)
-        val record = services.gameRecords().ghost(disposition, language, sentence.id, newRace(sentence).wordCount)
+        val record = services.gameRecords().ghost(disposition, language, sentence, newRace(sentence).wordCount)
         text(content, record?.let { getString(R.string.race_record, seconds.format(it.totalMs / MS_PER_SECOND)) } ?: getString(R.string.race_no_record))
 
         renderBadges()
@@ -181,7 +181,7 @@ class RaceActivity : PracticeActivity() {
             render()
             return
         }
-        ghost = services.gameRecords().ghost(disposition, language, sentence.id, newRace(sentence).wordCount)
+        ghost = services.gameRecords().ghost(disposition, language, sentence, newRace(sentence).wordCount)
         race = newRace(sentence)
         result = null
         render()
@@ -284,7 +284,7 @@ class RaceActivity : PracticeActivity() {
         val outcome = current.result() ?: return
         // Relus ici : ils ont pu être effacés pendant la course.
         val records = services.gameRecords()
-        val submission = records.submit(disposition, language, sentence.id, outcome, sentencesOf(language))
+        val submission = records.submit(disposition, language, sentence, outcome, sentencesOf(language))
         services.saveGameRecords(records)
         result = describe(outcome, submission)
         quit()

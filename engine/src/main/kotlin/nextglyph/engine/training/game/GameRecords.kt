@@ -4,6 +4,7 @@ import nextglyph.engine.training.FoldedText
 import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingSentence
 import java.util.TreeMap
+import java.util.zip.CRC32
 
 /** Badges locaux, peu nombreux : aucun ne demande de date, de série ni de compte. */
 enum class Badge(val storedName: String) {
@@ -41,11 +42,16 @@ class Submission(val outcome: RaceOutcome, val recordMs: Long?, val newBadges: L
  * langue, le temps par mot de la meilleure course, et les badges obtenus. Ni temps par lettre, ni date, ni texte
  * tapé, ni historique des courses : les records sont rangés par clé, sans trace de l'ordre où ils ont été établis.
  *
+ * Chaque record porte une empreinte (CRC-32) du texte de sa phrase : si le texte change sous le même numéro, le
+ * record est ignoré, puis remplacé par la course suivante.
+ *
  * Non thread-safe : fil de l'interface.
  */
 class GameRecords {
 
-    private val records = TreeMap<String, List<Int>>()
+    private class Record(val print: Long, val wordMs: List<Int>)
+
+    private val records = TreeMap<String, Record>()
     private val earned = LinkedHashSet<Badge>()
 
     val badges: Set<Badge> get() = earned
@@ -53,9 +59,12 @@ class GameRecords {
     /** Nombre de phrases qui ont un record. */
     val size: Int get() = records.size
 
-    /** Le record de la phrase, ou `null` : aucun, ou établi sur une phrase d'un autre nombre de mots. */
-    fun ghost(disposition: TrainingDisposition, language: String, sentence: Long, wordCount: Int): Ghost? =
-        records[key(disposition, language, sentence)]?.takeIf { it.size == wordCount }?.let(::Ghost)
+    /** Le record de la phrase, ou `null` : aucun, ou établi sur un autre texte ou un autre nombre de mots. */
+    fun ghost(disposition: TrainingDisposition, language: String, sentence: TrainingSentence, wordCount: Int): Ghost? =
+        record(disposition, language, sentence)?.wordMs?.takeIf { it.size == wordCount }?.let(::Ghost)
+
+    private fun record(disposition: TrainingDisposition, language: String, sentence: TrainingSentence): Record? =
+        records[key(disposition, language, sentence.id)]?.takeIf { it.print == printOf(sentence) }
 
     /**
      * Juge une course terminée : le record n'est remplacé que par une course d'une traite, assez juste et plus rapide
@@ -64,7 +73,7 @@ class GameRecords {
     fun submit(
         disposition: TrainingDisposition,
         language: String,
-        sentence: Long,
+        sentence: TrainingSentence,
         result: RaceResult,
         sentences: List<TrainingSentence>,
     ): Submission {
@@ -77,7 +86,7 @@ class GameRecords {
             else -> RaceOutcome.NOT_BEATEN
         }
         if ((outcome == RaceOutcome.FIRST_RECORD || outcome == RaceOutcome.RECORD_BEATEN) && result.netMs > 0) {
-            put(key(disposition, language, sentence), result.netWordMs)
+            put(key(disposition, language, sentence.id), Record(printOf(sentence), result.netWordMs.toList()))
         }
         val new = ArrayList<Badge>()
         fun award(badge: Badge, deserved: Boolean) {
@@ -93,21 +102,27 @@ class GameRecords {
     private fun coversAlphabet(language: String, sentences: List<TrainingSentence>): Boolean {
         val letters = HashSet<Char>()
         for (sentence in sentences) {
-            if (key(TrainingDisposition.EXTREME_ALPHABETIC, language, sentence.id) !in records) continue
+            if (record(TrainingDisposition.EXTREME_ALPHABETIC, language, sentence) == null) continue
             FoldedText.of(sentence.text).text.toCollection(letters)
         }
         letters.retainAll { it in 'a'..'z' }
         return letters.size == LETTERS
     }
 
-    private fun put(key: String, wordMs: List<Int>) {
+    private fun put(key: String, record: Record) {
         if (key !in records && records.size >= MAX_RECORDS) records.pollFirstEntry()
-        records[key] = wordMs.toList()
+        records[key] = record
     }
+
+    private fun printOf(sentence: TrainingSentence): Long =
+        CRC32().apply { update(sentence.text.toByteArray(Charsets.UTF_8)) }.value
 
     fun serialize(): String = buildString {
         append(VERSION).append(';').append(earned.sorted().joinToString(",") { it.storedName })
-        for ((key, wordMs) in records) append('\n').append(key).append(';').append(wordMs.joinToString(","))
+        for ((key, record) in records) {
+            append('\n').append(key).append(';').append(record.print.toString(HEX))
+            append(';').append(record.wordMs.joinToString(","))
+        }
     }
 
     private fun key(disposition: TrainingDisposition, language: String, sentence: Long): String =
@@ -125,6 +140,8 @@ class GameRecords {
 
         private const val VERSION = "g1"
         private const val LETTERS = 26
+        private const val HEX = 16
+        private const val MAX_PRINT = 0xFFFF_FFFFL
         private val LANGUAGE = Regex("[a-z]{2,3}")
 
         /**
@@ -145,15 +162,16 @@ class GameRecords {
 
         private fun GameRecords.read(line: String) {
             val parts = line.split(';')
-            if (parts.size != 4) return
+            if (parts.size != 5) return
             val disposition = TrainingDisposition.of(parts[0]) ?: return
             val language = parts[1].takeIf { LANGUAGE.matches(it) } ?: return
             val sentence = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return
-            val fields = parts[3].split(',')
+            val print = parts[3].toLongOrNull(HEX)?.takeIf { it in 0..MAX_PRINT } ?: return
+            val fields = parts[4].split(',')
             if (fields.size > Race.MAX_WORDS) return
             val wordMs = fields.map { field -> field.toIntOrNull()?.takeIf { it in 0..Race.MAX_WORD_MS } ?: return }
             if (wordMs.all { it == 0 }) return
-            put(key(disposition, language, sentence), wordMs)
+            put(key(disposition, language, sentence), Record(print, wordMs))
         }
     }
 }
