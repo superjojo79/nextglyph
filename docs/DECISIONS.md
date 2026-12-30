@@ -923,3 +923,15 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 - **Après un mot visé manqué** : saisie ignorée 400 ms de temps de jeu, avec un message. Écarté : attendre une espace, que le jeu ne demande pas.
 - **Frappe suivant un mot détruit** : le clavier compose encore ce mot tant que la position du curseur ne lui est pas revenue. Le moteur retire ce préfixe plutôt que de redémarrer la saisie (asynchrone aussi, et qui remettrait le clavier à zéro). Constaté à la lecture du code, non reproduit sur appareil.
 - **Place** : sous 2,4 lignes visibles, passage sans chute plutôt que blocage du paysage ou défilement. Les mots en trop sont retirés et décomptés, pour que la partie garde 20 mots.
+
+## 2026-12-30 — « Mots dictés » : voix hors ligne, homophones écartés, accents non exigés (#110)
+
+- **Synthèse vocale du système**, voix installée et sans réseau uniquement : ni dépendance, ni permission, ni téléchargement par nous. Android 11+ exige l'élément `<queries>` `TTS_SERVICE` pour voir le moteur ; `ManifestTest` vérifie qu'il est seul.
+- **Homophones écartés** plutôt qu'acceptés : accepter les homophones demande de savoir lesquels conviennent à la phrase, et récompenserait « verre » pour « vert ». Une liste par langue, courte et large, non exhaustive ; la phrase dite et affichée lève le reste. Écarté : un dictionnaire phonétique (nouvelles données, licence à classer).
+- **Mot, phrase, mot** : le premier pour commencer à écrire, la phrase pour le sens, le dernier pour se souvenir duquel il s'agit. Le mot est masqué à l'écran, et un mot présent deux fois dans la phrase n'est pas dicté.
+- **Accents non exigés** : la correction est coupée dans ce champ ; la bonne orthographe est montrée. Cela vaut aussi pour « ñ ».
+- **Chronomètre** à partir de la fin de la prononciation (`UtteranceProgressListener` sur la dernière partie). Répondre avant donne le bonus entier.
+- **TalkBack** : pas de voix automatique, et 0,9 s après « Réécouter », pour que les deux voix ne se couvrent pas. Délai choisi, non mesuré sur appareil.
+- **Gardes** : 8 s au démarrage du moteur, 30 s par prononciation, pour qu'un moteur muet ne laisse pas l'écran en attente.
+- **Pas d'alternative écrite** au son : afficher le mot en ferait un autre exercice ; « Bats ton record » est proposé à la place.
+- **Aides du clavier** conservées : le jeu s'écrit avec le vrai clavier, même si son adaptation peut souffler une lettre.
