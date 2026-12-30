@@ -837,3 +837,27 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle coûte un peu aux textes mélangés.
 
 **Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
+
+## Coût de la correction sûre : mêmes résultats, moins de calcul (2026-12-30)
+
+**Constat.** Avec le décodeur à canal bruité, `Predictor.decide` prenait 7,1 à 8,5 ms au p95 sur PC selon la charge (7,8 à 9,6 ms après une faute), pour une cible de 2 ms.
+
+**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis, préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près. Mesure reproductible : `:tools:analyzeCost`.
+
+**Mesure.** p95 de 1,63 à 1,75 ms sur les deux dernières passes (1,95 à 1,98 ms après une faute), 2,0 à 2,4 ms sur les précédentes (`docs/analysis/NC4-cout-et-mode-extreme.md`).
+
+**Limites.** PC chargé, aucune mesure sur téléphone : la cible est à la limite.
+
+**Alternative écartée.** Réduire le faisceau du décodeur : plus rapide, mais d'autres résultats.
+
+## Correction sûre en mode extrême : le décodeur ne corrige pas seul (2026-12-30)
+
+**Constat.** Le mode extrême était exclu de la correction sûre. Appliquer la règle du mode normal corrige près de quatre fois plus de fautes, mais ajoute 42 % de corrections fausses par rapport à l'état actuel, au-delà du critère de livraison (pas plus de corrections fausses ni de mots hors lexique abîmés qu'avant).
+
+**Décision.** Sur les deux dispositions, le décodeur part des cases de la disposition affichée et ne corrige que vers le mot que le moteur propose aussi en tête ; il peut retenir une correction du moteur. Seuils de prudence inchangés (`NoisyConfig.extremeSoloThreshold` = `null`).
+
+**Mesure.** `:tools:analyzeExtremeCorrection`, trois échantillons : critère respecté aux 12 réglages, corrections fausses en baisse de 17 à 32 % par réglage, fautes corrigées à peu près inchangées (de -11 à +9).
+
+**Limites.** Utilisateur simulé, aucun essai sur téléphone.
+
+**Alternative écartée.** Laisser le décodeur corriger seul au-delà de 0,999999 : environ un tiers de fautes corrigées en plus, mais critère dépassé à 4 réglages sur 12 sur le troisième échantillon.
