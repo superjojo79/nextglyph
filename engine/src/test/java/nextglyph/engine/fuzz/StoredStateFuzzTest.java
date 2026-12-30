@@ -7,6 +7,7 @@ import com.code_intelligence.jazzer.junit.FuzzTest;
 import nextglyph.engine.stats.KeyHeatmap;
 import nextglyph.engine.stats.TypingStats;
 import nextglyph.engine.training.TrainingResults;
+import nextglyph.engine.training.game.DictationScores;
 import nextglyph.engine.training.game.FallingScores;
 import nextglyph.engine.training.game.GameRecords;
 import org.junit.jupiter.api.DisplayName;
@@ -42,8 +43,20 @@ class StoredStateFuzzTest {
                 + "normal;QWERTY;en;fast;1";
     }
 
+    private static String validDictationScores() {
+        return "d1\nextreme_alphabetic;-;fr;420\n"
+                + "normal;QWERTY;en;1";
+    }
+
     @Nested
     class HappyPath {
+        @Test
+        @DisplayName("des meilleurs scores de dictée se relisent à l'identique")
+        void dictationScoresRoundTrip() {
+            assertThat(DictationScores.Companion.parse(validDictationScores()).serialize())
+                    .isEqualTo(validDictationScores());
+        }
+
         @Test
         @DisplayName("des meilleurs scores de jeu se relisent à l'identique")
         void fallingScoresRoundTrip() {
@@ -117,6 +130,14 @@ class StoredStateFuzzTest {
             String serialized = FallingScores.Companion.parse(FuzzInputs.text(data, validFallingScores())).serialize();
 
             assertThat(FallingScores.Companion.parse(serialized).serialize()).isEqualTo(serialized);
+        }
+
+        @FuzzTest(maxDuration = "30s")
+        @DisplayName("des scores de dictée arbitraires ne lèvent aucune exception et se réécrivent de façon stable")
+        void arbitraryDictationScoresNeverThrow(FuzzedDataProvider data) {
+            String serialized = DictationScores.Companion.parse(FuzzInputs.text(data, validDictationScores())).serialize();
+
+            assertThat(DictationScores.Companion.parse(serialized).serialize()).isEqualTo(serialized);
         }
     }
 
