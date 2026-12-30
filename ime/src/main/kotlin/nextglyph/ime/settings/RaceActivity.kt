@@ -1,7 +1,6 @@
 package nextglyph.ime.settings
 
 import android.animation.ValueAnimator
-import android.content.res.Resources
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
@@ -22,6 +21,7 @@ import nextglyph.engine.training.game.RaceOutcome
 import nextglyph.engine.training.game.RaceResult
 import nextglyph.engine.training.game.Submission
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -120,7 +120,7 @@ class RaceActivity : PracticeActivity() {
     private fun state(): String = "${services.gameRecords().serialize()}|${letters()}|${extremeBlock(disposition)}"
 
     /** Ordre des lettres réglé sur le clavier, comme le service le calcule : il entre dans la clé d'un record. */
-    private fun letters(): LayoutKind = services.settings.layoutFor(Resources.getSystem().configuration.locales[0]?.language)
+    private fun letters(): LayoutKind = services.settings.layoutFor(SystemLocales.primary(this)?.language)
 
     /** Les records des phrases retirées ou modifiées ne doivent pas occuper la place des autres. */
     private fun purgeRecords() {

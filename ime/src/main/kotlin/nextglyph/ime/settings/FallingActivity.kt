@@ -1,7 +1,6 @@
 package nextglyph.ime.settings
 
 import android.animation.ValueAnimator
-import android.content.res.Resources
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Choreographer
@@ -24,6 +23,7 @@ import nextglyph.engine.training.game.PoolWord
 import nextglyph.engine.training.game.TypedOutcome
 import nextglyph.engine.training.game.WordPool
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import kotlin.random.Random
 
 /**
@@ -124,7 +124,7 @@ class FallingActivity : PracticeActivity() {
     private fun state(): String = "${services.fallingScores().serialize()}|${letters()}|${extremeBlock(disposition)}|${shouldFall()}"
 
     /** Ordre des lettres réglé sur le clavier, comme le service le calcule : il entre dans la clé d'un score. */
-    private fun letters(): LayoutKind = services.settings.layoutFor(Resources.getSystem().configuration.locales[0]?.language)
+    private fun letters(): LayoutKind = services.settings.layoutFor(SystemLocales.primary(this)?.language)
 
     /** Ni chute quand les animations sont coupées, ni sous TalkBack. */
     private fun shouldFall(): Boolean =

@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.res.Resources
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -143,6 +143,7 @@ class NextglyphInputMethodService : InputMethodService() {
 
     /** Mémoire volatile du séparateur décimal accepté par chaque champ (§8.1). */
     private var decimalPolicy = DecimalSeparatorPolicy()
+    private var decimalPreferred = ','
 
     // Champ courant : clavier, comportement de la session et clé (paquet + id) pour le séparateur décimal.
     private var fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind)
@@ -183,7 +184,7 @@ class NextglyphInputMethodService : InputMethodService() {
     private val contactsListener = ContactsRepository.Listener { _ -> rebuildPredictors() }
 
     /** Locale du système, non celle de l'interface (§14) : disposition, langue de départ et séparateur décimal en dépendent. */
-    private fun systemLocale() = Resources.getSystem().configuration.locales.get(0)
+    private fun systemLocale() = SystemLocales.primary(this)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -193,7 +194,8 @@ class NextglyphInputMethodService : InputMethodService() {
         super.onCreate()
         services = AppServices.get(this)
         val locale = systemLocale()
-        decimalPolicy = DecimalSeparatorPolicy(DecimalSeparators.preferred(locale))
+        decimalPreferred = DecimalSeparators.preferred(locale)
+        decimalPolicy = DecimalSeparatorPolicy(decimalPreferred)
         settings = services.settings
         layoutKind = settings.layoutFor(locale?.language)
         fieldKeyboard = FieldKeyboard.of(SessionField.DEFAULT.profile, layoutKind, textRowHeightDp = settings.rowHeightDp.toFloat(), wideSpace = wideSpace(), extreme = extremeKind())
@@ -430,7 +432,8 @@ class NextglyphInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         // Réglages relus à chaque ouverture (issue #42) : une modification manquée par l'écouteur des
         // préférences (marge basse notamment) est appliquée ici plutôt qu'au prochain redémarrage du service.
-        if (services.settings != settings) applySettings()
+        // La langue du système a pu changer sans que la configuration de l'application ne bouge (langue d'application).
+        if (services.settings != settings || services.settings.layoutFor(systemLocale()?.language) != layoutKind) applySettings()
         keyboardView?.bottomMarginDp = settings.bottomMarginDp
         // La permission a pu être accordée ou retirée depuis les réglages du système.
         services.syncContacts()
@@ -688,6 +691,17 @@ class NextglyphInputMethodService : InputMethodService() {
             view.setSource(source, extremeSource)
             view.setState(session.state)
         }
+    }
+
+    /** Langue du système changée, entre autres : disposition et séparateur décimal en sont déduits de nouveau. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val preferred = DecimalSeparators.preferred(systemLocale())
+        if (preferred != decimalPreferred) {
+            decimalPreferred = preferred
+            decimalPolicy = DecimalSeparatorPolicy(preferred)
+        }
+        applySettings()
     }
 
     /** Réglages modifiés (§14) : appliqués aussitôt, sans redémarrer le clavier. */
