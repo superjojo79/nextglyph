@@ -837,3 +837,15 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle coûte un peu aux textes mélangés.
 
 **Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
+
+## Phrases d'entraînement : sélection gloutonne sur la couverture des touches (2026-12-30)
+
+**Constat.** L'écran d'entraînement (issue #107) fait recopier des phrases pour calibrer les frappes et mesurer la vitesse par disposition ; d'après NC2, l'entraînement ne sert qu'au démarrage à froid (une centaine de mots). L'ordre des phrases compte donc : les premières doivent couvrir le clavier au plus vite.
+
+**Décision.** 200 phrases par langue (fr, en, es, nl) tirées des corpus Tatoeba déjà gérés par `tools/` et versionnées dans `ime/src/main/assets/training/<langue>.tsv` (une ligne `identifiant<TAB>phrase`, ordre de sélection, CC BY 2.0 FR, attribution dans `NOTICE`). Sélection gloutonne : gain d'une phrase = 10 × somme des poids de rareté des lettres a–z nouvelles + 100 × nombre de paires de touches voisines nouvelles sur les trois grilles (AZERTY, QWERTY du moteur, grille alphabétique du mode extrême, géométrie lue dans `engine`, jamais copiée) ; poids de rareté = 100 + 900 × (fmax − f) / fmax sur la présence dans le bassin ; départage par plus petit identifiant ; bassin trié par identifiant. Voisinage : mêmes rangées aux rectangles qui se touchent, ou rangées adjacentes avec chevauchement horizontal strictement positif (ε = 10⁻⁴). Filtres structurels : 4 à 9 mots, 20 à 60 caractères, phrase complète, ponctuation simple, sans chiffre ni URL, sans nom propre probable (majuscule hors début de phrase, « I » anglais excepté), mots connus de la liste de la langue ; sujets sensibles (sexe, violence, insultes, mort, religion, politique) exclus par des listes de mots par langue dans le code (`BannedWords`) ; 31 phrases exclues après relecture manuelle, par identifiant motivé (`ExcludedSentences`).
+
+**Mesure** (rapport complet : `docs/analysis/E1-phrases-entrainement.md`). Les 26 lettres sont couvertes dès les 10 premières phrases dans les quatre langues. Paires voisines couvertes après 10 / 50 / 200 phrases : fr 28→37/44 (AZERTY), en 28→40/44, es 22→26/44, nl 27→37/44 ; la couverture plafonne car les paires restantes n'apparaissent dans aucune phrase admissible (lettres rares de la langue). Deux exécutions de `:tools:buildTrainingPhrases` donnent des fichiers identiques octet pour octet.
+
+**Limites.** Le plafond des paires dépend du bassin filtré, pas de la sélection ; la rareté est mesurée sur la présence dans le bassin, pas dans la langue en général. Les filtres de mots interdits sont imparfaits par nature (formes fléchies manquantes) ; la relecture manuelle corrige ce qui passe entre les mailles, au prix d'une itération à chaque ajout de mot.
+
+**Alternatives écartées.** Tirage aléatoire pondéré (couverture des 10 premières phrases non garantie) ; sélection par programmation linéaire (dépendance nouvelle interdite, gain marginal) ; phrases synthétiques (hors licence Tatoeba, moins naturelles).
