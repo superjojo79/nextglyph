@@ -139,6 +139,30 @@ class PhraseRulesTest {
             assertThat(PhraseRules.structuralVerdict("The church sleeps here, very well.", Language.EN))
                 .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.BANNED_WORD))
         }
+
+        @Test
+        fun `une majuscule à l'intérieur du premier mot est un nom propre probable`() {
+            val verdict = PhraseRules.structuralVerdict("lE chat dort ici, vite et bien.", Language.FR)
+
+            assertThat(verdict).isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.PROPER_NOUN))
+        }
+
+        @Test
+        fun `un début non lettre ou une ponctuation flottante est mal placé`() {
+            assertThat(PhraseRules.structuralVerdict("- le chat dort ici, vite et bien.", Language.FR))
+                .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.FORM))
+            assertThat(PhraseRules.structuralVerdict("Le chat dort ici . Vite.", Language.FR))
+                .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.FORM))
+            assertThat(PhraseRules.structuralVerdict("Le chat dort ici? Vite.", Language.FR))
+                .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.FORM))
+        }
+
+        @Test
+        fun `check renvoie d'abord le verdict structurel`() {
+            val verdict = PhraseRules.check("Le chat dort 2 heures ici.", Language.FR, words)
+
+            assertThat(verdict).isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.CHARACTER))
+        }
     }
 
     @Nested
@@ -192,6 +216,23 @@ class PhraseRulesTest {
                 .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.LENGTH))
             assertThat(PhraseRules.structuralVerdict(".", Language.FR))
                 .isEqualTo(PhraseRules.Verdict.Rejected(PhraseRules.Rejection.LENGTH))
+        }
+
+        @Test
+        fun `les exclusions manuelles sont connues par langue et par identifiant`() {
+            assertThat(ExcludedSentences.isExcluded(Language.FR, 3701L)).isTrue()
+            assertThat(ExcludedSentences.isExcluded(Language.FR, 1L)).isFalse()
+            assertThat(ExcludedSentences.isExcluded(Language.EN, 32871L)).isTrue()
+            assertThat(ExcludedSentences.ids(Language.FR)).contains(4208L)
+            assertThat(ExcludedSentences.ids(Language.NL)).isNotEmpty()
+            assertThat(ExcludedSentences.isExcluded(Language.EN, 3701L)).isFalse()
+        }
+
+        @Test
+        fun `chaque motif de rejet porte un libellé explicite`() {
+            for (reason in PhraseRules.Rejection.entries) {
+                assertThat(reason.label).isNotBlank()
+            }
         }
     }
 }

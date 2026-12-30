@@ -66,6 +66,24 @@ class LayoutGeometryTest {
             assertThat(grids[0].pairs).isNotEqualTo(grids[1].pairs)
             assertThat(grids.all { it.pairs.isNotEmpty() }).isTrue()
         }
+
+        @Test
+        fun `le retrait de rangée décale les touches suivantes`() {
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(
+                    KeyRow(listOf(Key.letter('a'), Key.empty(9f))),
+                    KeyRow(listOf(Key.letter('b'), Key.letter('c'), Key.empty(7f)), 1f),
+                ),
+            )
+
+            val keys = LayoutGeometry.letterKeys(layout)
+
+            assertThat(keys.map { it.letter }).containsExactly('a', 'b', 'c')
+            assertThat(keys[1].start).isEqualTo(1.0)
+            assertThat(keys[2].start).isEqualTo(2.0)
+            assertThat(LayoutGeometry.neighborPairs(layout)).containsExactly(Pair('b', 'c'))
+        }
     }
 
     @Nested
@@ -143,6 +161,65 @@ class LayoutGeometryTest {
             )
 
             assertThat(LayoutGeometry.neighborPairs(layout)).isEmpty()
+        }
+
+        @Test
+        fun `deux lettres espacées dans la même rangée ne sont pas voisines`() {
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(KeyRow(listOf(Key.letter('a'), Key.empty(1f), Key.letter('b'), Key.empty(7f)))),
+            )
+
+            assertThat(LayoutGeometry.neighborPairs(layout)).isEmpty()
+        }
+
+        @Test
+        fun `une touche non lettre n'est pas placée même avec une étiquette`() {
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(KeyRow(listOf(Key.letter('a'), Key(KeyKind.EMPTY, "x", 1f), Key.empty(8f)))),
+            )
+
+            assertThat(LayoutGeometry.letterKeys(layout).map { it.letter }).containsExactly('a')
+            assertThat(LayoutGeometry.neighborPairs(layout)).isEmpty()
+        }
+
+        @Test
+        fun `une étiquette majuscule n'est pas une touche lettre`() {
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(
+                    KeyRow(
+                        listOf(
+                            Key.letter('c'),
+                            Key(KeyKind.LETTER, "D", 1f),
+                            Key.empty(8f),
+                        ),
+                    ),
+                ),
+            )
+
+            assertThat(LayoutGeometry.letterKeys(layout).map { it.letter }).containsExactly('c')
+        }
+
+        @Test
+        fun `seules les minuscules de a à z sont des touches lettres`() {
+            val layout = KeyboardLayout(
+                LayoutKind.AZERTY,
+                listOf(
+                    KeyRow(
+                        listOf(
+                            Key.letter('a'),
+                            Key.letter('z'),
+                            Key(KeyKind.LETTER, "é", 1f),
+                            Key(KeyKind.LETTER, "D", 1f),
+                            Key.empty(6f),
+                        ),
+                    ),
+                ),
+            )
+
+            assertThat(LayoutGeometry.letterKeys(layout).map { it.letter }).containsExactly('a', 'z')
         }
     }
 }
