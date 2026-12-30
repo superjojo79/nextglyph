@@ -502,6 +502,26 @@ Réglage « Saisie par glissement (expérimental) » (§14), **désactivé par d
 
 **Langues.** Entraîné pour le français et l'anglais. Les autres langues actives fonctionnent, avec une précision non mesurée et sans doute nettement moindre.
 
+### 5.17 Entraînement à la frappe
+
+Issue #107. Écran **facultatif** ouvert depuis les réglages (`TrainingActivity`, non exportée) : l'utilisateur recopie **5 phrases** avec le clavier NextGlyph lui-même. Il choisit la disposition (clavier normal, mode extrême classique, mode extrême alphabétique) et la langue parmi les langues actives. Si NextGlyph n'est pas le clavier courant, l'écran le dit et propose de le choisir (ou de l'activer) ; la séance ne commence pas sans lui. Le bouton « Quitter » abandonne la séance à tout moment, sans résultat.
+
+**Phrases.** `ime/src/main/assets/training/<fr|en|es|nl>.tsv` : UTF-8, sans en-tête, `identifiantTatoeba<TAB>phrase`, dans l'ordre d'utilité. Chaque séance prend les 5 suivantes et reboucle ; seul le rang de la prochaine phrase est retenu, par langue. Sans fichier pour la langue, la séance est indisponible.
+
+**Champ d'entraînement.** Le champ demande disposition, langue et calibration par ses `privateImeOptions` (`nextglyph.training:v1;…`). Le service ne les accepte que si le nom de paquet du champ **et** l'identité Unix de l'application qui l'affiche sont les siens : une autre application ne peut rien déclencher. Elles ne valent que pour ce champ et ne modifient aucun réglage. La disposition AZERTY / QWERTY reste celle de l'utilisateur.
+
+Dans ce champ : **aucune lettre n'est forcée vers la phrase attendue** ; ni correction automatique, ni complétion, ni restitution d'accent, ni glissement, ni prédiction du mot suivant, ni raccourci de texte, ni puce de collage, ni soulignement du correcteur d'Android. L'adaptation des touches et, en mode extrême, le filtrage des lettres restent ceux d'ordinaire. Rien n'est appris ni compté : ni dictionnaire personnel, ni mots en attente, ni refus, ni mesures de saisie (§15.4), ni carte de frappe (§15.5).
+
+Le mode extrême n'est proposé qu'en portrait et sans TalkBack (§5.15) ; en paysage pendant la séance, la phrase en cours est suspendue puis recommence. La rotation conserve la séance et le texte.
+
+**Mesures.** La comparaison ignore majuscules, accents, apostrophes, traits d'union et ponctuation. Le chronomètre part à la première frappe de chaque phrase et s'arrête à sa dernière modification ; la première frappe n'entre pas dans la vitesse (mots de 5 caractères par minute). La part d'erreurs compte les fautes restées dans le texte **et** celles qui ont été effacées. Par disposition, après les 5 phrases : nombre de séances, dernière et meilleure (vitesse × (1 − part d'erreurs)), et part de ratés par lettre, dessinée par la vue de la carte de frappe (grisée sous 20 essais).
+
+**Calibration.** L'étiquette d'une frappe est la lettre de la phrase **attendue**, avec les règles de `ExtremeTapLearner` (§5.15) : mots tapés à la bonne longueur seulement, au plus deux lettres différentes, frappes informatives. Elle alimente le modèle spatial de la disposition travaillée ; en mode extrême, seulement si « Apprendre mes frappes en mode extrême » est activé.
+
+**Poids plafonné.** Une touche dont le modèle compte déjà 20 frappes (`TrainingCalibration.MAX_SAMPLES_PER_KEY`), naturelles ou d'entraînement, n'en reçoit plus : l'entraînement ne sert qu'au démarrage à froid, puis la frappe naturelle le dilue. Mesure sur utilisateurs simulés dans `docs/DECISIONS.md`.
+
+**Socle pour les jeux** (`nextglyph.engine.training`, issues #108 à #110) : lecture et tirage des phrases, comparaison, vitesse et erreurs avec horloge injectée, options privées du champ. Un jeu demande « ne calibre pas » : sa frappe sous pression n'alimente jamais le modèle.
+
 ---
 
 ## 6. Noms et prénoms des contacts
@@ -772,6 +792,7 @@ docs/        Cette spécification, décisions d'architecture.
 - Aucune journalisation du texte saisi, y compris en debug pour les profils mot de passe et code PIN.
 - Compteurs de ponctuation (§5.15) : un total par signe du menu de la touche dynamique, sans ordre de frappe, horodatage ni texte ; rien en incognito, mot de passe, code PIN ni pavés.
 - Modèles spatiaux du mode extrême (issue #106, §5.15) : un modèle par disposition, seulement des agrégats par lettre (nombre de frappes, moyennes et variances), sans ordre, horodatage ni texte ; les positions du mot en cours ne vivent qu'en mémoire vive, sont bornées et jamais enregistrées.
+- Entraînement (issue #107, §5.17) : seuls des agrégats sont enregistrés (par disposition : nombre de séances, vitesse et part d'erreurs de la dernière et de la meilleure, essais et ratés par lettre ; par langue : rang de la prochaine phrase), dans des préférences à part (`nextglyph_training`) exclues des sauvegardes. Ni texte, ni séquence, ni horodatage. Le texte tapé et les positions ne vivent qu'en mémoire, le temps de la phrase. « Effacer les données apprises » les supprime.
 - Toutes les données apprises (mots promus et en attente, refus, modèle spatial, compteurs de ponctuation, modèles spatiaux du mode extrême) sont effaçables en un geste depuis les réglages (`LearnedData.clear()`).
 - Le dictionnaire personnel et le modèle spatial sont exclus des sauvegardes automatiques Android (`android:allowBackup`/`dataExtractionRules`), sauf choix contraire de l'utilisateur.
 
@@ -784,6 +805,7 @@ docs/        Cette spécification, décisions d'architecture.
 - **Contrastes** : une touche atténuée garde un contraste de libellé d'au moins 3:1 ; les touches au repos respectent 4,5:1, de même que les touches enfoncées, de fonction, `⇧` active, la suggestion surlignée et le texte tapé proposé dans la barre ; l'indicateur de langue et le contour du focus TalkBack gardent 3:1 (vérifié sur les deux thèmes par `KeyStyleTest`).
 - **Mode extrême** (§5.15) : désactivé quand TalkBack est actif ; une lettre inactive y reste décrite « inactive » et non activable pour les autres services d'accessibilité ; contraste de libellé d'une lettre inactive ≥ 3:1, d'une lettre active ≥ 4,5:1 (`KeyStyleTest`).
 - **Animations** : supprimées si les animations système sont désactivées.
+- **Entraînement** (§5.17) : vues du cadre Android aux couleurs du thème, cibles d'au moins 48 dp, titres de section déclarés comme tels, phrase et messages en zones annoncées par TalkBack, contenu défilant à texte agrandi ; la rotation conserve la séance.
 - **Tailles** : hauteur de rangée réglable de 34 à 46 dp ; zones de tap jamais inférieures à 32 × 32 dp après adaptation (sauf mode élastique explicitement choisi).
 - **Marge basse** : la dernière rangée reste au-dessus des éléments système du bas. Le padding bas est le plus grand des encarts `navigationBars()`, `captionBar()`, `tappableElement()` et `displayCutout()` (en navigation par gestes, la barre des boutons « changer de clavier » / « masquer le clavier » est déclarée comme `captionBar()` dans la fenêtre du clavier, issue #20), plus la marge basse réglée (§14). Les barres comptent aussi lorsqu'elles sont momentanément masquées (encarts hors visibilité), et les encarts sont relus à chaque recréation de la vue (changement de thème jour/nuit, retour de veille, issue #42).
 
@@ -798,6 +820,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Langues actives | Français / Anglais / Les deux | Les deux |
 | Langue préférée de départ | Français / Anglais | Selon la locale système |
 | Variante anglaise | US / UK | Selon la locale système |
+| Entraînement à la frappe | Ouvre l'écran facultatif du §5.17 ; aucun réglage modifié | — |
 | Mode d'adaptation | Désactivé / Calme / Calme renforcé / Élastique / Extrême (expérimental, §5.15) | Calme renforcé |
 | Disposition du mode extrême | Classique / Alphabétique (§5.15) ; sans effet hors du mode extrême | Classique |
 | Hauteur des rangées | 34–46 dp | 38 dp |
@@ -857,7 +880,7 @@ Liste d'applications et de pages web couvrant : champs numériques décimaux, t�
 
 ### 15.4 Mesures locales
 
-Issue #36. Le clavier tient des compteurs (`TypingStats`), **jamais de texte** : caractères tapés, frappes, ⌫, temps de frappe actif (somme des intervalles de 5 s au plus entre deux frappes), mots terminés (espace ou choix dans la barre), validations par espace qui ont inséré un autre mot, validations annulées, mots choisis dans la barre. Depuis l'issue #54, des compteurs plus fins : accents et majuscules restitués (cas 1 du §5.5) et leurs annulations ; corrections (cas 2) et leurs annulations, **par prudence** (prudente, normale, audacieuse). L'annulation est imputée à la catégorie de la dernière validation automatique, mémorisée en mémoire seulement (oubliée par toute autre frappe, jamais enregistrée). **Une annulation n'est pas une erreur de frappe** (règle de l'issue #46) : le ⌫ qui annule compte comme frappe mais pas dans les ⌫, donc pas dans la part des frappes qui sont des ⌫. Rien n'est compté en incognito ni dans les champs sans apprentissage (mot de passe, pavés, e-mail, URL, §9.2).
+Issue #36. Le clavier tient des compteurs (`TypingStats`), **jamais de texte** : caractères tapés, frappes, ⌫, temps de frappe actif (somme des intervalles de 5 s au plus entre deux frappes), mots terminés (espace ou choix dans la barre), validations par espace qui ont inséré un autre mot, validations annulées, mots choisis dans la barre. Depuis l'issue #54, des compteurs plus fins : accents et majuscules restitués (cas 1 du §5.5) et leurs annulations ; corrections (cas 2) et leurs annulations, **par prudence** (prudente, normale, audacieuse). L'annulation est imputée à la catégorie de la dernière validation automatique, mémorisée en mémoire seulement (oubliée par toute autre frappe, jamais enregistrée). **Une annulation n'est pas une erreur de frappe** (règle de l'issue #46) : le ⌫ qui annule compte comme frappe mais pas dans les ⌫, donc pas dans la part des frappes qui sont des ⌫. Rien n'est compté en incognito ni dans les champs sans apprentissage (mot de passe, pavés, e-mail, URL, §9.2), ni dans le champ d'entraînement (§5.17).
 
 Les réglages (section « Mesures de saisie ») affichent : vitesse en mots par minute (5 caractères par mot), part des frappes qui sont des ⌫, part des mots complétés ou corrigés par le clavier, part des validations automatiques annulées (objectif < 3 %, §15.2), avec, pour les corrections automatiques, leurs annulations et le taux par prudence, et pour les accents et majuscules restitués, leurs annulations, avec un bouton de remise à zéro. Les compteurs sont enregistrés localement (préférences à part, à la sortie de chaque champ) sous la forme `v2;` suivie de 16 entiers ; la forme `v1` (8 entiers) est encore lue, les compteurs ajoutés étant alors à zéro, et toute autre forme donne des compteurs nuls. Ils servent à calibrer l'étude utilisateur de M5 et à décider des suites de #30 et #32.
 

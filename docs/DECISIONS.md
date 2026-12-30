@@ -837,3 +837,36 @@ Le critère de précision est atteint hors ligne (G1c). Benoit a choisi d'intég
 La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle coûte un peu aux textes mélangés.
 
 **Alternative écartée.** Aucune case pour l'autre langue : mixte 76,96 % proposés, début de saisie anglaise 82,51 %.
+
+## 2026-12-30 — Écran d'entraînement et calibration plafonnée (#107)
+
+### Contexte
+
+L'issue #107 demande un écran de recopie avec le vrai clavier, sur les trois dispositions, dont les frappes aident le démarrage à froid sans prendre le pas sur la frappe naturelle.
+
+### Décision
+
+- **Champ piloté par `privateImeOptions`**, accepté seulement si le paquet du champ et l'UID de l'application affichée sont les nôtres. Aucun réglage n'est modifié. Écarté : changer temporairement les réglages (à restaurer après un arrêt brutal).
+- **Profil incognito dans ce champ** (`InputProfile.forTraining`), la disposition restant choisie avec le profil d'origine : tout ce qui apprend ou compte se ferme d'un coup.
+- **Pas de `NO_SUGGESTIONS`** sur le champ, qui ferait sortir du mode extrême ; le soulignement du correcteur est coupé par la vue.
+- **Plafond de 20 frappes par touche** (le poids a priori du modèle spatial). Au-delà, naturelles ou non, l'entraînement n'ajoute rien.
+
+### Mesures
+
+Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, sans modèle de langue : 40 utilisateurs, 100 frappes recopiées par lettre, 40 frappes d'évaluation par lettre (code de `TrainingCapSimulationTest`, valeurs affichées par une impression temporaire, `gradlew :engine:test --tests nextglyph.engine.training.TrainingCapSimulationTest*`). Part de lettres fausses, en %, à froid / après 20 / 100 / 300 frappes naturelles par lettre :
+
+| Plafond | Recopie fidèle | Recopie au biais inversé (pire cas) | Recopie sans biais |
+|---|---|---|---|
+| sans entraînement | 12,06 / 9,41 / 7,99 / 7,55 | 12,06 / 9,41 / 7,99 / 7,55 | 12,06 / 9,41 / 7,99 / 7,55 |
+| 10 | 9,93 / 8,83 / 7,90 / 7,55 | 15,17 / 11,06 / 8,42 / 7,72 | 12,10 / 9,78 / 8,13 / 7,62 |
+| **20** | 9,04 / 8,48 / 7,86 / 7,53 | 16,95 / 12,51 / 8,93 / 7,89 | 12,18 / 10,19 / 8,30 / 7,70 |
+| 40 | 8,41 / 8,19 / 7,76 / 7,53 | 19,05 / 14,70 / 9,99 / 8,29 | 12,18 / 10,64 / 8,69 / 7,86 |
+| 80 | 7,99 / 7,91 / 7,72 / 7,56 | 20,67 / 17,17 / 11,84 / 9,01 | 12,21 / 11,08 / 9,23 / 8,18 |
+| aucun | 7,94 / 7,86 / 7,78 / 7,55 | 20,86 / 17,45 / 12,07 / 9,14 | 12,20 / 11,21 / 9,40 / 8,26 |
+
+À froid, 20 garde 73 % du gain d'une recopie fidèle sans plafond (10 n'en garde que 52 %). Le prix : une recopie qui ne ressemble pas à la frappe habituelle coûte, au pire, 4,9 points à froid (8,8 sans plafond), 0,9 après 100 frappes naturelles par lettre et 0,3 après 300 ; une recopie soignée, sans le biais habituel, coûte 0,8 point après 20. Ces chiffres comparent des plafonds : ils ne mesurent pas un gain sur une personne réelle.
+
+### Limites
+
+- Aucune mesure sur téléphone ; écran essayé sur émulateur seulement.
+- La puce de collage disparaît, mais le tiroir de fonctions et son presse-papiers restent accessibles : un texte collé fausserait la mesure de la séance.
