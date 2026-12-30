@@ -96,6 +96,25 @@ class SentenceAttemptTest {
     @Nested
     inner class ErrorCases {
         @Test
+        fun `un texte inséré en bloc invalide la phrase, sans vitesse ni calibration`() {
+            val pasted = attempt()
+            pasted.onText("salut toi")
+            val completed = attempt()
+            completed.type("sa")
+            completed.onText("salut")
+            completed.type(" toi")
+            val replaced = attempt()
+            replaced.type("salut toi")
+            replaced.onText("sel toi")
+            replaced.onText("salut toi")
+
+            for (attempt in listOf(pasted, completed, replaced)) {
+                assertThat(attempt.bulkInserted).isTrue()
+                assertThat(attempt.finish()).isNull()
+            }
+        }
+
+        @Test
         fun `une faute laissée dans le texte est comptée contre la lettre attendue`() {
             val attempt = attempt()
             attempt.type("salit toi")
@@ -171,6 +190,33 @@ class SentenceAttemptTest {
 
     @Nested
     inner class BoundaryValues {
+        @Test
+        fun `une lettre, une ligature ou une ponctuation à la fois ne sont pas un bloc`() {
+            val attempt = attempt("le coeur, oui")
+            attempt.type("le c")
+            attempt.onText("le cœ")
+            attempt.type("ur ")
+            // Double espace : « . » remplace l'espace ; une lettre glissée au milieu reste une seule lettre.
+            attempt.onText("le cœur. ")
+            attempt.onText("le cœur, ")
+            attempt.type("ou")
+            attempt.onText("le cœur,  ou")
+            attempt.onText("le cœur,  oui")
+
+            assertThat(attempt.bulkInserted).isFalse()
+            assertThat(attempt.finish()).isNotNull()
+        }
+
+        @Test
+        fun `effacer un mot entier d'un coup n'est pas un bloc`() {
+            val attempt = attempt()
+            attempt.type("salut toi")
+            attempt.onText("salut ")
+            attempt.type("toi")
+
+            assertThat(attempt.bulkInserted).isFalse()
+        }
+
         @Test
         fun `effacer une lettre juste n'est pas une erreur`() {
             val attempt = attempt()

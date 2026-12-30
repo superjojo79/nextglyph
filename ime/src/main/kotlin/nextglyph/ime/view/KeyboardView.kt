@@ -529,7 +529,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun hints(layout: KeyboardLayout, menu: SymbolsMenu, hasMenus: Boolean): Array<Array<String?>> =
         layout.rows.map { row ->
-            Array(row.keys.size) { k -> if (hasMenus) KeyPopups.hint(row.keys[k], menu, emoji = fieldKeyboard.showsBar) else null }
+            Array(row.keys.size) { k -> if (hasMenus) KeyPopups.hint(row.keys[k], menu, emoji = fieldKeyboard.showsBar && fieldKeyboard.tools) else null }
         }.toTypedArray()
 
     private fun labels(layout: KeyboardLayout, upper: Boolean): Array<Array<String>> = layout.rows.map { row ->
@@ -573,7 +573,7 @@ class KeyboardView(context: Context) : View(context) {
         if (layoutsChanged || labelChanged) prepareLabels()
         if (layoutsChanged) accessibility.invalidateNodes()
         // Pas de barre (mot de passe, pavés, URL) : pas de tiroir. Un changement de disposition ou de réglage le laisse ouvert.
-        if (!keyboard.showsBar) setDrawerOpen(false, animate = false)
+        if (!keyboard.showsBar || !keyboard.tools) setDrawerOpen(false, animate = false)
         refreshDrawer()
         updateClipChip()
         val newBar = if (keyboard.showsBar) KeyboardMetrics.SUGGESTION_BAR_DP * density else 0f
@@ -774,7 +774,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Recompose les cases du tiroir (mode, disposition, profil) ; le tiroir reste ouvert. */
     private fun refreshDrawer() {
         val items = KeyPopups.drawer(
-            fieldKeyboard.showsBar, fieldKeyboard.symbols != null, adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu,
+            fieldKeyboard.showsBar && fieldKeyboard.tools, fieldKeyboard.symbols != null, adaptationMode, fieldKeyboard.main.kind, fieldKeyboard.symbolsMenu,
         )
         if (items == drawerItems) return
         drawerItems = items
@@ -831,7 +831,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Libellé de la puce (début du texte, tronqué) et sa largeur réservée, ou aucune puce. */
     private fun updateClipChip() {
         val text = recentClipText
-        if (text == null || width <= 0 || !fieldKeyboard.showsBar) {
+        if (text == null || width <= 0 || !fieldKeyboard.showsBar || !fieldKeyboard.tools) {
             clipChipLabel = null
             clipChipPx = 0f
         } else {
@@ -992,6 +992,7 @@ class KeyboardView(context: Context) : View(context) {
             val rest = restGeometry ?: return false
             if (id < 0 || id >= count) return false
             if (id == toggleId) {
+                if (drawerButtonPx <= 0f) return false
                 out.set(0, 0, drawerButtonPx.toInt(), barPx.toInt())
                 return true
             }
@@ -1320,7 +1321,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawBar(canvas: Canvas) {
-        if (fieldKeyboard.showsBar) drawToggle(canvas)
+        if (drawerButtonPx > 0f) drawToggle(canvas)
         advanceDrawer(now())
         // Suggestions et puce sont masquées une fois le tiroir ouvert ; elles restent calculées.
         if (drawerProgress < 1f) {
@@ -1426,7 +1427,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** Largeur du bouton `>` / `<`, nulle sans barre. */
-    private val drawerButtonPx: Float get() = if (fieldKeyboard.showsBar) DRAWER_BUTTON_DP * density else 0f
+    private val drawerButtonPx: Float get() = if (fieldKeyboard.showsBar && fieldKeyboard.tools) DRAWER_BUTTON_DP * density else 0f
 
     /** Largeur réservée à la puce `📋` (nulle sans puce), à droite de la barre. */
     private val chipPx: Float get() = if (fieldKeyboard.showsBar && clipChipLabel != null) clipChipPx else 0f
@@ -2031,7 +2032,7 @@ class KeyboardView(context: Context) : View(context) {
         if (fieldKeyboard.symbols == null) return emptyList()
         val menu = if (symbolsShown) SymbolsMenu.NONE else fieldKeyboard.symbolsMenu
         val bar = fieldKeyboard.showsBar
-        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar, accentLanguages = languages, signs = contextSigns)
+        return KeyPopups.forKey(key, shift != ShiftState.OFF, if (bar) languages else emptyList(), menu, emoji = bar && fieldKeyboard.tools, accentLanguages = languages, signs = contextSigns)
     }
 
     private fun openPopup() {

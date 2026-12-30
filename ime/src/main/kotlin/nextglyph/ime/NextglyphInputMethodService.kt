@@ -441,7 +441,7 @@ class NextglyphInputMethodService : InputMethodService() {
         setTraining(trainingOptions(info))
         val profile = InputProfileResolver.resolve(info.inputType, info.imeOptions, info.privateImeOptions, settings.ignoreNoSuggestions)
         val enter = EnterBehaviorResolver.resolve(info.imeOptions, info.inputType)
-        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
+        fieldKeyboard = FieldKeyboard.of(profile, layoutKind, decimalPolicy.separatorFor(key), settings.rowHeightDp.toFloat(), wideSpace(), extremeKind(), tools = training == null)
             .withClassic(keepClassic)
         pcModifiers.reset()
         showModifiers()
@@ -704,7 +704,7 @@ class NextglyphInputMethodService : InputMethodService() {
             settings.extreme != previous.extreme || settings.extremeLayout != previous.extremeLayout
         ) {
             layoutKind = kind
-            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace(), extremeKind())
+            fieldKeyboard = FieldKeyboard.of(fieldKeyboard.requested, kind, fieldKeyboard.decimalLabel, settings.rowHeightDp.toFloat(), wideSpace(), extremeKind(), tools = training == null)
             session.onFinishInput()
             startField(field.enter, -1, -1)
         }

@@ -869,4 +869,4 @@ Utilisateurs **simulés** avec le vrai modèle spatial et le vrai décodeur, san
 ### Limites
 
 - Aucune mesure sur téléphone ; écran essayé sur émulateur seulement.
-- La puce de collage disparaît, mais le tiroir de fonctions et son presse-papiers restent accessibles : un texte collé fausserait la mesure de la séance.
+- Collage : le clavier n'a plus d'outil d'insertion dans ce champ et le champ refuse le collage ; en dernier recours, tout changement ajoutant deux lettres ou chiffres d'un coup invalide la phrase. Écarté : un seuil plus haut, qui laisserait passer les mots courts. Une saisie qui écrit plusieurs lettres à la fois (dictée d'un autre service) est refusée de même.

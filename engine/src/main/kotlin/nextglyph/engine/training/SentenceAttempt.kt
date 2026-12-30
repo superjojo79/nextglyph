@@ -75,6 +75,14 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
     private val attempts = IntArray(LETTERS)
     private val misses = IntArray(LETTERS)
 
+    /**
+     * Vrai dès qu'un changement a inséré d'un coup au moins deux lettres ou chiffres (collage, glisser-déposer,
+     * remplissage) : le clavier, sans correction ni complétion dans ce champ, n'en ajoute jamais qu'un. La phrase ne
+     * donne alors aucune mesure.
+     */
+    var bulkInserted: Boolean = false
+        private set
+
     /** Vrai dès la première frappe : le chronomètre tourne. */
     val started: Boolean get() = startedAt != null
 
@@ -92,6 +100,9 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         endedAt = clock()
         var kept = 0
         while (kept < minOf(text.length, next.length) && text[kept] == next[kept]) kept++
+        var tail = 0
+        while (tail < minOf(text.length, next.length) - kept && text[text.lastIndex - tail] == next[next.lastIndex - tail]) tail++
+        if (next.substring(kept, next.length - tail).count(Char::isLetterOrDigit) >= BULK) bulkInserted = true
         countCorrections(kept, next)
         while (charTaps.size > kept) charTaps.removeAt(charTaps.lastIndex)
         for (i in kept until next.length) charTaps += takeTap(next[i])
@@ -139,9 +150,10 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
         if (missed) misses[letter - 'a']++
     }
 
-    /** Mesure de la phrase telle qu'elle est ; `null` si rien n'a été tapé. */
+    /** Mesure de la phrase telle qu'elle est ; `null` si rien n'a été tapé ou si du texte a été inséré en bloc. */
     fun finish(): AttemptOutcome? {
         val start = startedAt ?: return null
+        if (bulkInserted) return null
         val folded = FoldedText.of(text)
         val typed = folded.text.trimEnd()
         if (typed.isEmpty()) return null
@@ -212,6 +224,7 @@ class SentenceAttempt(expected: String, private val clock: () -> Long) {
 
     private companion object {
         const val LETTERS = 26
+        const val BULK = 2
         const val MAX_PENDING = 32
     }
 }

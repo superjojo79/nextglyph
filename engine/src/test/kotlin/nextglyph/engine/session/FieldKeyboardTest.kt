@@ -197,6 +197,21 @@ class FieldKeyboardTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `sans outils, ni panneau PC ni classique, y compris après un changement de séparateur`() {
+            val profile = InputProfileResolver.resolve(text, 0, null)
+            val locked = FieldKeyboard.of(profile, LayoutKind.AZERTY, tools = false)
+
+            assertThat(keyboard(text).tools).isTrue()
+            assertThat(locked.tools).isFalse()
+            assertThat(locked.symbolsMenu).isEqualTo(SymbolsMenu.QUICK_PUNCTUATION)
+            assertThat(locked.withDecimalLabel('.').tools).isFalse()
+            assertThat(locked.withClassic(true).withClassic(false).tools).isFalse()
+            // La barre reste : la hauteur du clavier est celle de la frappe ordinaire.
+            assertThat(locked.showsBar).isTrue()
+            assertThat(locked.id).isNotEqualTo(keyboard(text).id)
+        }
+
+        @Test
         fun `l'identifiant distingue les dispositions extrêmes et leur absence`() {
             val profile = InputProfileResolver.resolve(text, 0, null)
             val ids = listOf(null, ExtremeLayoutKind.CLASSIC, ExtremeLayoutKind.ALPHABETIC).map { FieldKeyboard.of(profile, LayoutKind.AZERTY, extreme = it).id }

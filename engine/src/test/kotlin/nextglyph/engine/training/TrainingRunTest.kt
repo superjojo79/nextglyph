@@ -12,11 +12,11 @@ class TrainingRunTest {
     private val two = listOf(TrainingSentence(1, "un"), TrainingSentence(2, "deux"))
     private fun run() = TrainingRun(two) { now }
 
-    /** Tape [text] en [durationMs] : une frappe au début, le reste à la fin. */
+    /** Tape [text] en [durationMs] : une frappe au début, le reste, caractère par caractère, à la fin. */
     private fun TrainingRun.type(text: String, durationMs: Long = 1_000) {
         attempt.onText(text.take(1))
         now += durationMs
-        attempt.onText(text)
+        for (end in 2..text.length) attempt.onText(text.take(end))
     }
 
     private fun outcome(chars: Int, durationMs: Long, errors: Int = 0, compared: Int = chars) =
@@ -58,6 +58,19 @@ class TrainingRunTest {
         @Test
         fun `une séance sans phrase est refusée`() {
             assertThatThrownBy { TrainingRun(emptyList()) { 0L } }.isInstanceOf(IllegalArgumentException::class.java)
+        }
+
+        @Test
+        fun `une phrase collée ne se valide pas et ne compte pas`() {
+            val run = run()
+            run.attempt.onText("un")
+
+            assertThat(run.validate()).isNull()
+            assertThat(run.position).isZero()
+            assertThat(run.outcomes).isEmpty()
+            run.restart()
+            run.type("un")
+            assertThat(run.validate()).isNotNull()
         }
 
         @Test

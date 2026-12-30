@@ -283,8 +283,16 @@ class TrainingActivity : Activity() {
         val run = current.run
         // Sans le soulignement du correcteur d'Android, qui signalerait les fautes pendant la mesure. Le drapeau
         // NO_SUGGESTIONS ne convient pas : il ferait sortir le champ du mode extrême (§5.15).
+        // Ni collage (menu, `Ctrl+V` d'un clavier physique), ni remplissage automatique : la mesure porte sur ce qui est tapé.
         val edit = object : EditText(this) {
             override fun isSuggestionsEnabled(): Boolean = false
+
+            override fun onTextContextMenuItem(id: Int): Boolean =
+                if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText || id == android.R.id.autofill) {
+                    true
+                } else {
+                    super.onTextContextMenuItem(id)
+                }
         }
         edit.hint = getString(R.string.training_field)
         edit.contentDescription = null
@@ -293,7 +301,9 @@ class TrainingActivity : Activity() {
         edit.privateImeOptions = current.options.encode()
         edit.minHeight = dp(MIN_TOUCH_DP)
         edit.isSaveEnabled = false
-        // Pas de collage : la mesure porte sur ce qui est tapé.
+        edit.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        // Un texte glissé sur le champ est absorbé sans y entrer.
+        edit.setOnDragListener { _, _ -> true }
         edit.isLongClickable = false
         edit.setTextIsSelectable(false)
         edit.customSelectionActionModeCallback = NoActions
@@ -323,6 +333,14 @@ class TrainingActivity : Activity() {
                 status?.text = ""
                 current.layout = services.trainingLayout ?: current.layout
                 run.attempt.onText(clean)
+                if (run.attempt.bulkInserted) {
+                    updating = true
+                    s.clear()
+                    updating = false
+                    run.restart()
+                    status?.setText(R.string.training_bulk)
+                    return
+                }
                 // Entrée vaut « Phrase suivante ».
                 if (clean != typed) {
                     updating = true
