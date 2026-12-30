@@ -57,10 +57,17 @@ class TrainingAssetsTest {
         }
 
         @Test
-        fun `les accords inaudibles relevés dans le corpus français ne sont pas dictés`() {
+        fun `les graphies indécises relevées dans le corpus français ne sont pas dictées`() {
             val sentences = TrainingSentences.parse(content("fr")).associateBy { it.id }
             // Numéros relevés à la main (DictationWords) : un changement du corpus doit faire relire la liste.
-            for ((id, word) in mapOf(3459L to "trouvée", 3177L to "réveillé")) {
+            val undecidable = mapOf(
+                3459L to "trouvée",
+                3177L to "réveillé",
+                829656L to "cafté",
+                3300L to "elle",
+                12752851L to "explication",
+            )
+            for ((id, word) in undecidable) {
                 val sentence = requireNotNull(sentences[id]) { "Phrase $id absente du corpus français." }
 
                 assertThat(sentence.text).contains(word)

@@ -36,7 +36,7 @@ object DictationWords {
     /**
      * Les mots de [sentence] qu'on peut dicter : 4 à 12 lettres, ni premier mot de la phrase (souvent un nom propre),
      * ni majuscule, ni apostrophe ou trait d'union, présents une seule fois et sans homophone courant connu dans
-     * [language] ([Homophones]), et dont l'accord ne dépend pas de qui parle.
+     * [language] ([Homophones]), et dont la graphie ne reste pas indécise ([UNDECIDABLE_FORMS]).
      */
     fun candidates(sentence: TrainingSentence, language: String): List<DictationItem> {
         val text = sentence.text
@@ -49,7 +49,7 @@ object DictationWords {
             if (typed.length !in MIN_LETTERS..MAX_LETTERS) return@mapNotNull null
             // Un mot écrit ailleurs dans la phrase donnerait la réponse à l'écran.
             if (typed.any { it !in 'a'..'z' } || typed in homophones || parts.count { it == typed } != 1) return@mapNotNull null
-            if (language == "fr" && (sentence.id to typed) in SPEAKER_AGREEMENTS) return@mapNotNull null
+            if (language == "fr" && (sentence.id to typed) in UNDECIDABLE_FORMS) return@mapNotNull null
             DictationItem(sentence.id, text, match.range.first, word, typed)
         }.toList()
     }
@@ -68,13 +68,16 @@ object DictationWords {
     }
 
     /**
-     * Participes dont l'accord dépend du genre de qui parle ou de qui l'on parle, que ni la voix ni la phrase ne
-     * donnent (« Tu m'as trouvée » : « trouvé » est aussi juste). Relevés à la main dans les phrases françaises du
-     * projet, par numéro de phrase : à relire quand le corpus change.
+     * Mots dont ni la voix ni la phrase ne fixent la graphie : accord qui dépend de qui parle (« Tu m'as trouvée » :
+     * « trouvé » est aussi juste), genre ou nombre libre (« sans elle », « sans explication »). Relevés à la main dans
+     * les phrases françaises du projet, par numéro de phrase et forme sans accent : à relire quand le corpus change.
      */
-    private val SPEAKER_AGREEMENTS = setOf(
+    private val UNDECIDABLE_FORMS = setOf(
         3459L to "trouvee",
         3177L to "reveille",
+        829656L to "cafte",
+        3300L to "elle",
+        12752851L to "explication",
     )
 
     private fun folded(word: String): String = word.lowercase(Locale.ROOT).map { FoldedText.plain(it) }.joinToString("")
