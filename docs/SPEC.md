@@ -762,7 +762,7 @@ docs/        Cette spécification, décisions d'architecture.
 | Calcul de `P(c \| p)` pour 26 lettres | < 1 ms |
 | Mise à jour de la disposition après `ACTION_UP` | visible à la frame suivante |
 | Décodage d'un tap | < 2 ms (mode extrême, §5.15 : sans allocation, 27 lettres au plus) |
-| Suggestions et décision de validation après une frappe (`Predictor.predict`) | < 2 ms au p95 ; sur PC (`:tools:analyzeCost`, [NC4](analysis/NC4-cout-et-mode-extreme.md)) 1,2 à 2,2 ms selon les passes et la charge, 1,4 à 2,4 ms après une faute ; non mesuré sur téléphone |
+| Suggestions et décision de validation après une frappe (`Predictor.predict`) | < 2 ms au p95 ; sur PC (`:tools:analyzeCost`, [NC4](analysis/NC4-cout-et-mode-extreme.md)) 0,9 à 2,2 ms selon les passes et la charge, 1,1 à 2,4 ms après une faute ; non mesuré sur téléphone |
 | Lecture d'un glissement (§5.16) | 50 ms après le lever du doigt ; non mesurée sur téléphone |
 | Ouverture du clavier (lexique en cache) | < 150 ms |
 | Mémoire résidente (deux lexiques mappés) | < 50 Mo |

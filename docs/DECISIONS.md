@@ -842,11 +842,11 @@ La règle corrige un cas visible sans dégrader sensiblement l'ensemble ; elle c
 
 **Constat.** Avec le décodeur à canal bruité, `Predictor.decide` prenait 7,1 à 8,5 ms au p95 sur PC selon la charge (7,8 à 9,6 ms après une faute), pour une cible de 2 ms.
 
-**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis (ensemble fixe des 2 048 blocs les plus lourds, construit une fois d'après le seul lexique : rien de ce qui est tapé n'y reste, §12), préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près. Mesure reproductible : `:tools:analyzeCost`.
+**Décision.** Optimiser sans changer un résultat ni un seuil : masses des nœuds du lexique précalculées, index des enfants des nœuds fournis (ensemble fixe des 2 048 blocs les plus lourds, construit une fois d'après le seul lexique : rien de ce qui est tapé n'y reste, §12), préfixes du décodeur en arbre repris d'une frappe à la suivante. Un test compare l'ancien et le nouveau décodeur à 1e-9 près, un autre un décodeur gardé à un décodeur neuf après des centaines d'élagages du cache : le compteur qui marque les préfixes fusionnés appartient au décodeur et n'est jamais remis à zéro. Mesure reproductible : `:tools:analyzeCost`.
 
-**Mesure.** p95 de 1,21 à 1,65 ms sur les deux dernières passes (1,41 à 2,00 ms après une faute), 1,6 à 2,4 ms sur les précédentes (`docs/analysis/NC4-cout-et-mode-extreme.md`).
+**Mesure.** p95 de 0,92 à 1,11 ms sur les deux dernières passes, machine presque au repos (1,06 à 1,25 ms après une faute), 1,2 à 2,4 ms sur les précédentes, sous charge (`docs/analysis/NC4-cout-et-mode-extreme.md`).
 
-**Limites.** PC chargé, aucune mesure sur téléphone : la cible est à la limite.
+**Limites.** Aucune mesure sur téléphone ; sur un PC chargé, la cible est à la limite.
 
 **Alternative écartée.** Réduire le faisceau du décodeur : plus rapide, mais d'autres résultats.
 

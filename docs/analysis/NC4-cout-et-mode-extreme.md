@@ -1,6 +1,6 @@
 # NC4 : coût de la correction sûre et correction en mode extrême (#104)
 
-Mesures du 30 décembre 2026, sur un PC (AMD Ryzen AI 9 365, Windows, JVM), pendant que d'autres compilations tournaient sur la machine. **Aucun téléphone n'a été utilisé** : ni la latence ni la correction n'ont été vérifiées sur appareil.
+Mesures du 30 décembre 2026, sur un PC (AMD Ryzen AI 9 365, Windows, JVM). **Aucun téléphone n'a été utilisé** : ni la latence ni la correction n'ont été vérifiées sur appareil.
 
 ## 1. Coût par frappe
 
@@ -18,15 +18,15 @@ p95, « sans décodeur » puis « avec » :
 
 | frappes | avant | après, passe 1 | après, passe 2 |
 |---|---|---|---|
-| toutes | 3,17 / 7,12 | 0,65 / 1,65 | 0,42 / 1,21 |
-| justes | 2,98 / 6,42 | 0,58 / 1,33 | 0,39 / 1,04 |
-| après une faute | 3,50 / 7,75 | 0,76 / 2,00 | 0,48 / 1,41 |
+| toutes | 3,17 / 7,12 | 0,32 / 0,92 | 0,34 / 1,11 |
+| justes | 2,98 / 6,42 | 0,29 / 0,78 | 0,32 / 0,91 |
+| après une faute | 3,50 / 7,75 | 0,37 / 1,06 | 0,38 / 1,25 |
 
-Après une faute, avec décodeur : p50 de 4,57 à 0,29-0,38 ms, p99 de 9,26 à 2,0-2,9 ms, mémoire allouée par frappe de 1 537 à 337 Ko.
+Après une faute, avec décodeur : p50 de 4,57 à 0,21-0,25 ms, p99 de 9,26 à 1,5-1,6 ms, mémoire allouée par frappe de 1 537 à 337 Ko.
 
 « Avant » est le code du commit `e25f421` avec le seul outil de mesure ajouté, remesuré en fin de session (charge CPU relevée : 24 %). La première mesure du même code, à une charge non relevée, donnait 8,45 ms sur toutes les frappes et 9,55 ms après une faute.
 
-Les deux passes « après » portent sur le code final (charge CPU relevée au début et à la fin : 46 et 28 %, puis 29 et 12 %). La cible de 2 ms au p95 y est tenue, mais **tout juste après une faute sous charge**. Les passes précédentes, sur des versions antérieures et à des charges de 39 à 73 %, donnaient 1,63 à 2,16 ms sur toutes les frappes (jusqu'à 2,42 ms après une faute) : le chiffre d'un PC chargé ne dit rien de celui d'un téléphone.
+Les deux passes « après » portent sur le code final, sur une machine presque au repos (charge CPU relevée au début et à la fin : 1 et 1 %, puis 0 et 13 %), plus calme que pour « avant » (24 %) : le rapport entre les colonnes flatte donc « après ». La cible de 2 ms au p95 y est tenue. Sous charge, des passes sur des versions antérieures donnaient jusqu'à 2,16 ms sur toutes les frappes et 2,42 ms après une faute (charges de 12 à 73 %) : la cible n'y est pas garantie, et le chiffre d'un PC ne dit rien de celui d'un téléphone.
 
 L'index des enfants du lexique est construit à la première descente : à la création du prédicteur pour le français, sinon par `Predictor.prepare()`, que la correction sûre soit activée ou non. Le clavier fait les deux hors du fil de saisie. Sur les vrais lexiques, par un chronométrage ponctuel non conservé : 3 à 6 ms par lexique en médiane, 28 ms au tout premier (JVM froide). Sa mémoire résidente n'est pas mesurée (ordre de grandeur calculé : 350 Ko par lexique).
 
@@ -123,7 +123,7 @@ La règle du mode normal corrigerait près de quatre fois plus de fautes, mais a
 
 ## Vérifications
 
-- `.\gradlew.bat build --continue --max-workers=2` sous Windows : les seuls tests en échec sont 25 tests `engine.pack`, 5 `AssetLexiconsPackTest` par variante de `ime` et 10 tests de `tools`, qui échouent aussi sans ces changements (`e25f421`).
+- `.\gradlew.bat build --continue --max-workers=2` sous Windows : les seuls tests en échec sont 25 tests `engine.pack`, 5 `AssetLexiconsPackTest` par variante de `ime` et 9 tests de `tools` (10 à une exécution précédente), qui échouent aussi sans ces changements (`e25f421`).
 - `:engine:pitest` sans les classes et tests `engine.pack` (réglage temporaire non commité, ces tests ne passant pas sous Windows) : 10336/12125 mutants tués (85,2 %), lignes 8484/8555. Mesuré **avant** la reprise des tests et le nouvel index ; non relancé en entier depuis.
-- PIT ciblé sur le code final (réglage temporaire) : `predict.noisy` 642/692 (92,8 %, 81,9 % auparavant) ; lignes ajoutées à `InputSession` 35/37 ; `Lexicon` 316/321 ; `tools.analysis.nc4` 346/392 (88 %), lignes 374/379 ; `tools.analysis.cost` 170/191 (89 %).
+- PIT ciblé sur le code final (réglage temporaire) : `predict.noisy` 652/711 (91,7 %, 81,9 % auparavant) ; lignes ajoutées à `InputSession` 43/50 (86 % : les 7 survivants touchent des positions déjà oubliées à la fin du mot précédent, l'absence de frappe lue comme une liste vide et des vérifications de nullité du choix du modèle appris) ; `Lexicon` 318/324 ; `tools.analysis.nc4` 346/392 (88 %), lignes 374/379 ; `tools.analysis.cost` 170/191 (89 %).
 - Le PIT complet de `tools` n'a pas été lancé : il revient à la CI. Rien n'a été vérifié sur un téléphone.

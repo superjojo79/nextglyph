@@ -314,11 +314,34 @@ class InputSessionExtremeCorrectionTest {
     @Nested
     inner class BoundaryValues {
         @Test
+        fun `une lettre sans position au milieu d'un mot garde la disposition des autres frappes`() {
+            val session = session()
+            session.type("bonj")
+
+            session.onLetter("o")
+            editor.deliver(session)
+
+            assertThat(session.tapsSurface).isSameAs(alphabetic.cells.layout)
+        }
+
+        @Test
+        fun `un champ dont le texte n'est pas lu ne garde aucune disposition`() {
+            val session = session()
+            val type = C.TYPE_CLASS_TEXT or C.TYPE_TEXT_VARIATION_PASSWORD
+            session.onStartInput(SessionField(InputProfileResolver.resolve(type, 0, null), EnterBehavior.EnterKey), 0, 0)
+
+            session.type("bon")
+
+            assertThat(session.tapsSurface).isNull()
+        }
+
+        @Test
         fun `un mot sans position après un mot du mode extrême ne garde pas sa disposition`() {
             val session = session()
             session.type("bonjour")
             assertThat(session.tapsSurface).isSameAs(alphabetic.cells.layout)
             session.space()
+            assertThat(session.tapsSurface).`as`("oubliée dès la fin du mot").isNull()
 
             session.onLetter("a")
             editor.deliver(session)
