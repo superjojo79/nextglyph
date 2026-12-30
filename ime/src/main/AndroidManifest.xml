@@ -60,5 +60,12 @@
             android:exported="false"
             android:label="@string/race_title"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Jeu « Mots qui tombent » (issue #109) : ouvert depuis l'entraînement, jamais depuis une autre application. -->
+        <activity
+            android:name=".settings.FallingActivity"
+            android:exported="false"
+            android:label="@string/falling_title"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -62,6 +63,12 @@ abstract class PracticeActivity : Activity() {
         val restart: () -> Unit,
         /** Touche Entrée. */
         val submit: () -> Unit,
+        /** Lu après chaque mesure : vrai si le champ doit être vidé (un mot est parti, #109). */
+        val consumed: () -> Boolean = { false },
+        /** Message quand le clavier n'affiche pas la disposition choisie. */
+        val otherLayout: Int = R.string.training_other_layout,
+        /** Indication dans le champ vide. */
+        val hint: Int = R.string.training_field,
     )
 
     protected lateinit var services: AppServices
@@ -83,6 +90,10 @@ abstract class PracticeActivity : Activity() {
     private var keyboardNotice: TextView? = null
     private var keyboardButton: Button? = null
     private val sentences = HashMap<String, List<TrainingSentence>>()
+
+    /** Vrai si le clavier à l'écran est déployé. */
+    protected var keyboardShown = false
+        private set
 
     /** TalkBack change la disposition affichée : l'écran est refait, et la phrase suspendue s'il le faut. */
     private val explorationListener = AccessibilityManager.TouchExplorationStateChangeListener { render() }
@@ -108,7 +119,16 @@ abstract class PracticeActivity : Activity() {
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
                 )
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                keyboardVisibility(insets.isVisible(WindowInsets.Type.ime()))
                 WindowInsets.CONSUMED
+            }
+        } else {
+            // Avant Android 11, rien ne le dit : le bas de la zone visible remonte quand le clavier est là.
+            val frame = Rect()
+            root.viewTreeObserver.addOnGlobalLayoutListener {
+                root.getWindowVisibleDisplayFrame(frame)
+                val height = root.rootView.height
+                keyboardVisibility(height - frame.bottom > height * KEYBOARD_SHARE)
             }
         }
         services.learned.load()
@@ -141,6 +161,15 @@ abstract class PracticeActivity : Activity() {
             addView(side, if (landscape) LinearLayout.LayoutParams(wrap, match) else LinearLayout.LayoutParams(match, wrap))
         }
     }
+
+    private fun keyboardVisibility(shown: Boolean) {
+        if (shown == keyboardShown) return
+        keyboardShown = shown
+        onKeyboardVisibility(shown)
+    }
+
+    /** Le clavier à l'écran vient d'apparaître ou de disparaître. */
+    protected open fun onKeyboardVisibility(shown: Boolean) = Unit
 
     override fun onResume() {
         super.onResume()
@@ -235,7 +264,7 @@ abstract class PracticeActivity : Activity() {
                     super.onTextContextMenuItem(id)
                 }
         }
-        edit.hint = getString(R.string.training_field)
+        edit.hint = getString(typing.hint)
         edit.contentDescription = null
         edit.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         edit.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -263,7 +292,7 @@ abstract class PracticeActivity : Activity() {
                 val typed = s.toString()
                 val clean = typed.replace("\n", "")
                 // Un autre clavier, NextGlyph pas encore prêt pour ce champ, ou une autre disposition à l'écran : rien n'est compté.
-                val refused = if (clean == typing.text()) null else refusal(typing.options)
+                val refused = if (clean == typing.text()) null else refusal(typing.options, typing.otherLayout)
                 if (refused != null) {
                     updating = true
                     s.clear()
@@ -273,6 +302,13 @@ abstract class PracticeActivity : Activity() {
                     return
                 }
                 val message = typing.onText(clean)
+                if (typing.consumed()) {
+                    updating = true
+                    s.clear()
+                    updating = false
+                    say(message)
+                    return
+                }
                 if (typing.bulkInserted()) {
                     updating = true
                     s.clear()
@@ -334,10 +370,9 @@ abstract class PracticeActivity : Activity() {
     }
 
     /** Pourquoi le texte du champ ne peut pas être mesuré, ou `null` s'il le peut. */
-    private fun refusal(options: TrainingFieldOptions): Int? = when {
+    private fun refusal(options: TrainingFieldOptions, otherLayout: Int): Int? = when {
         services.trainingField != options -> R.string.training_inactive
-        !options.disposition.isShownBy(services.trainingExtremeShown()) ->
-            extremeBlock(options.disposition) ?: R.string.training_other_layout
+        !options.disposition.isShownBy(services.trainingExtremeShown()) -> extremeBlock(options.disposition) ?: otherLayout
         else -> null
     }
 
@@ -472,6 +507,7 @@ abstract class PracticeActivity : Activity() {
 
     private companion object {
         const val MIN_TOUCH_DP = 48
+        const val KEYBOARD_SHARE = 0.15
 
         /** Touches sans caractère qui modifient pourtant le texte. */
         val EDITING_KEYS = setOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_UNKNOWN)

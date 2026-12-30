@@ -157,6 +157,13 @@ class TrainingActivity : PracticeActivity() {
                     .putExtra(RaceActivity.EXTRA_LANGUAGE, language),
             )
         }
+        button(root, R.string.falling_open) {
+            startActivity(
+                Intent(this, FallingActivity::class.java)
+                    .putExtra(RaceActivity.EXTRA_DISPOSITION, disposition.storedName)
+                    .putExtra(RaceActivity.EXTRA_LANGUAGE, language),
+            )
+        }
         renderResults(root)
         refreshKeyboard()
     }
