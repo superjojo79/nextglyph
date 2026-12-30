@@ -504,7 +504,7 @@ Réglage « Saisie par glissement (expérimental) » (§14), **désactivé par d
 
 ### 5.17 Entraînement à la frappe
 
-Issue #107. Écran **facultatif** ouvert depuis les réglages (`TrainingActivity`, non exportée) : l'utilisateur recopie **5 phrases** avec le clavier NextGlyph lui-même. Il choisit la disposition (clavier normal, mode extrême classique, mode extrême alphabétique) et la langue parmi les langues actives. Si NextGlyph n'est pas le clavier courant, l'écran le dit et propose de le choisir (ou de l'activer) ; la séance ne commence pas sans lui. Le bouton « Quitter » abandonne la séance à tout moment, sans résultat.
+Issue #107. Écran **facultatif** ouvert depuis les réglages (`TrainingActivity`, non exportée) : l'utilisateur recopie **5 phrases** avec le clavier NextGlyph lui-même. Il choisit la disposition (clavier normal, mode extrême classique, mode extrême alphabétique) et la langue parmi les langues actives. Si NextGlyph n'est pas le clavier courant, l'écran le dit et propose de le choisir (ou de l'activer) ; la séance ne commence pas sans lui. Le bouton « Quitter » abandonne la séance à tout moment, sans résultat ; retirer des réglages la langue de la séance l'arrête aussi.
 
 **Phrases.** `ime/src/main/assets/training/<fr|en|es|nl>.tsv` : UTF-8, sans en-tête, `identifiantTatoeba<TAB>phrase`, dans l'ordre d'utilité. Chaque séance prend les 5 suivantes et reboucle ; seul le rang de la prochaine phrase est retenu, par langue. Sans fichier pour la langue, la séance est indisponible.
 

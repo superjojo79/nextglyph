@@ -83,6 +83,9 @@ class TrainingActivity : Activity() {
     private var language = ""
     private var done: TrainingScore? = null
 
+    /** Langues proposées par l'écran de choix, pour le refaire si les réglages ont changé. */
+    private var shownLanguages = emptyList<String>()
+
     private var field: EditText? = null
     private var status: TextView? = null
     private var keyboardNotice: TextView? = null
@@ -172,7 +175,20 @@ class TrainingActivity : Activity() {
         super.onResume()
         services.trainingTapListener = tapListener
         getSystemService(AccessibilityManager::class.java).addTouchExplorationStateChangeListener(explorationListener)
+        followLanguages()
         refreshKeyboard()
+    }
+
+    /** Une langue retirée des réglages arrête sa séance et disparaît du choix. */
+    private fun followLanguages() {
+        val active = services.settings.languages
+        if (language !in active) language = active.first()
+        val current = session
+        if (current != null && !current.options.isOffered(active)) {
+            quit()
+        } else if (current == null && active != shownLanguages) {
+            render()
+        }
     }
 
     override fun onPause() {
@@ -228,7 +244,8 @@ class TrainingActivity : Activity() {
         }
 
         subtitle(content, R.string.training_language)
-        radios(content, services.settings.languages.map { it to languageName(it) }, language) { value ->
+        shownLanguages = services.settings.languages
+        radios(content, shownLanguages.map { it to languageName(it) }, language) { value ->
             language = value
             render()
         }

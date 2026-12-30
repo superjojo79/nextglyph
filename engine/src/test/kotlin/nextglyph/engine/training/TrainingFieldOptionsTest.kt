@@ -55,6 +55,14 @@ class TrainingFieldOptionsTest {
         }
 
         @Test
+        fun `une séance dont la langue a été retirée des réglages n'est plus proposée`() {
+            val options = TrainingFieldOptions(TrainingDisposition.NORMAL, "en", true)
+
+            assertThat(options.isOffered(listOf("fr", "en"))).isTrue()
+            assertThat(options.isOffered(listOf("fr"))).isFalse()
+        }
+
+        @Test
         fun `le profil d'entraînement ne corrige, ne propose et n'apprend rien`() {
             val profile = InputProfileResolver.resolve(C.TYPE_CLASS_TEXT, 0, null)
 

@@ -42,6 +42,9 @@ data class TrainingFieldOptions(val disposition: TrainingDisposition, val langua
         require(LANGUAGE.matches(language)) { "Code de langue invalide : « $language »." }
     }
 
+    /** Faux quand la langue de la séance a été retirée des réglages : la séance doit alors s'arrêter. */
+    fun isOffered(activeLanguages: List<String>): Boolean = language in activeLanguages
+
     /** Valeur à donner à `privateImeOptions`. */
     fun encode(): String =
         "$PREFIX;$DISPOSITION=${disposition.storedName};$LANGUAGE_KEY=$language;$CALIBRATION=${if (calibrate) ON else OFF}"
