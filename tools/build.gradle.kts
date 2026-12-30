@@ -31,12 +31,30 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.test {
-    useJUnitPlatform()
+tasks.withType<Test>().configureEach {
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+}
+
+// Les tests marqués « lexicons » lisent les lexiques construits : ils ne tournent qu'après buildLexicons.
+tasks.test {
+    useJUnitPlatform { excludeTags("lexicons") }
+}
+
+val lexiconTest = tasks.register<Test>("lexiconTest") {
+    group = "verification"
+    description = "Tests du vrai moteur sur les lexiques construits."
+    dependsOn("buildLexicons")
+    inputs.dir(layout.buildDirectory.dir("lexicons"))
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("lexicons") }
+}
+
+tasks.check {
+    dependsOn(lexiconTest)
 }
 
 // Télécharge les données linguistiques listées dans data/sources.json vers build/data/,
@@ -79,7 +97,8 @@ pitest {
     targetClasses.set(listOf("nextglyph.tools.*"))
     // Point d'entrée sans logique (délègue à FetchDataCli) et contrôle de convention.
     excludedClasses.set(listOf("nextglyph.tools.data.FetchDataMainKt", "nextglyph.tools.wordlists.BuildWordListsMainKt"))
-    excludedTestClasses.set(listOf("nextglyph.tools.TestConventionTest"))
+    // BritishRealDataTest lit les lexiques construits, absents du job de mutation.
+    excludedTestClasses.set(listOf("nextglyph.tools.TestConventionTest", "nextglyph.tools.wordlists.BritishRealDataTest*"))
     mutators.set(listOf("STRONGER"))
     // Évite les mutants inutiles sur les vérifications de nullité générées par Kotlin.
     avoidCallsTo.set(listOf("kotlin.jvm.internal"))
