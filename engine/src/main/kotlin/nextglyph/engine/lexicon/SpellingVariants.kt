@@ -35,9 +35,12 @@ class SpellingVariants private constructor(
     }
 
     companion object {
+        private const val CONTEXT_MARK = '<'
+
         /**
          * Lit les lignes `américain<TAB>britannique` (britannique vide : pas d'équivalent). La première ligne d'une
-         * forme américaine donne la graphie proposée.
+         * forme américaine donne la graphie proposée. Une ligne `<britannique<TAB>commun` ne traduit que le contexte
+         * (`<programme<TAB>program`) : la forme commune reste proposée telle quelle.
          *
          * @throws SpellingVariantsException sur une ligne sans tabulation ou sans forme américaine.
          */
@@ -51,7 +54,9 @@ class SpellingVariants private constructor(
                 if (tab <= 0) throw SpellingVariantsException("Table des graphies, ligne ${index + 1} invalide : « $line ».")
                 val from = line.substring(0, tab).lowercase(Locale.ROOT)
                 val to = line.substring(tab + 1)
-                if (to.isEmpty()) {
+                if (from.startsWith(CONTEXT_MARK)) {
+                    american.putIfAbsent(from.substring(1), to.lowercase(Locale.ROOT))
+                } else if (to.isEmpty()) {
                     unpaired += from
                 } else {
                     british.putIfAbsent(from, to)

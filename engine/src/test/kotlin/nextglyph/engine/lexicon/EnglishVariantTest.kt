@@ -11,13 +11,13 @@ class EnglishVariantTest {
     @Nested
     inner class HappyPath {
         @ParameterizedTest
-        @ValueSource(strings = ["en-GB", "en-IE", "en-AU", "en-NZ", "en-ZA", "en-IN", "en_GB", "en-Latn-GB"])
+        @ValueSource(strings = ["en-GB", "en-IE", "en-AU", "en-NZ", "en-ZA", "en-IN", "en_GB", "en-Latn-GB", "en-001", "en-150", "en-BE", "en-HK", "en-SG", "en-GB-u-ca-gregory"])
         fun `les régions à orthographe britannique`(locale: String) {
             assertThat(EnglishVariant.fromLocales(listOf(locale))).isEqualTo(EnglishVariant.UK)
         }
 
         @ParameterizedTest
-        @ValueSource(strings = ["en-US", "en-CA", "en", "fr-BE", "fr-GB"])
+        @ValueSource(strings = ["en-US", "en-CA", "en-PH", "en-PR", "en-GU", "en-VI", "en", "en-Latn", "en-u-ca-gregory", "fr-BE", "fr-GB"])
         fun `les autres locales prennent l'américain`(locale: String) {
             assertThat(EnglishVariant.fromLocales(listOf(locale))).isEqualTo(EnglishVariant.US)
         }

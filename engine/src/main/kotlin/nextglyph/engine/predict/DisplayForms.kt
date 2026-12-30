@@ -37,6 +37,8 @@ internal class DisplayForms(private val dominance: Double) {
     /** Forme insérée pour un mot tapé [raw] de clé [key], mot d'au moins un lexique (cas 1). */
     fun forTypedWord(raw: String, key: String, sets: List<LexiconSet>, sentenceSet: LexiconSet?, weights: List<Double> = equalWeights(sets)): String {
         if (isForced(raw)) return raw
+        // Graphie admise tapée sans majuscule : un nom de même clé (`Gray`) ne la remplace pas.
+        if (raw.none { it.isUpperCase() } && sets.any { it.accepts(key) }) return raw
         val spelling = agreedSpelling(key, sets, weights) ?: return raw
         val inserted = applyTypedCase(casedForm(spelling, key, forms(key, sets), sentenceSet), raw)
         // Une apostrophe typographique tapée (’) n'est pas une différence à corriger.

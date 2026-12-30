@@ -24,6 +24,14 @@ class SpellingVariantsTest {
     @Nested
     inner class HappyPath {
         @Test
+        fun `une ligne de contexte traduit le mot interrogé sans écarter la forme commune`() {
+            val table = SpellingVariants.parse(sequenceOf("<programme\tprogram"))
+
+            assertThat(table.toAmerican("Programme")).isEqualTo("program")
+            assertThat(table.localize("program")).isEqualTo("program")
+        }
+
+        @Test
         fun `chaque sens de traduction`() {
             assertThat(spellings.toAmerican("colour")).isEqualTo("color")
             assertThat(spellings.toAmerican("Colour")).isEqualTo("color")

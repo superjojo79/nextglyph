@@ -1,6 +1,7 @@
 package nextglyph.engine.session
 
 import nextglyph.engine.layout.KeyboardLayouts
+import nextglyph.engine.lexicon.AcceptedSpellings
 import nextglyph.engine.lexicon.LexiconFixtures
 import nextglyph.engine.lexicon.LexiconSet
 import nextglyph.engine.lexicon.SpellingVariants
@@ -25,6 +26,8 @@ class InputSessionBritishTest {
     private val common = listOf("my" to 5000L, "is" to 6000L, "the" to 9000L, "I" to 8000L, "of" to 7000L, "a" to 8000L)
     private val british = common + listOf(
         "favourite" to 400L, "colour" to 500L, "realise" to 300L, "centre" to 300L, "travelling" to 200L,
+        "organisation" to 300L, "recognised" to 200L, "organise" to 250L, "size" to 900L, "Gray" to 80L, "grey" to 700L, "Honor" to 40L, "honour" to 300L,
+        "judgement" to 100L, "judgementally" to 50L, "adviser" to 80L, "advisory" to 200L,
     )
     private val american = common + listOf(
         "favorite" to 400L, "color" to 500L, "realize" to 300L, "center" to 300L, "traveling" to 200L,
@@ -40,6 +43,13 @@ class InputSessionBritishTest {
     private val spellings = SpellingVariants.parse(
         sequenceOf(
             "favorite\tfavourite", "color\tcolour", "realize\trealise", "center\tcentre", "traveling\ttravelling",
+        ),
+    )
+
+    private val accepted = AcceptedSpellings.parse(
+        sequenceOf(
+            "realize\trealise", "organization\torganisation", "recognized\trecognised", "organize\torganise",
+            "gray\tgrey", "honor\thonour", "judgment\tjudgement", "advisor\t",
         ),
     )
 
@@ -63,7 +73,8 @@ class InputSessionBritishTest {
     private fun setup(uk: Boolean): Setup {
         val words = if (uk) british else american
         val model: NgramModel = NgramFixtures.model(corpus, "en").let { if (uk) it.withSpelling(spellings) else it }
-        val predictor = Predictor(mapOf("en" to LexiconSet(LexiconFixtures.lexicon(words, "en"))), KeyboardLayouts.QWERTY)
+        val set = LexiconSet(listOf(LexiconFixtures.lexicon(words, "en")), accepted = if (uk) accepted else AcceptedSpellings.NONE)
+        val predictor = Predictor(mapOf("en" to set), KeyboardLayouts.QWERTY)
         predictor.useNgrams(mapOf("en" to model))
         val editor = FakeEditor("")
         val session = InputSession(editor)
@@ -107,6 +118,39 @@ class InputSessionBritishTest {
             assertThat(uk.bar()).contains("colour").doesNotContain("color")
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = ["realize", "organization", "recognized", "organize", "Realize", "size"])
+        fun `une graphie en -ize tapée juste reste telle quelle`(word: String) {
+            val uk = setup(uk = true)
+
+            uk.type("my $word ")
+
+            assertThat(uk.text).isEqualTo("my $word ")
+        }
+
+        @ParameterizedTest
+        @CsvSource(
+            "realisr,realise", "realizr,realise", "organisatiom,organisation", "organizatiom,organisation",
+            "recogniaed,recognised", "recognizrd,recognised", "organizr,organise",
+        )
+        fun `une faute va vers la forme en -ise, même tapée avec un z`(typed: String, expected: String) {
+            val uk = setup(uk = true)
+
+            uk.type("my $typed ")
+
+            assertThat(uk.text).isEqualTo("my $expected ")
+        }
+
+        @ParameterizedTest
+        @CsvSource("reali,realise,realize", "organiz,organise,organize", "organizat,organisation,organization")
+        fun `la barre propose la forme en -ise, jamais celle en -ize`(typed: String, proposed: String, hidden: String) {
+            val uk = setup(uk = true)
+
+            uk.type(typed)
+
+            assertThat(uk.bar()).contains(proposed).doesNotContain(hidden)
+        }
+
         @Test
         fun `la variante américaine ne change pas`() {
             val us = setup(uk = false)
@@ -121,6 +165,41 @@ class InputSessionBritishTest {
 
     @Nested
     inner class ErrorCases {
+        @ParameterizedTest
+        @ValueSource(strings = ["gray", "honor", "judgment", "advisor"])
+        fun `une graphie admise n'est ni changée en nom propre ni en un autre mot`(word: String) {
+            val uk = setup(uk = true)
+
+            uk.type("my $word ")
+
+            assertThat(uk.text).isEqualTo("my $word ")
+        }
+
+        @Test
+        fun `le nom propre tapé avec sa majuscule reste un nom propre`() {
+            val uk = setup(uk = true)
+
+            uk.type("my Gray ")
+
+            assertThat(uk.text).isEqualTo("my Gray ")
+        }
+
+        @Test
+        fun `un texte avec z sans graphie admise proche ne fait pas naître de mot en s`() {
+            val uk = setup(uk = true)
+
+            uk.type("siz")
+
+            assertThat(uk.bar()).contains("size")
+        }
+
+        @Test
+        fun `sans la forme proposée dans le lexique, la graphie admise n'est pas un mot`() {
+            val set = LexiconSet(listOf(LexiconFixtures.lexicon(common, "en")), accepted = accepted)
+
+            assertThat(set.containsKey("realize")).isFalse()
+        }
+
         @Test
         fun `une graphie américaine tapée en variante britannique n'est jamais proposée par le clavier`() {
             val uk = setup(uk = true)

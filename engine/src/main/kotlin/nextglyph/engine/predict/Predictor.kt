@@ -188,6 +188,7 @@ class Predictor(
         // Langue dominante et ses candidats : la barre leur réserve ses cases (§5.4).
         val dominantIndex = languages.indexOf(language.dominant)
         var dominantKeys = emptySet<String>()
+        val respelled = HashSet<String>()
         for (i in sets.indices) {
             val pi = weights[i]
             if (pi <= 0.0) continue
@@ -198,6 +199,7 @@ class Predictor(
             }
             if (i == dominantIndex) dominantKeys = found.top.mapTo(HashSet()) { it.key }
             isWord = isWord || found.isWord
+            respelled += found.respelled
             total += pi * found.total
             for (c in found.top) {
                 val previous = scores[c.key]
@@ -244,7 +246,9 @@ class Predictor(
         // sinon la correction du moteur. Sans frappes, sans mots à portée ou hors budget, le moteur décide.
         val engineFix = top != null && topEdit == null && !isCompletionOrSign(key, top.key)
         val alignedTaps = spatialTaps?.alignedTo(key)
-        val judged = if (settings.autocommitEnabled && !literal && !isWord && alignedTaps != null && (!dominant || engineFix)) {
+        // Un `z` voulu (graphie admise récrite) n'est pas une faute de position : le moteur garde la main.
+        val deliberate = top != null && top.key in respelled
+        val judged = if (settings.autocommitEnabled && !literal && !isWord && !deliberate && alignedTaps != null && (!dominant || engineFix)) {
             noisy.judge(key, alignedTaps, spatialTaps.spatial, context, weights)
         } else {
             null
@@ -549,7 +553,7 @@ class Predictor(
     fun evidence(key: String, order: List<String> = languages): DoubleArray {
         val f = DoubleArray(order.size) { i ->
             val set = sets[languages.indexOf(order[i])]
-            set.displayForms(key).sumOf { it.frequency.toDouble() } / set.totalMass
+            set.displayForms(set.accepted.preferredOf(key) ?: key).sumOf { it.frequency.toDouble() } / set.totalMass
         }
         val sum = f.sum()
         if (sum > 0.0) for (i in f.indices) f[i] /= sum

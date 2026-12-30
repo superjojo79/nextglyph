@@ -57,6 +57,9 @@ object LexiconLanguage {
     /** Table des graphies américaine → britannique ([SpellingVariants]), embarquée avec [BRITISH_ENGLISH_FILE]. */
     const val BRITISH_SPELLINGS: String = "en-GB.variants.tsv"
 
+    /** Graphies en `-ize` admises en anglais britannique ([AcceptedSpellings]), embarquées avec [BRITISH_ENGLISH_FILE]. */
+    const val BRITISH_ACCEPTED: String = "en-GB.accepted.tsv"
+
     /** Vrai si [language] est dans l'APK, faux si elle vient d'un paquet de langue. */
     fun isEmbedded(language: String): Boolean = language in EMBEDDED
 
