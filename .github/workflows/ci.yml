@@ -81,15 +81,15 @@ jobs:
       - name: Lancer PIT sur le lot (seuils vérifiés sur la somme des lots)
         # Limite posée sur l'étape : un dépassement donne un échec, alors que celle du job donne une annulation.
         timeout-minutes: 60
-        # « shell: bash » active pipefail : un échec de Gradle n'est pas masqué par tee.
-        shell: bash
-        run: ./gradlew :engine:pitest -PpitShard=${{ matrix.lot }} --console=plain | tee pit-${{ matrix.lot }}.log
+        run: ./gradlew :engine:pitest -PpitShard=${{ matrix.lot }} --console=plain
 
       - name: Publier le résumé du lot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: resume-pitest-engine-${{ matrix.lot }}
-          path: pit-${{ matrix.lot }}.log
+          # Le rapport, pas la sortie de Gradle : celle-ci est vide de résumé quand PIT est repris du cache.
+          path: engine/build/reports/pitest/index.html
+          if-no-files-found: error
           retention-days: 14
           # Un job relancé remplace le résumé de sa tentative précédente.
           overwrite: true
@@ -131,7 +131,7 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'resume-pitest-engine-*' --dir resumes
 
       - name: Appliquer les seuils à la somme des lots
-        run: scripts/check-pitest-shards.sh resumes/resume-pitest-engine-prediction/pit-prediction.log resumes/resume-pitest-engine-reste/pit-reste.log
+        run: scripts/check-pitest-shards.sh resumes/resume-pitest-engine-prediction/index.html resumes/resume-pitest-engine-reste/index.html
 
   mutation-tools-lots:
     name: Mutation tools, lot ${{ matrix.lot }}
@@ -160,15 +160,15 @@ jobs:
       - name: Lancer PIT sur le lot (seuils vérifiés sur la somme des lots)
         # Limite posée sur l'étape : un dépassement donne un échec, alors que celle du job donne une annulation.
         timeout-minutes: 60
-        # « shell: bash » active pipefail : un échec de Gradle n'est pas masqué par tee.
-        shell: bash
-        run: ./gradlew :tools:pitest -PpitShard=${{ matrix.lot }} --console=plain | tee pit-${{ matrix.lot }}.log
+        run: ./gradlew :tools:pitest -PpitShard=${{ matrix.lot }} --console=plain
 
       - name: Publier le résumé du lot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: resume-pitest-tools-${{ matrix.lot }}
-          path: pit-${{ matrix.lot }}.log
+          # Le rapport, pas la sortie de Gradle : celle-ci est vide de résumé quand PIT est repris du cache.
+          path: tools/build/reports/pitest/index.html
+          if-no-files-found: error
           retention-days: 14
           # Un job relancé remplace le résumé de sa tentative précédente.
           overwrite: true
@@ -210,7 +210,7 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'resume-pitest-tools-*' --dir resumes
 
       - name: Appliquer les seuils à la somme des lots
-        run: scripts/check-pitest-shards.sh resumes/resume-pitest-tools-analyses/pit-analyses.log resumes/resume-pitest-tools-reste/pit-reste.log
+        run: scripts/check-pitest-shards.sh resumes/resume-pitest-tools-analyses/index.html resumes/resume-pitest-tools-reste/index.html
 
   fuzzing:
     name: Fuzzing
