@@ -1007,3 +1007,32 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
 - **Documents** : `docs/PRIVACY.md` décrit les données de l'entraînement et des jeux et la transmission des mots dictés au moteur vocal du système ; `docs/PLAY-CONSOLE.md` et les fiches des stores mentionnent les jeux.
 - **Logique des écrans** : les décisions (blocage du mode extrême, fantôme, chute, voix, temps des images, ligne du meilleur score) sont sorties des activités vers `nextglyph.engine.training.screen`, testées et soumises à PIT, sans changement de comportement. Le reste des activités (vues, cycle de vie Android) reste sans test unitaire ; écarté pour l'instant : Robolectric (nouvelle dépendance de test) et tests instrumentés en CI.
+## 2026-12-31 — Lisibilité des barres système en thème clair (#141)
+
+### Contexte
+
+Sur les écrans de Réglages, de Carte de frappe, d'Entraînement et des trois jeux, les icônes de la barre d'état restaient blanches sur fond clair, et la barre de navigation posait le même problème. Le bord à bord imposé depuis Android 15 (targetSdk 35+) pouvait aussi laisser défiler du contenu sous la poignée de navigation en paysage. Le projet cible le SDK 37 (minSdk 26), sans réglage clair/sombre : les activités suivent le mode jour/nuit du système. Les attributs de luminosité ne suffisent pas avant l'API 35 : `Theme.DeviceDefault.Light` hérite d'une barre de navigation noire et d'une couleur de barre d'état (`colorPrimaryDark`) qui ne garantit pas le contraste.
+
+### Décision
+
+- Les thèmes clair et sombre posent `windowLightStatusBar` (`true` / `false`) et `statusBarColor=@color/bar_background` (`#FFFFFF` / `#17181B`, contraste d'au moins 4,5:1 avec les icônes).
+- `values-v27/` et `values-night-v27/`, qui remplacent entièrement les styles de base, reprennent ces attributs et ajoutent `windowLightNavigationBar` et `navigationBarColor`. Sur API 26, la navigation reste noire avec des icônes claires.
+- À partir de l'API 35, les barres transparentes imposées ignorent les couleurs de fond : seuls les attributs de luminosité comptent.
+- Réglages et Carte de frappe passent leur zone défilante à `clipToPadding=true`, pour que les insets réduisent la zone visible.
+- Aucune dépendance ni permission nouvelle. `ThemeResourcesTest` vérifie les quatre styles, leurs parents, les couleurs, le contraste et le rognage.
+
+### Mesures
+
+- `ThemeResourcesTest` : 12 tests par variante, 0 échec. Les deux lints et `assembleDebug` passent. 396 tests par variante, dont 5 échecs, tous dans `AssetLexiconsPackTest` (nettoyage sous Windows de fichiers projetés par `FileChannel.map`), sans rapport avec le thème.
+- `aapt2 dump resources` sur l'APK fdroid debug : couleurs et attributs présents dans les styles attendus.
+- Émulateur API 36 : 24 captures (six écrans, portrait et paysage, clair et sombre), 4 vues de bas de page en paysage. Émulateur API 33 : Réglages et Carte de frappe en clair et en sombre.
+
+### Limites
+
+Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visuellement, API 26 non émulée.
+
+### Alternatives écartées
+
+- Ne régler que la barre d'état, ou ne compter que sur `windowLightNavigationBar` : icônes illisibles sur le fond hérité.
+- Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
+- Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.
