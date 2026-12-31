@@ -15,6 +15,11 @@ class LabelFitTest {
     inner class HappyPath {
 
         @Test
+        fun `un libellé large qui monte jusqu'au signe du coin le touche`() {
+            assertThat(LabelFit.reachesCorner(2f, 40f, 8f, 30f, 36f, 12f, 1f)).isTrue()
+        }
+
+        @Test
         fun `un libellé qui tient dans la largeur n'est pas réduit`() {
             assertThat(LabelFit.scale(100f, 60f)).isEqualTo(1f)
             assertThat(LabelFit.scale(100f, 60f, 0.6f)).isEqualTo(1f)
@@ -44,6 +49,12 @@ class LabelFitTest {
 
     @Nested
     inner class ErrorCases {
+
+        @Test
+        fun `un libellé ou un signe sans encre ne touche rien`() {
+            assertThat(LabelFit.reachesCorner(20f, 20f, 8f, 10f, 36f, 12f, 1f)).isFalse()
+            assertThat(LabelFit.reachesCorner(2f, 40f, 8f, 30f, 30f, 12f, 1f)).isFalse()
+        }
 
         @ParameterizedTest
         @ValueSource(floats = [0f, -1f])
@@ -92,6 +103,13 @@ class LabelFitTest {
 
     @Nested
     inner class BoundaryValues {
+
+        @Test
+        fun `à l'écart exact le libellé ne touche pas le coin`() {
+            assertThat(LabelFit.reachesCorner(2f, 29f, 8f, 30f, 36f, 12f, 1f)).isFalse()
+            assertThat(LabelFit.reachesCorner(2f, 40f, 13f, 30f, 36f, 12f, 1f)).isFalse()
+            assertThat(LabelFit.reachesCorner(36f, 40f, 8f, 30f, 36f, 12f, 1f)).isFalse()
+        }
 
         @Test
         fun `une largeur mesurée égale à la largeur disponible n'est pas réduite`() {

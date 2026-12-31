@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -300,6 +301,8 @@ class KeyboardView(context: Context) : View(context) {
     private val letterPaint = labelPaint(letterTextPx)
     private val functionPaint = labelPaint(functionTextPx)
     private val smallPaint = labelPaint(smallTextPx)
+    private val inkBounds = Rect()
+    private var cornerInkLeft = 0f
     private val barPaint = labelPaint(barTextPx)
     private val barBoldPaint = labelPaint(barTextPx).apply { typeface = Typeface.DEFAULT_BOLD }
     private val letterBaseline = baselineOffset(letterPaint)
@@ -1505,20 +1508,63 @@ class KeyboardView(context: Context) : View(context) {
         val fit = LabelFit.scale(available, paint.measureText(label))
         paint.textSize = sizePx * fit
         paint.alpha = (Color.alpha(labelColor) * KeyStyle.labelOpacity(opacity)).toInt()
-        canvas.drawText(label, keyRect.centerX(), keyRect.centerY() + baseBaseline * scale * fit, paint)
-        // Saisie libre verrouillée : le cadenas reste affiché sur `✦` (§5.15).
-        if (key.kind == KeyKind.FREE && free == FreeMode.LOCKED) {
-            drawCornerLabel(canvas, KeyPopups.FREE_LOCK_LABEL, Color.alpha(labelColor))
-            return
+        var x = keyRect.centerX()
+        var y = keyRect.centerY() + baseBaseline * scale * fit
+
+        // Signe du coin : cadenas de saisie libre sur `✦` (§5.15), majuscule verrouillée sur `?123` / `ABC` (§5.7), qui
+        // disent un état et restent affichés ; sinon l'indice du menu d'appui long.
+        val state = when {
+            key.kind == KeyKind.FREE && free == FreeMode.LOCKED -> KeyPopups.FREE_LOCK_LABEL
+            shift == ShiftState.LOCKED && (key.kind == KeyKind.SYMBOLS || key.kind == KeyKind.LETTERS) -> CAPS_LOCK
+            else -> null
         }
-        // Majuscule verrouillée : affichée en permanence sur `?123` / `ABC` (§5.7).
-        if (shift == ShiftState.LOCKED && (key.kind == KeyKind.SYMBOLS || key.kind == KeyKind.LETTERS)) {
-            drawCornerLabel(canvas, CAPS_LOCK, Color.alpha(labelColor))
-            return
+        var corner = state ?: (if (symbolsShown) symbolHints else mainHints).getOrNull(row)?.getOrNull(index)
+        if (corner != null && reachesCorner(paint, label, x, y, corner)) {
+            if (state == null) {
+                // Texte agrandi : l'indice cède la place, le menu d'appui long reste.
+                corner = null
+            } else {
+                // L'état reste lisible : le libellé se range à sa gauche.
+                val start = keyRect.left + KEY_LABEL_MARGIN_DP * density
+                val end = cornerInkLeft - CORNER_GAP_DP * density
+                val width = paint.measureText(label)
+                val shrink = LabelFit.scale(end - start, width)
+                paint.textSize *= shrink
+                x = (start + end) / 2
+                y = keyRect.centerY() + baseBaseline * scale * fit * shrink
+            }
         }
-        // Indice du menu d'appui long, dans le coin (contraste ≥ 3:1, comme l'indicateur de langue).
-        val hint = (if (symbolsShown) symbolHints else mainHints).getOrNull(row)?.getOrNull(index) ?: return
-        drawCornerLabel(canvas, hint, KeyStyle.LANGUAGE_ALPHA)
+        canvas.drawText(label, x, y, paint)
+        if (corner != null) {
+            drawCornerLabel(canvas, corner, if (state != null) Color.alpha(labelColor) else KeyStyle.LANGUAGE_ALPHA)
+        }
+    }
+
+    /**
+     * Vrai si [label], centré en [x] sur la ligne de base [y], toucherait le signe [corner]. Compare l'encre des deux
+     * textes et laisse dans [cornerInkLeft] le bord gauche de celle du signe.
+     */
+    private fun reachesCorner(paint: Paint, label: String, x: Float, y: Float, corner: String): Boolean {
+        sizeCornerPaint(corner)
+        val origin = keyRect.right - 2 * SMALL_MARGIN_DP * density - smallPaint.measureText(corner)
+        smallPaint.getTextBounds(corner, 0, corner.length, inkBounds)
+        cornerInkLeft = origin + inkBounds.left
+        val cornerRight = origin + inkBounds.right
+        val cornerBottom = keyRect.top + smallPaint.textSize + inkBounds.bottom
+        val mainOrigin = x - paint.measureText(label) / 2
+        paint.getTextBounds(label, 0, label.length, inkBounds)
+        return LabelFit.reachesCorner(
+            mainOrigin + inkBounds.left, mainOrigin + inkBounds.right, y + inkBounds.top,
+            cornerInkLeft, cornerRight, cornerBottom, CORNER_GAP_DP * density,
+        )
+    }
+
+    /** Donne à [smallPaint] la taille à laquelle [label] tient dans le coin de la touche. */
+    private fun sizeCornerPaint(label: String) {
+        smallPaint.textSize = smallTextPx
+        // Le coin garde sa marge droite d'origine (6 dp) ; 3 dp restent libres à gauche pour le texte réduit.
+        val available = keyRect.width() - 3 * SMALL_MARGIN_DP * density
+        smallPaint.textSize = smallTextPx * LabelFit.scale(available, smallPaint.measureText(label))
     }
 
     /**
@@ -1528,10 +1574,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawCornerLabel(canvas: Canvas, label: String, alpha: Int) {
         smallPaint.alpha = alpha
         smallPaint.textAlign = Paint.Align.RIGHT
-        smallPaint.textSize = smallTextPx
-        // Le coin garde sa marge droite d'origine (6 dp) ; 3 dp restent libres à gauche pour le texte réduit.
-        val available = keyRect.width() - 3 * SMALL_MARGIN_DP * density
-        smallPaint.textSize = smallTextPx * LabelFit.scale(available, smallPaint.measureText(label))
+        sizeCornerPaint(label)
         canvas.drawText(label, keyRect.right - 2 * SMALL_MARGIN_DP * density, keyRect.top + smallPaint.textSize, smallPaint)
     }
 
@@ -2140,6 +2183,9 @@ class KeyboardView(context: Context) : View(context) {
 
         /** Marge horizontale de chaque côté d'un libellé de touche, en plus du retrait de la touche (issue #142). */
         private const val KEY_LABEL_MARGIN_DP = 1f
+
+        /** Écart minimal entre l'encre d'un libellé et celle du signe du coin. */
+        private const val CORNER_GAP_DP = 1f
         private const val MIN_BAR_SCALE = 0.6f
         private const val POPUP_ITEM_DP = 40f
         private const val POPUP_WIDE_DP = 64f

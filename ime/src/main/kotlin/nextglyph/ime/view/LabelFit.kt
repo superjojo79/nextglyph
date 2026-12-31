@@ -31,4 +31,20 @@ object LabelFit {
         if (availableWidthPx <= 0f) return floor
         return maxOf(floor, availableWidthPx / measuredTextPx)
     }
+
+    /**
+     * Vrai si le libellé principal (encre de [mainLeft] à [mainRight], haut à [mainTop]) toucherait le signe du coin
+     * supérieur droit (encre à partir de [cornerLeft], bas à [cornerBottom]), à moins de [gapPx] près. Le coin étant en
+     * haut à droite, ces quatre bords suffisent. Un libellé ou un signe sans encre (largeur nulle) ne touche rien.
+     */
+    fun reachesCorner(
+        mainLeft: Float,
+        mainRight: Float,
+        mainTop: Float,
+        cornerLeft: Float,
+        cornerRight: Float,
+        cornerBottom: Float,
+        gapPx: Float,
+    ): Boolean = mainRight > mainLeft && cornerRight > cornerLeft &&
+        mainRight + gapPx > cornerLeft && mainLeft < cornerRight && mainTop < cornerBottom + gapPx
 }
