@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Nextglyph" parent="android:Theme.DeviceDefault.Light" />
+    <!-- API 26 : le fond d'état évite l'héritage colorPrimaryDark ; la navigation reste noire avec icônes claires. -->
+    <style name="Theme.Nextglyph" parent="android:Theme.DeviceDefault.Light">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/bar_background</item>
+    </style>
 </resources>
