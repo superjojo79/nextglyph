@@ -405,7 +405,7 @@ class NextglyphInputMethodService : InputMethodService() {
         if (field.profile.incognito || !field.profile.readsText) return
         val clip = runCatching { clipboard?.primaryClip }.getOrNull() ?: return
         if (clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true || clip.itemCount == 0) return
-        val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
+        val text = runCatching { clip.getItemAt(0).copiedText() }.getOrNull() ?: return
         // Même texte recopié : l'historique ne change pas, mais la copie est de nouveau récente.
         val added = clipHistory.add(text)
         if (added || clipHistory.list.firstOrNull() == text) recentClip.onCopied(text)
@@ -434,7 +434,7 @@ class NextglyphInputMethodService : InputMethodService() {
     /** Vide le presse-papiers d'Android s'il contient [text] : vrai si vidé, faux s'il contient autre chose, `null` en cas d'échec. */
     private fun clearSystemClipboard(text: String): Boolean? = runCatching {
         val manager = clipboard ?: return null
-        val current = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        val current = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.copiedText()
         if (current != text) return false
         // `clearPrimaryClip` n'existe qu'à partir d'Android 9 : avant, un texte vide remplace le contenu.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) manager.clearPrimaryClip() else manager.setPrimaryClip(ClipData.newPlainText("", ""))

@@ -1001,3 +1001,9 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
+
+## 2026-12-31 — Presse-papiers : ne lire que le texte copié (§5.13)
+
+- **Constat** (revue de sécurité avant version, défaut présent depuis avant la v0.4.0) : `coerceToText` ouvre l'URI `content://` copiée et lit le flux de l'application qui la fournit, sur le fil de saisie. Une application lente ou malveillante pouvait figer le clavier. Déduit du code, non reproduit sur appareil.
+- **Choix** : lire seulement `ClipData.Item.text`. Écarté : lire l'URI sur un autre fil avec un délai et une taille bornés, plus complexe pour coller le contenu d'un fichier, ce que l'historique ne promet pas.
+- **Conséquence visible** : un fichier ou une image copiés n'apparaissent plus dans l'historique (auparavant, leur contenu texte ou leur adresse `content://`).
