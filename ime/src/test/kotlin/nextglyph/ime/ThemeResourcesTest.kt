@@ -34,6 +34,11 @@ class ThemeResourcesTest {
 
     private fun theme(folder: String): Theme = parse(resources.resolve("$folder/themes.xml").readText())
 
+    private fun clipsToPadding(xml: String): Boolean {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.byteInputStream())
+        return document.documentElement.getAttribute("android:clipToPadding") != "false"
+    }
+
     private fun light(folder: String): Theme {
         val theme = theme(folder)
         assertThat(theme.items).describedAs(folder).containsEntry("android:windowLightStatusBar", "true")
@@ -61,6 +66,13 @@ class ThemeResourcesTest {
             assertThat(theme("values-night-v27").items).containsEntry("android:windowLightStatusBar", "false")
             assertThat(theme("values-night-v27").parent).isEqualTo("android:Theme.DeviceDefault")
         }
+
+        @Test
+        fun `les réglages rognent le défilement aux barres système`() {
+            val layout = resources.resolve("layout/activity_settings.xml").readText()
+
+            assertThat(clipsToPadding(layout)).isTrue()
+        }
     }
 
     @Nested
@@ -82,6 +94,13 @@ class ThemeResourcesTest {
                 assertThat(theme(folder).items).describedAs(folder).doesNotContainKey("android:windowLightNavigationBar")
             }
         }
+
+        @Test
+        fun `un défilement qui expose son contenu sous les barres est détecté`() {
+            val layout = """<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:clipToPadding="false" />"""
+
+            assertThat(clipsToPadding(layout)).isFalse()
+        }
     }
 
     @Nested
@@ -93,6 +112,11 @@ class ThemeResourcesTest {
 
             assertThat(theme.items).isEmpty()
             assertThat(theme.parent).isEqualTo("p")
+        }
+
+        @Test
+        fun `le rognage aux insets reste actif par défaut`() {
+            assertThat(clipsToPadding("<ScrollView />")).isTrue()
         }
     }
 }

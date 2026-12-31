@@ -86,7 +86,8 @@ class HeatmapActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val scroll = ScrollView(this).apply {
-            clipToPadding = false
+            // Le contenu ne doit pas défiler sous les barres système : les insets réduisent la zone visible.
+            clipToPadding = true
             isFillViewport = true
             addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }

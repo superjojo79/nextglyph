@@ -4,6 +4,40 @@ Chaque entrée consigne une décision d'architecture : contexte, décision, mesu
 
 ---
 
+## 2026-12-30 — Lisibilité des barres système en thème clair (#141)
+
+### Contexte
+
+Sur les écrans de Réglages, de Carte de frappe, d'Entraînement et des trois jeux, les icônes de la barre d'état restaient blanches sur fond clair. La barre de navigation posait le même problème, et le bord à bord imposé depuis Android 15 pour targetSdk 35+ pouvait laisser défiler du contenu sous la poignée de navigation en paysage. Le projet cible le SDK 37 (minSdk 26), sans réglage applicatif clair/sombre : les activités suivent le mode jour/nuit du système.
+
+### Décision
+
+**Piloter les icônes par les thèmes système, et garder le contenu défilant dans la zone sûre.**
+
+- `values/themes.xml` utilise `android:Theme.DeviceDefault.Light` et `windowLightStatusBar=true` ; `values-night/themes.xml` utilise `android:Theme.DeviceDefault` et `windowLightStatusBar=false`.
+- `windowLightNavigationBar` n'existe que depuis l'API 27. Les styles complets de `values-v27/` et `values-night-v27/` le portent respectivement à `true` et `false`, avec la barre d'état, car ils remplacent entièrement les styles de base. Sur API 26, l'apparence de la barre de navigation n'est donc pas garantie par cet attribut.
+- Les six écrans continuent d'appliquer `systemBars()` et `displayCutout()` (et `ime()` pendant une séance). Réglages et Carte de frappe passent leur zone défilante à `clipToPadding=true` : les insets réduisent la zone visible au lieu de laisser le contenu passer sous les barres. Les autres écrans appliquent les insets à un conteneur dont le rognage est actif par défaut.
+- Aucune nouvelle dépendance, permission ou bibliothèque AndroidX. `ThemeResourcesTest` vérifie les quatre configurations, les parents, la présence de la barre d'état dans les styles API 27 et le rognage du défilement.
+
+### Mesures
+
+- Vérification visuelle sur l'AVD `nextglyph36` (API 36, 1080 × 2340, densité 440) : 24 captures standard couvrant les six écrans en portrait et paysage, clair et sombre. Les icônes système sont sombres sur fond clair et claires sur fond sombre, les poignées restent contrastées et aucun chevauchement n'est constaté.
+- Quatre vues du bas en paysage (Réglages et Carte de frappe, deux thèmes) confirment que la dernière ligne et le bouton « Reset touch-zone learning » restent au-dessus de la poignée. Quatre zooms des jeux en paysage montrent un simple rognage par la zone défilante, pas un dessin sous la barre de navigation.
+- `ThemeResourcesTest` ciblé : 10 tests par variante, 0 échec. `:ime:lintFdroidDebug :ime:lintPlayDebug` et `:ime:assembleDebug` réussissent.
+- Commande complète demandée : 394 tests par variante, 5 échecs dans chaque variante, tous dans `AssetLexiconsPackTest`. Le nettoyage de fichiers projetés par `FileChannel.map` reste verrouillé sous Windows (`TempDirDeletionStrategy$DeletionException`, `FileSystemException`) ; ces échecs sont étrangers au thème et n'ont pas été masqués en modifiant ce test ou le code hors périmètre.
+
+### Limites
+
+Aucune vérification sur téléphone physique ni sur une autre ROM/fabricant. La barre de navigation API 27–35 est couverte par les ressources et les tests, pas par une vérification visuelle ; seul l'émulateur API 36 a été contrôlé. Le comportement de la barre de navigation sur API 26 n'est pas garanti par `windowLightNavigationBar`.
+
+### Alternatives écartées
+
+- **Ne régler que la barre d'état** : laisse les icônes de navigation blanches sur fond clair à partir de l'API 27.
+- **Laisser `clipToPadding=false` pour dessiner bord à bord** : produit un contenu réellement traversé par la poignée en paysage, au lieu de simplement prolonger le fond.
+- **Corriger écran par écran avec des marges fixes** : ne suit ni les insets, ni la rotation, ni les découpes d'écran ; les insets du cadre Android restent la source de vérité.
+
+---
+
 ## 2026-11-19 — Structure et format binaire du lexique
 
 ### Contexte
