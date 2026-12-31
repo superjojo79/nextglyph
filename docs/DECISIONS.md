@@ -1008,3 +1008,32 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Records** : la clé d'un record (`g1`) porte la langue `en`, pas la variante ; en UK, les records des quatre phrases ne sont plus relus (choix des phrases, fantôme, meilleure course, badge ALPHABET calculé sur la liste servie) mais ne sont ni supprimés ni purgés (`purgeRecords` garde la liste brute), pour rester valables en US. Les records UK des autres phrases valent toujours ; les badges acquis ne sont pas retirés. Écarté : ajouter la variante à la clé ou purger en UK (perdrait les records US, changerait le format).
 - **Rechargement** : `LoadedVariant.usesEnglish` reproduit le choix de base de `rebuildPredictors` (langue active chargée, sinon repli sur `fr`/`en`) ; `isOutdated(voulue, englishUsed)` ne juge la variante périmée que si l'anglais sert. `applySettings` vérifie la variante avant de reconstruire et n'appelle pas `rebuildPredictors` tout de suite si un rechargement part : le rappel de `loadDictionaries` reconstruit avec les nouveaux lexiques, sans installer un anglais d'ancienne variante (activé ou en repli). Avant le premier chargement, l'anglais est supposé pouvoir servir le repli s'il est actif ou si aucune langue active n'est embarquée. Écarté : rechargement inconditionnel (coût en frappe quand l'anglais est inactif), ignorer le repli (anglais chargé incohérent).
 - **Limites** : non testé sur appareil ; le câblage Android (`PracticeActivity`, `NextglyphInputMethodService`) n'est couvert que par la compilation et les tests d'assets ; la règle de rechargement l'est par tests moteur.
+## 2026-12-31 — Lisibilité des barres système en thème clair (#141)
+
+### Contexte
+
+Sur les écrans de Réglages, de Carte de frappe, d'Entraînement et des trois jeux, les icônes de la barre d'état restaient blanches sur fond clair, et la barre de navigation posait le même problème. Le bord à bord imposé depuis Android 15 (targetSdk 35+) pouvait aussi laisser défiler du contenu sous la poignée de navigation en paysage. Le projet cible le SDK 37 (minSdk 26), sans réglage clair/sombre : les activités suivent le mode jour/nuit du système. Les attributs de luminosité ne suffisent pas avant l'API 35 : `Theme.DeviceDefault.Light` hérite d'une barre de navigation noire et d'une couleur de barre d'état (`colorPrimaryDark`) qui ne garantit pas le contraste.
+
+### Décision
+
+- Les thèmes clair et sombre posent `windowLightStatusBar` (`true` / `false`) et `statusBarColor=@color/bar_background` (`#FFFFFF` / `#17181B`, contraste d'au moins 4,5:1 avec les icônes).
+- `values-v27/` et `values-night-v27/`, qui remplacent entièrement les styles de base, reprennent ces attributs et ajoutent `windowLightNavigationBar` et `navigationBarColor`. Sur API 26, la navigation reste noire avec des icônes claires.
+- À partir de l'API 35, les barres transparentes imposées ignorent les couleurs de fond : seuls les attributs de luminosité comptent.
+- Réglages et Carte de frappe passent leur zone défilante à `clipToPadding=true`, pour que les insets réduisent la zone visible.
+- Aucune dépendance ni permission nouvelle. `ThemeResourcesTest` vérifie les quatre styles, leurs parents, les couleurs, le contraste et le rognage.
+
+### Mesures
+
+- `ThemeResourcesTest` : 12 tests par variante, 0 échec. Les deux lints et `assembleDebug` passent. 396 tests par variante, dont 5 échecs, tous dans `AssetLexiconsPackTest` (nettoyage sous Windows de fichiers projetés par `FileChannel.map`), sans rapport avec le thème.
+- `aapt2 dump resources` sur l'APK fdroid debug : couleurs et attributs présents dans les styles attendus.
+- Émulateur API 36 : 24 captures (six écrans, portrait et paysage, clair et sombre), 4 vues de bas de page en paysage. Émulateur API 33 : Réglages et Carte de frappe en clair et en sombre.
+
+### Limites
+
+Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visuellement, API 26 non émulée.
+
+### Alternatives écartées
+
+- Ne régler que la barre d'état, ou ne compter que sur `windowLightNavigationBar` : icônes illisibles sur le fond hérité.
+- Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
+- Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.

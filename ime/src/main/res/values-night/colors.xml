@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Fond explicite des barres système (issue #141) : contraste >= 4,5:1 avec les icônes claires. -->
+    <color name="bar_background">#17181B</color>
     <!-- Thème sombre. Contraste libellé/touche >= 4,5:1 (spec §13). -->
     <color name="keyboard_background">#17181B</color>
     <color name="key_background">#3C3F46</color>
