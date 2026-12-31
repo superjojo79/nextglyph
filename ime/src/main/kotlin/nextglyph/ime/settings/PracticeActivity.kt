@@ -31,6 +31,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.lexicon.LexiconLanguage
 import nextglyph.engine.training.HardwareKeyVerdict
 import nextglyph.engine.training.HardwareKeyboard
@@ -40,6 +41,7 @@ import nextglyph.engine.training.TrainingSentence
 import nextglyph.engine.training.TrainingSentences
 import nextglyph.ime.AppServices
 import nextglyph.ime.R
+import nextglyph.ime.SystemLocales
 import java.io.IOException
 import kotlin.math.max
 
@@ -424,6 +426,7 @@ abstract class PracticeActivity : Activity() {
         else -> null
     }
 
+    /** Liste brute d'une langue, telle que le fichier d'assets : « Mots dictés », « Mots qui tombent » et la purge des records l'utilisent entière. */
     protected fun sentencesOf(language: String): List<TrainingSentence> = sentences.getOrPut(language) {
         try {
             TrainingSentences.parse(assets.open("training/$language.tsv").bufferedReader().use { it.readText() })
@@ -431,6 +434,18 @@ abstract class PracticeActivity : Activity() {
             emptyList()
         }
     }
+
+    /** Variante anglaise en cours : réglage s'il existe, sinon langues du téléphone (§10.6). */
+    protected fun englishVariant(): EnglishVariant =
+        services.settings.englishVariantFor(SystemLocales.tags(this))
+
+    /**
+     * Liste réellement servie par l'entraînement et la course, dans la variante anglaise du moment : en UK, les
+     * phrases anglaises à graphie américaine sont écartées (§5.17). Relue à chaque séance, pour qu'un changement de
+     * variante à chaud s'applique sans recharger l'écran (#143).
+     */
+    protected fun servedSentences(language: String): List<TrainingSentence> =
+        TrainingSentences.served(sentencesOf(language), language, englishVariant())
 
     protected fun dispositionTitle(disposition: TrainingDisposition): Int = when (disposition) {
         TrainingDisposition.NORMAL -> R.string.heatmap_surface_normal
