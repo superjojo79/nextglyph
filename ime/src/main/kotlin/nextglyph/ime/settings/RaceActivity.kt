@@ -44,7 +44,7 @@ class RaceActivity : PracticeActivity() {
     private var disposition = TrainingDisposition.NORMAL
     private var language = ""
 
-    /** Rang de la phrase choisie dans le fichier de la langue. */
+    /** Rang de la phrase choisie dans la liste servie de la langue (variante anglaise comprise). */
     private var index = 0
 
     /** Bilan de la dernière course, tant que la phrase n'a pas changé. */
@@ -89,7 +89,7 @@ class RaceActivity : PracticeActivity() {
         disposition = TrainingDisposition.of(intent.getStringExtra(EXTRA_DISPOSITION).orEmpty()) ?: TrainingDisposition.NORMAL
         language = intent.getStringExtra(EXTRA_LANGUAGE)?.takeIf { it in active } ?: active.first()
         purgeRecords()
-        val all = sentencesOf(language)
+        val all = servedSentences(language)
         // D'abord la première phrase qui n'a pas encore de record.
         index = retained?.index
             ?: services.gameRecords().let { records ->
@@ -119,7 +119,8 @@ class RaceActivity : PracticeActivity() {
         if (race != null) scroll.post(tick)
     }
 
-    private fun state(): String = "${services.gameRecords().serialize()}|${letters()}|${extremeBlock(disposition)}"
+    private fun state(): String =
+        "${services.gameRecords().serialize()}|${letters()}|${extremeBlock(disposition)}|${englishVariant().code}"
 
     /** Ordre des lettres que le clavier affiche, tel que le service le publie : il entre dans la clé d'un record. */
     private fun letters(): LayoutKind = services.trainingLayout ?: services.settings.layoutFor(SystemLocales.primary(this)?.language)
@@ -128,6 +129,8 @@ class RaceActivity : PracticeActivity() {
     private fun purgeRecords() {
         val languages = listOf(LexiconLanguage.FRENCH, LexiconLanguage.ENGLISH, LexiconLanguage.SPANISH, LexiconLanguage.DUTCH)
         val records = services.gameRecords()
+        // Liste brute, pas la liste servie : en UK les quatre phrases américaines restent au corpus, et leurs records
+        // gardent leur clé (`en`, sans variante) pour rester valables en US (#143).
         if (records.purge(languages.associateWith(::sentencesOf))) services.saveGameRecords(records)
     }
 
@@ -145,15 +148,17 @@ class RaceActivity : PracticeActivity() {
         mine = null
         theirs = null
         noGhost = null
-        val sentence = sentencesOf(language).getOrNull(index)
-        if (current == null || sentence == null) renderChoice(sentence) else renderRace(sentence, current)
+        val all = servedSentences(language)
+        if (index !in all.indices) index = 0
+        val sentence = all.getOrNull(index)
+        if (current == null || sentence == null) renderChoice(sentence, all.size) else renderRace(sentence, current)
         shownState = state()
         refreshKeyboard()
     }
 
     // Choix de la phrase, bilan et badges.
 
-    private fun renderChoice(sentence: TrainingSentence?) {
+    private fun renderChoice(sentence: TrainingSentence?, count: Int) {
         result?.let { message ->
             text(content, "").apply {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -171,7 +176,6 @@ class RaceActivity : PracticeActivity() {
             text(content, getString(R.string.training_no_sentences))
             return
         }
-        val count = sentencesOf(language).size
         subtitle(content, getString(R.string.training_progress, index + 1, count))
         sentenceView(sentence.text)
         val record = record(sentence)
@@ -206,14 +210,18 @@ class RaceActivity : PracticeActivity() {
     }
 
     private fun select(next: Int) {
-        index = next.mod(sentencesOf(language).size)
+        val all = servedSentences(language)
+        if (all.isEmpty()) return
+        index = next.mod(all.size)
         result = null
         render()
         scroll.scrollTo(0, 0)
     }
 
     private fun start() {
-        val sentence = sentencesOf(language).getOrNull(index)
+        val all = servedSentences(language)
+        if (index !in all.indices) index = 0
+        val sentence = all.getOrNull(index)
         if (sentence == null || extremeBlock(disposition) != null || !isCurrentKeyboard()) {
             race = null
             render()
@@ -338,7 +346,7 @@ class RaceActivity : PracticeActivity() {
         val outcome = current.result() ?: return
         // Relus ici : ils ont pu être effacés pendant la course.
         val records = services.gameRecords()
-        val submission = records.submit(disposition, ghost?.letters ?: letters(), language, sentence, outcome, sentencesOf(language))
+        val submission = records.submit(disposition, ghost?.letters ?: letters(), language, sentence, outcome, servedSentences(language))
         services.saveGameRecords(records)
         result = describe(outcome, submission)
         quit()
