@@ -29,6 +29,10 @@ import nextglyph.engine.training.game.DictationWords
 import nextglyph.engine.training.game.Narrator
 import nextglyph.engine.training.game.NarratorState
 import nextglyph.engine.training.game.PlayedLetters
+import nextglyph.engine.training.screen.BestLine
+import nextglyph.engine.training.screen.DictationRules
+import nextglyph.engine.training.screen.ResultRules
+import nextglyph.engine.training.screen.VoiceMessage
 import nextglyph.ime.R
 import nextglyph.ime.SystemLocales
 import kotlin.random.Random
@@ -176,8 +180,7 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
     private fun carryOn() {
         if (!resumed || extremeBlock(disposition) != null) return
         // Si la voix va redire le mot, le chronomètre l'attend ; sinon il repart tout de suite.
-        val voice = narrator?.state
-        session?.resume(awaitVoice = !talkBack() && (voice == NarratorState.STARTING || voice == NarratorState.READY))
+        session?.resume(awaitVoice = DictationRules.awaitsVoice(talkBack(), narrator?.state))
         speakNewWord()
     }
 
@@ -245,11 +248,10 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
     private fun talkBack(): Boolean = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
-    /** Dit de lui-même un mot pas encore entendu, sauf sous TalkBack : les deux voix se couvriraient. */
     private fun speakNewWord() {
         val current = session ?: return
-        if (talkBack() || current.over || current.paused || current.heard || narrator?.speaking != null) return
-        speak()
+        val speaking = narrator?.speaking != null
+        if (DictationRules.speaksNewWord(talkBack(), current.over, current.paused, current.heard, speaking)) speak()
     }
 
     /** « Réécouter ». Sous TalkBack, la voix attend qu'il ait fini d'annoncer le bouton. */
@@ -293,11 +295,13 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
 
     private fun updateVoice() {
         val state = narrator?.state ?: NarratorState.STARTING
-        val message = when (state) {
-            NarratorState.STARTING -> R.string.dictation_voice_starting
-            NarratorState.NO_VOICE -> R.string.dictation_voice_none
-            NarratorState.FAILED -> R.string.dictation_voice_failed
-            NarratorState.READY, NarratorState.CLOSED -> warning
+        val shown = DictationRules.voiceView(state, warning != null)
+        val message = when (shown.message) {
+            VoiceMessage.STARTING -> R.string.dictation_voice_starting
+            VoiceMessage.NO_VOICE -> R.string.dictation_voice_none
+            VoiceMessage.FAILED -> R.string.dictation_voice_failed
+            VoiceMessage.WARNING -> warning
+            null -> null
         }
         voiceStatus?.let { view ->
             val value = message?.let(::getString).orEmpty()
@@ -305,12 +309,11 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
             if (view.text.toString() != value) view.text = value
             view.visibility = if (message == null) View.GONE else View.VISIBLE
         }
-        val broken = state == NarratorState.NO_VOICE || state == NarratorState.FAILED
-        voiceSettings?.visibility = if (broken) View.VISIBLE else View.GONE
-        voiceRetry?.visibility = if (broken) View.VISIBLE else View.GONE
-        listen?.isEnabled = state == NarratorState.READY
+        voiceSettings?.visibility = if (shown.broken) View.VISIBLE else View.GONE
+        voiceRetry?.visibility = if (shown.broken) View.VISIBLE else View.GONE
+        listen?.isEnabled = shown.canListen
         // Panne, volume nul ou son pris : le chronomètre n'attend plus la voix.
-        if (message != null && state != NarratorState.STARTING) session?.stopWaiting()
+        if (shown.stopsWaiting) session?.stopWaiting()
         startButton?.tag = state == NarratorState.READY && available && extremeBlock(disposition) == null
         refreshKeyboard()
     }
@@ -524,11 +527,11 @@ class DictationActivity : PracticeActivity(), SystemSpeech.Listener {
         lines += feedback
         lines += getString(R.string.dictation_over, current.correct, current.items.size, current.score)
         val best = submission.bestBefore
-        lines += when {
-            submission.newBest && best != null -> getString(R.string.falling_new_best, best)
-            submission.newBest -> getString(R.string.falling_first_best)
-            best != null -> getString(R.string.falling_best, best)
-            else -> getString(R.string.falling_no_best)
+        lines += when (ResultRules.bestLine(submission.newBest, best)) {
+            BestLine.NEW_BEST -> getString(R.string.falling_new_best, best)
+            BestLine.FIRST_BEST -> getString(R.string.falling_first_best)
+            BestLine.BEST -> getString(R.string.falling_best, best)
+            BestLine.NONE -> getString(R.string.falling_no_best)
         }
         val review = current.answers.filter { it.verdict != DictationVerdict.EXACT }.map { it.item.word }
         if (review.isNotEmpty()) lines += getString(R.string.dictation_review, review.joinToString(", "))

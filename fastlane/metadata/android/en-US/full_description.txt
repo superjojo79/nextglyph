@@ -23,6 +23,13 @@ NextGlyph is an adaptive, free and open source Android keyboard. It keeps an AZE
 <li>Move the cursor by sliding on the space bar, delete word by word, a navigation and selection panel, and clipboard history.</li>
 </ul>
 
+<b>Practice, if you want to</b>
+<ul>
+<li>Typing practice on sentences shipped with the app.</li>
+<li>Three games: "Beat your record", "Falling words" and "Dictated words" (with an offline voice installed on the phone).</li>
+<li>Results, records and scores stay on the device.</li>
+</ul>
+
 <b>Your privacy</b>
 <ul>
 <li>Nothing you type ever leaves your phone: no network permission in the F-Droid version; the Google Play version uses it only for an optional, on-demand check for new dictionaries or prediction models.</li>

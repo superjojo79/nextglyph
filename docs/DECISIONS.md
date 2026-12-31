@@ -1001,3 +1001,9 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
+
+## 2026-12-31 — Revue avant version : confidentialité, fiches des stores et logique des écrans
+
+- **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
+- **Documents** : `docs/PRIVACY.md` décrit les données de l'entraînement et des jeux et la transmission des mots dictés au moteur vocal du système ; `docs/PLAY-CONSOLE.md` et les fiches des stores mentionnent les jeux.
+- **Logique des écrans** : les décisions (blocage du mode extrême, fantôme, chute, voix, temps des images, ligne du meilleur score) sont sorties des activités vers `nextglyph.engine.training.screen`, testées et soumises à PIT, sans changement de comportement. Le reste des activités (vues, cycle de vie Android) reste sans test unitaire ; écarté pour l'instant : Robolectric (nouvelle dépendance de test) et tests instrumentés en CI.

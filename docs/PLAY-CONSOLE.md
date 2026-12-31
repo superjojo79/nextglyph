@@ -79,7 +79,7 @@ Classification attendue : PEGI 3, ESRB « Everyone », USK 0.
 | Question | Réponse |
 |---|---|
 | Tranches d'âge cibles | **13 à 15 ans, 16 à 17 ans, 18 ans et plus** (ne pas cocher les moins de 13 ans : cela soumettrait l'application au programme Familles, avec ses exigences propres, sans bénéfice ici) |
-| L'application peut-elle involontairement attirer les enfants ? | Non (utilitaire sans personnage ni jeu ni contenu destiné aux enfants) |
+| L'application peut-elle involontairement attirer les enfants ? | Non (clavier utilitaire ; ses trois jeux de frappe, facultatifs et ouverts depuis les réglages, n'ont ni personnage, ni publicité, ni achat, ni contenu destiné aux enfants) |
 
 ### Sécurité des données
 
@@ -91,8 +91,9 @@ Google définit « collecter » comme « transmettre des données hors de l'appa
 
 Justification, à garder pour un éventuel échange avec Google :
 
-- Texte saisi, dictionnaire personnel, corrections refusées, modèle d'appuis, carte de frappe, compteurs de saisie, noms des contacts (permission facultative) : traités et stockés **uniquement sur l'appareil**, exclus des sauvegardes Android, effaçables depuis les réglages.
+- Texte saisi, dictionnaire personnel, corrections refusées, modèle d'appuis, carte de frappe, compteurs de saisie, résultats d'entraînement, records, scores et badges des jeux, noms des contacts (permission facultative) : traités et stockés **uniquement sur l'appareil**, exclus des sauvegardes Android, effaçables depuis les réglages.
 - Historique du presse-papiers : en mémoire uniquement, jamais écrit sur le disque.
+- Jeu « Mots dictés » : des mots et phrases **livrés avec l'application** (aucune donnée de l'utilisateur) sont transmis au moteur de synthèse vocale installé sur l'appareil, choisi par l'utilisateur ; seule une voix déclarée sans réseau est utilisée.
 - Seul accès réseau (variante `play`) : sur action de l'utilisateur, après activation d'un réglage désactivé par défaut, téléchargement HTTPS de fichiers publics depuis `github.com` (manifeste, signature, paquet de dictionnaires ou de modèle de prédiction). La requête ne contient aucune donnée de l'utilisateur ni identifiant (`User-Agent: Nextglyph`, ni cookie, ni version) ; l'adresse IP inhérente à la connexion n'est ni reçue ni conservée par le développeur.
 - Ni publicité, ni statistiques, ni rapport de plantage, ni SDK tiers.
 

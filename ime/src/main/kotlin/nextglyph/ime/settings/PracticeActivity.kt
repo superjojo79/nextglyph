@@ -38,6 +38,8 @@ import nextglyph.engine.training.TrainingDisposition
 import nextglyph.engine.training.TrainingFieldOptions
 import nextglyph.engine.training.TrainingSentence
 import nextglyph.engine.training.TrainingSentences
+import nextglyph.engine.training.screen.ExtremeBlock
+import nextglyph.engine.training.screen.PracticeRules
 import nextglyph.ime.AppServices
 import nextglyph.ime.R
 import java.io.IOException
@@ -417,11 +419,17 @@ abstract class PracticeActivity : Activity() {
     // Disponibilité.
 
     /** Pourquoi la disposition ne peut pas être travaillée maintenant, ou `null` si elle le peut (§5.15). */
-    protected fun extremeBlock(disposition: TrainingDisposition): Int? = when {
-        disposition.extremeKind == null -> null
-        getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled -> R.string.training_extreme_talkback
-        landscape -> R.string.training_extreme_landscape
-        else -> null
+    protected fun extremeBlock(disposition: TrainingDisposition): Int? {
+        val block = PracticeRules.extremeBlock(
+            extreme = disposition.extremeKind != null,
+            touchExploration = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled,
+            landscape = landscape,
+        )
+        return when (block) {
+            ExtremeBlock.TALKBACK -> R.string.training_extreme_talkback
+            ExtremeBlock.LANDSCAPE -> R.string.training_extreme_landscape
+            null -> null
+        }
     }
 
     protected fun sentencesOf(language: String): List<TrainingSentence> = sentences.getOrPut(language) {

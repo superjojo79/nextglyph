@@ -21,6 +21,7 @@ import nextglyph.engine.training.game.RaceOutcome
 import nextglyph.engine.training.game.RaceGhost
 import nextglyph.engine.training.game.RaceResult
 import nextglyph.engine.training.game.Submission
+import nextglyph.engine.training.screen.RaceRules
 import nextglyph.ime.R
 import nextglyph.ime.SystemLocales
 import java.text.NumberFormat
@@ -309,15 +310,8 @@ class RaceActivity : PracticeActivity() {
         noGhost?.visibility = if (record == null) View.VISIBLE else View.GONE
         theirs?.visibility(record != null)
         if (record == null) return
-        val elapsed = current.elapsedMs
-        val done = if (current.started) record.wordsAt(elapsed) else 0
-        // Sans les animations du système, la barre saute d'un mot à l'autre.
-        val progress = when {
-            !current.started -> 0.0
-            animated() -> record.progressAt(elapsed)
-            else -> done.toDouble() / words
-        }
-        theirs?.show(getString(R.string.race_ghost, done, words), progress)
+        val progress = RaceRules.ghostProgress(record, current.started, current.elapsedMs, animated())
+        theirs?.show(getString(R.string.race_ghost, progress.wordsDone, words), progress.fraction)
     }
 
     private fun Lane.show(value: String, progress: Double) {
@@ -372,8 +366,7 @@ class RaceActivity : PracticeActivity() {
             RaceOutcome.INTERRUPTED -> getString(R.string.race_interrupted)
             RaceOutcome.TOO_MANY_ERRORS -> getString(R.string.race_too_many_errors)
         }
-        // Le fantôme avance au temps net, le joueur au temps du chronomètre : on peut arriver avant lui sans le battre.
-        if (submission.outcome == RaceOutcome.NOT_BEATEN && race.durationMs < checkNotNull(record)) {
+        if (RaceRules.arrivedBeforeGhost(submission.outcome, race.durationMs, record)) {
             lines += getString(R.string.race_before_ghost)
         }
         for (badge in submission.newBadges) lines += getString(R.string.race_new_badge, getString(badgeName(badge)))
