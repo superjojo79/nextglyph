@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- windowLightNavigationBar n'existe qu'à partir de l'API 27 ; le style complet remplace celui de values/. -->
+    <!-- DeviceDefault.Light hérite d'une navigation noire (Material.Light) : fond explicite pour icônes sombres API 27-34.
+         Ce style complet remplace celui de values/. -->
     <style name="Theme.Nextglyph" parent="android:Theme.DeviceDefault.Light">
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/bar_background</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">@color/bar_background</item>
     </style>
 </resources>

@@ -1035,3 +1035,35 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Aucun son, aucun bonus**, même si une coupure a fait partir le chronomètre.
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
+
+## 2026-12-31 — Barres système : fond explicite avant l'API 35 (#141)
+
+Complète l'entrée #141 du 2026-12-30 : les seuls attributs de luminosité ne garantissaient pas le contraste sur les versions antérieures au bord à bord imposé.
+
+### Contexte
+
+`Theme.DeviceDefault.Light` hérite de `Theme.Material.Light`, qui définit `navigationBarColor=@color/black` sans remplacement par `DeviceDefault.Light`. Sur API 27–33 au moins, `windowLightNavigationBar=true` aurait donc produit des icônes sombres sur une barre noire. La couleur d'état héritée (`?attr/colorPrimaryDark`) ne garantissait pas non plus le contraste sur API 26–34. Les captures API 36, où les barres sont transparentes, ne couvraient pas ces cas.
+
+### Décision
+
+- `values/colors.xml` définit `bar_background=#FFFFFF` ; `values-night/colors.xml` définit `bar_background=#17181B`, couleur déjà utilisée par le fond du clavier sombre. Le blanc est la surface claire des activités ; ce choix donne un contraste d'au moins 4,5:1 avec les icônes système noires ou blanches.
+- Les quatre thèmes posent `statusBarColor=@color/bar_background`. Les styles `values-v27` ajoutent `navigationBarColor=@color/bar_background` et `windowLightNavigationBar=true` ; `values-night-v27` les met à `false`. Les ressources de base ne portent ni `navigationBarColor` ni `windowLightNavigationBar` : sur API 26, la navigation reste noire avec des icônes claires, lisible.
+- Sur API 27–34, le fond explicite accompagne donc les icônes sombres ou claires. À partir de l'API 35, les barres transparentes imposées ignorent ces couleurs de fond et seuls les attributs de luminosité comptent.
+- `ThemeResourcesTest` vérifie les quatre styles, les deux couleurs de navigation, l'absence des attributs de navigation dans la base et le contraste WCAG des deux `bar_background` avec les icônes système.
+
+### Mesures
+
+- `ThemeResourcesTest` ciblé : 12 tests par variante, 0 échec.
+- Commande complète avec `--continue` : les deux lints et `assembleDebug` réussissent ; 396 tests par variante, 5 échecs dans chaque variante, toujours limités à `AssetLexiconsPackTest` et au nettoyage Windows des fichiers projetés par `FileChannel.map`.
+- `aapt2 dump resources` sur l'APK fdroid debug : `bar_background` vaut `#ffffffff` en base et `#ff17181b` en nuit ; les styles de base portent `statusBarColor` (`0x01010451`), les styles v27 ajoutent `navigationBarColor` (`0x01010452`) et `windowLightNavigationBar` (`0x0101056c`) avec les valeurs attendues.
+- AVD API 33 `ng141api33` : quatre captures, Réglages et Carte de frappe en clair et sombre. Les barres claires ont des icônes sombres, les barres sombres des icônes claires ; le défaut de barre noire en thème clair n'apparaît plus. Quatre captures API 36 confirment l'absence de régression sur les barres transparentes.
+
+### Limites
+
+La preuve visuelle API 27–34 porte sur API 33 seulement ; API 27–32 et 34 ne sont pas vérifiés visuellement. API 26 n'est pas émulé. Aucun téléphone physique ni autre ROM/fabricant n'est contrôlé. Les cinq échecs Windows de `AssetLexiconsPackTest` restent hors périmètre.
+
+### Alternatives écartées
+
+- **Conserver une barre de navigation noire en thème clair** : lisible avec des icônes blanches, mais incohérente avec le reste de l'écran ; le fond explicite lève l'ambiguïté d'héritage sans dépendance.
+- **Ne compter que sur `windowLightNavigationBar`** : c'est précisément ce qui laissait des icônes sombres sur le noir hérité avant l'API 35.
+- **Forcer les couleurs sur API 35+** : sans effet sur les barres transparentes imposées et sans utilité pour le contraste des icônes.
