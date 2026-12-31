@@ -4,40 +4,6 @@ Chaque entrée consigne une décision d'architecture : contexte, décision, mesu
 
 ---
 
-## 2026-12-30 — Lisibilité des barres système en thème clair (#141)
-
-### Contexte
-
-Sur les écrans de Réglages, de Carte de frappe, d'Entraînement et des trois jeux, les icônes de la barre d'état restaient blanches sur fond clair. La barre de navigation posait le même problème, et le bord à bord imposé depuis Android 15 pour targetSdk 35+ pouvait laisser défiler du contenu sous la poignée de navigation en paysage. Le projet cible le SDK 37 (minSdk 26), sans réglage applicatif clair/sombre : les activités suivent le mode jour/nuit du système.
-
-### Décision
-
-**Piloter les icônes par les thèmes système, et garder le contenu défilant dans la zone sûre.**
-
-- `values/themes.xml` utilise `android:Theme.DeviceDefault.Light` et `windowLightStatusBar=true` ; `values-night/themes.xml` utilise `android:Theme.DeviceDefault` et `windowLightStatusBar=false`.
-- `windowLightNavigationBar` n'existe que depuis l'API 27. Les styles complets de `values-v27/` et `values-night-v27/` le portent respectivement à `true` et `false`, avec la barre d'état, car ils remplacent entièrement les styles de base. Sur API 26, l'apparence de la barre de navigation n'est donc pas garantie par cet attribut.
-- Les six écrans continuent d'appliquer `systemBars()` et `displayCutout()` (et `ime()` pendant une séance). Réglages et Carte de frappe passent leur zone défilante à `clipToPadding=true` : les insets réduisent la zone visible au lieu de laisser le contenu passer sous les barres. Les autres écrans appliquent les insets à un conteneur dont le rognage est actif par défaut.
-- Aucune nouvelle dépendance, permission ou bibliothèque AndroidX. `ThemeResourcesTest` vérifie les quatre configurations, les parents, la présence de la barre d'état dans les styles API 27 et le rognage du défilement.
-
-### Mesures
-
-- Vérification visuelle sur l'AVD `nextglyph36` (API 36, 1080 × 2340, densité 440) : 24 captures standard couvrant les six écrans en portrait et paysage, clair et sombre. Les icônes système sont sombres sur fond clair et claires sur fond sombre, les poignées restent contrastées et aucun chevauchement n'est constaté.
-- Quatre vues du bas en paysage (Réglages et Carte de frappe, deux thèmes) confirment que la dernière ligne et le bouton « Reset touch-zone learning » restent au-dessus de la poignée. Quatre zooms des jeux en paysage montrent un simple rognage par la zone défilante, pas un dessin sous la barre de navigation.
-- `ThemeResourcesTest` ciblé : 10 tests par variante, 0 échec. `:ime:lintFdroidDebug :ime:lintPlayDebug` et `:ime:assembleDebug` réussissent.
-- Commande complète demandée : 394 tests par variante, 5 échecs dans chaque variante, tous dans `AssetLexiconsPackTest`. Le nettoyage de fichiers projetés par `FileChannel.map` reste verrouillé sous Windows (`TempDirDeletionStrategy$DeletionException`, `FileSystemException`) ; ces échecs sont étrangers au thème et n'ont pas été masqués en modifiant ce test ou le code hors périmètre.
-
-### Limites
-
-Aucune vérification sur téléphone physique ni sur une autre ROM/fabricant. La barre de navigation API 27–35 est couverte par les ressources et les tests, pas par une vérification visuelle ; seul l'émulateur API 36 a été contrôlé. Le comportement de la barre de navigation sur API 26 n'est pas garanti par `windowLightNavigationBar`.
-
-### Alternatives écartées
-
-- **Ne régler que la barre d'état** : laisse les icônes de navigation blanches sur fond clair à partir de l'API 27.
-- **Laisser `clipToPadding=false` pour dessiner bord à bord** : produit un contenu réellement traversé par la poignée en paysage, au lieu de simplement prolonger le fond.
-- **Corriger écran par écran avec des marges fixes** : ne suit ni les insets, ni la rotation, ni les découpes d'écran ; les insets du cadre Android restent la source de vérité.
-
----
-
 ## 2026-11-19 — Structure et format binaire du lexique
 
 ### Contexte
@@ -1036,34 +1002,32 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
 
-## 2026-12-31 — Barres système : fond explicite avant l'API 35 (#141)
-
-Complète l'entrée #141 du 2026-12-30 : les seuls attributs de luminosité ne garantissaient pas le contraste sur les versions antérieures au bord à bord imposé.
+## 2026-12-31 — Lisibilité des barres système en thème clair (#141)
 
 ### Contexte
 
-`Theme.DeviceDefault.Light` hérite de `Theme.Material.Light`, qui définit `navigationBarColor=@color/black` sans remplacement par `DeviceDefault.Light`. Sur API 27–33 au moins, `windowLightNavigationBar=true` aurait donc produit des icônes sombres sur une barre noire. La couleur d'état héritée (`?attr/colorPrimaryDark`) ne garantissait pas non plus le contraste sur API 26–34. Les captures API 36, où les barres sont transparentes, ne couvraient pas ces cas.
+Sur les écrans de Réglages, de Carte de frappe, d'Entraînement et des trois jeux, les icônes de la barre d'état restaient blanches sur fond clair, et la barre de navigation posait le même problème. Le bord à bord imposé depuis Android 15 (targetSdk 35+) pouvait aussi laisser défiler du contenu sous la poignée de navigation en paysage. Le projet cible le SDK 37 (minSdk 26), sans réglage clair/sombre : les activités suivent le mode jour/nuit du système. Les attributs de luminosité ne suffisent pas avant l'API 35 : `Theme.DeviceDefault.Light` hérite d'une barre de navigation noire et d'une couleur de barre d'état (`colorPrimaryDark`) qui ne garantit pas le contraste.
 
 ### Décision
 
-- `values/colors.xml` définit `bar_background=#FFFFFF` ; `values-night/colors.xml` définit `bar_background=#17181B`, couleur déjà utilisée par le fond du clavier sombre. Le blanc est la surface claire des activités ; ce choix donne un contraste d'au moins 4,5:1 avec les icônes système noires ou blanches.
-- Les quatre thèmes posent `statusBarColor=@color/bar_background`. Les styles `values-v27` ajoutent `navigationBarColor=@color/bar_background` et `windowLightNavigationBar=true` ; `values-night-v27` les met à `false`. Les ressources de base ne portent ni `navigationBarColor` ni `windowLightNavigationBar` : sur API 26, la navigation reste noire avec des icônes claires, lisible.
-- Sur API 27–34, le fond explicite accompagne donc les icônes sombres ou claires. À partir de l'API 35, les barres transparentes imposées ignorent ces couleurs de fond et seuls les attributs de luminosité comptent.
-- `ThemeResourcesTest` vérifie les quatre styles, les deux couleurs de navigation, l'absence des attributs de navigation dans la base et le contraste WCAG des deux `bar_background` avec les icônes système.
+- Les thèmes clair et sombre posent `windowLightStatusBar` (`true` / `false`) et `statusBarColor=@color/bar_background` (`#FFFFFF` / `#17181B`, contraste d'au moins 4,5:1 avec les icônes).
+- `values-v27/` et `values-night-v27/`, qui remplacent entièrement les styles de base, reprennent ces attributs et ajoutent `windowLightNavigationBar` et `navigationBarColor`. Sur API 26, la navigation reste noire avec des icônes claires.
+- À partir de l'API 35, les barres transparentes imposées ignorent les couleurs de fond : seuls les attributs de luminosité comptent.
+- Réglages et Carte de frappe passent leur zone défilante à `clipToPadding=true`, pour que les insets réduisent la zone visible.
+- Aucune dépendance ni permission nouvelle. `ThemeResourcesTest` vérifie les quatre styles, leurs parents, les couleurs, le contraste et le rognage.
 
 ### Mesures
 
-- `ThemeResourcesTest` ciblé : 12 tests par variante, 0 échec.
-- Commande complète avec `--continue` : les deux lints et `assembleDebug` réussissent ; 396 tests par variante, 5 échecs dans chaque variante, toujours limités à `AssetLexiconsPackTest` et au nettoyage Windows des fichiers projetés par `FileChannel.map`.
-- `aapt2 dump resources` sur l'APK fdroid debug : `bar_background` vaut `#ffffffff` en base et `#ff17181b` en nuit ; les styles de base portent `statusBarColor` (`0x01010451`), les styles v27 ajoutent `navigationBarColor` (`0x01010452`) et `windowLightNavigationBar` (`0x0101056c`) avec les valeurs attendues.
-- AVD API 33 `ng141api33` : quatre captures, Réglages et Carte de frappe en clair et sombre. Les barres claires ont des icônes sombres, les barres sombres des icônes claires ; le défaut de barre noire en thème clair n'apparaît plus. Quatre captures API 36 confirment l'absence de régression sur les barres transparentes.
+- `ThemeResourcesTest` : 12 tests par variante, 0 échec. Les deux lints et `assembleDebug` passent. 396 tests par variante, dont 5 échecs, tous dans `AssetLexiconsPackTest` (nettoyage sous Windows de fichiers projetés par `FileChannel.map`), sans rapport avec le thème.
+- `aapt2 dump resources` sur l'APK fdroid debug : couleurs et attributs présents dans les styles attendus.
+- Émulateur API 36 : 24 captures (six écrans, portrait et paysage, clair et sombre), 4 vues de bas de page en paysage. Émulateur API 33 : Réglages et Carte de frappe en clair et en sombre.
 
 ### Limites
 
-La preuve visuelle API 27–34 porte sur API 33 seulement ; API 27–32 et 34 ne sont pas vérifiés visuellement. API 26 n'est pas émulé. Aucun téléphone physique ni autre ROM/fabricant n'est contrôlé. Les cinq échecs Windows de `AssetLexiconsPackTest` restent hors périmètre.
+Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visuellement, API 26 non émulée.
 
 ### Alternatives écartées
 
-- **Conserver une barre de navigation noire en thème clair** : lisible avec des icônes blanches, mais incohérente avec le reste de l'écran ; le fond explicite lève l'ambiguïté d'héritage sans dépendance.
-- **Ne compter que sur `windowLightNavigationBar`** : c'est précisément ce qui laissait des icônes sombres sur le noir hérité avant l'API 35.
-- **Forcer les couleurs sur API 35+** : sans effet sur les barres transparentes imposées et sans utilité pour le contraste des icônes.
+- Ne régler que la barre d'état, ou ne compter que sur `windowLightNavigationBar` : icônes illisibles sur le fond hérité.
+- Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
+- Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.
