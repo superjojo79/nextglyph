@@ -1,5 +1,6 @@
 package nextglyph.engine.training
 
+import nextglyph.engine.lexicon.EnglishVariant
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
@@ -8,6 +9,14 @@ import org.junit.jupiter.api.Test
 class TrainingSentencesTest {
 
     private val three = listOf(TrainingSentence(1, "a"), TrainingSentence(2, "b"), TrainingSentence(3, "c"))
+
+    private val american = listOf(
+        TrainingSentence(11956622, "Yuri solemnly apologized to his neighbors."),
+        TrainingSentence(1399, "Even though he apologized, I'm still furious."),
+        TrainingSentence(1404, "Theoretically, I'm doing math."),
+        TrainingSentence(2079, "Winter is my favorite season."),
+    )
+    private val neutral = TrainingSentence(42, "A neutral sentence.")
 
     private fun ids(start: Int, count: Int) = TrainingSentences.pick(three, start, count).map { it.id }
 
@@ -31,6 +40,20 @@ class TrainingSentencesTest {
 
             assertThat(TrainingSentences.pick(many, 0).map { it.text }).containsExactly("x", "x", "x", "x", "x")
         }
+
+        @Test
+        fun `les phrases américaines sont écartées en variante britannique`() {
+            val all = american + neutral
+
+            assertThat(TrainingSentences.served(all, "en", EnglishVariant.UK)).containsExactly(neutral)
+        }
+
+        @Test
+        fun `la variante américaine garde toutes les phrases anglaises`() {
+            val all = american + neutral
+
+            assertThat(TrainingSentences.served(all, "en", EnglishVariant.US)).containsExactlyElementsOf(all)
+        }
     }
 
     @Nested
@@ -47,6 +70,14 @@ class TrainingSentencesTest {
             assertThatThrownBy { TrainingSentences.pick(three, -1) }.isInstanceOf(IllegalArgumentException::class.java)
             assertThatThrownBy { TrainingSentences.pick(three, 0, 0) }.isInstanceOf(IllegalArgumentException::class.java)
         }
+
+        @Test
+        fun `les phrases américaines ne sont pas écartées dans une autre langue`() {
+            val all = american + neutral
+
+            assertThat(TrainingSentences.served(all, "fr", EnglishVariant.UK)).containsExactlyElementsOf(all)
+            assertThat(TrainingSentences.served(all, "es", EnglishVariant.UK)).containsExactlyElementsOf(all)
+        }
     }
 
     @Nested
@@ -61,6 +92,15 @@ class TrainingSentencesTest {
         fun `un fichier vide ne donne aucune phrase`() {
             assertThat(TrainingSentences.parse("")).isEmpty()
             assertThat(TrainingSentences.pick(emptyList(), 3)).isEmpty()
+            assertThat(TrainingSentences.served(emptyList(), "en", EnglishVariant.UK)).isEmpty()
+        }
+
+        @Test
+        fun `la liste écartée est exactement celle des quatre phrases américaines`() {
+            assertThat(TrainingSentences.BRITISH_EXCLUDED_ENGLISH_IDS).containsExactlyInAnyOrder(11956622L, 1399L, 1404L, 2079L)
+
+            assertThat(TrainingSentences.served(listOf(neutral), "en", EnglishVariant.UK)).containsExactly(neutral)
+            assertThat(TrainingSentences.served(american, "en", EnglishVariant.UK)).isEmpty()
         }
 
         @Test
