@@ -98,3 +98,24 @@ Même émulateur (API 36, `fr-FR`), le **2026-11-19**. Saisie par `input tap` au
 - Premier essai : le service plantait à l'ouverture d'un champ (`IllegalStateException: Accessibility off`) en envoyant un événement d'accessibilité sans service actif. Les envois vérifient désormais `AccessibilityManager.isEnabled`.
 
 `./gradlew :ime:connectedDebugAndroidTest` relancé après M4 (réglages remis aux valeurs par défaut, le test calculant la géométrie avec 38 dp et la disposition de la locale) : 4 tests, 0 échec. L'apprentissage étant coupé en mot de passe, rien n'est écrit dans `dataDir`.
+
+## Correction sûre en mode extrême sur téléphone (#104, PR #136)
+
+La latence et la qualité n'ont été mesurées qu'en simulation sur PC (`docs/analysis/NC4-cout-et-mode-extreme.md`). À mesurer sur le Galaxy S25 (environ 30 minutes).
+
+**Préparation.** Exporter les données apprises. Installer l'APK `apk-debug` (variante fdroid) du dernier build CI de `main` : sa signature diffère, il faut désinstaller la version publiée, ce qui efface les données de l'application ; les réimporter ensuite. Un APK de débogage est plus lent qu'une version publiée : les temps obtenus sont un majorant.
+
+**Réglages.** Mode « Extrême », disposition habituelle, prudence « Normale », prédiction neuronale dans l'état habituel (à noter).
+
+**Passe A (validation par espace activée).**
+
+1. Remettre les mesures de saisie à zéro.
+2. `adb shell dumpsys gfxinfo io.github.superjojo79.nextglyph reset`
+3. Recopier dans une application de notes un texte d'environ 200 mots (pas l'écran d'entraînement, qui coupe la correction).
+4. `adb shell dumpsys gfxinfo io.github.superjojo79.nextglyph`
+
+**Passe B.** Même texte, validation par espace désactivée.
+
+**À relever pour chaque passe.** Temps d'image aux 50e, 95e et 99e centiles et « Janky frames » ; dans « Mesures de saisie » : vitesse, part de ⌫, validations automatiques annulées ; à la main : mots changés à tort, dont les noms propres et les mots hors dictionnaire.
+
+**Lecture.** Attendu : 95e centile de A à moins de 16 ms et proche de B ; validations annulées sous 3 % (#54) ; pas plus de mots abîmés que de fautes corrigées. Une seule passe par réglage ne donne qu'un ordre de grandeur.
