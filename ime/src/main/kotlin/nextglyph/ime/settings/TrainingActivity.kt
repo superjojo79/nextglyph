@@ -148,7 +148,7 @@ class TrainingActivity : PracticeActivity() {
         val blocked = extremeBlock(disposition)
         if (blocked != null) text(root, getString(blocked))
         if (!calibrates(disposition)) text(root, getString(R.string.training_no_calibration))
-        val available = sentencesOf(language).isNotEmpty()
+        val available = servedSentences(language).isNotEmpty()
         if (!available) text(root, getString(R.string.training_no_sentences))
         startButton = button(root, R.string.training_start) { start() }.apply { tag = blocked == null && available }
         button(root, R.string.race_open) {
@@ -201,7 +201,7 @@ class TrainingActivity : PracticeActivity() {
     }
 
     private fun start() {
-        val all = sentencesOf(language)
+        val all = servedSentences(language)
         if (all.isEmpty() || extremeBlock(disposition) != null || !isCurrentKeyboard()) return
         val first = services.trainingCursor(language) % all.size
         val run = TrainingRun(TrainingSentences.pick(all, first), SystemClock::elapsedRealtime)

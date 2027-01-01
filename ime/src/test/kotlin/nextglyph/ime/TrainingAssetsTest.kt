@@ -1,5 +1,6 @@
 package nextglyph.ime
 
+import nextglyph.engine.lexicon.EnglishVariant
 import nextglyph.engine.training.TrainingSentences
 import nextglyph.engine.training.game.DictationWords
 import org.assertj.core.api.Assertions.assertThat
@@ -42,6 +43,18 @@ class TrainingAssetsTest {
                     .hasSize(DictationWords.SESSION_SIZE)
             }
         }
+
+        @Test
+        fun `la variante britannique écarte les quatre phrases américaines sans changer le corpus américain`() {
+            val all = TrainingSentences.parse(content("en"))
+            val british = TrainingSentences.served(all, "en", EnglishVariant.UK)
+
+            assertThat(all).hasSize(200)
+            assertThat(TrainingSentences.served(all, "en", EnglishVariant.US)).isEqualTo(all)
+            assertThat(british).hasSize(196)
+            assertThat(british).hasSizeGreaterThanOrEqualTo(TrainingSentences.SESSION_SIZE)
+            assertThat(british).isEqualTo(all.filterNot { it.id in TrainingSentences.BRITISH_EXCLUDED_ENGLISH_IDS })
+        }
     }
 
     @Nested
@@ -54,6 +67,24 @@ class TrainingAssetsTest {
 
                 assertThat(TrainingSentences.parse(content)).describedAs(language).hasSize(lines)
             }
+        }
+
+        @Test
+        fun `les phrases anglaises écartées en britannique existent dans le corpus anglais`() {
+            val sentences = TrainingSentences.parse(content("en")).associateBy { it.id }
+            // Numéros et graphies relevés à la main (TrainingSentences) : un changement du corpus doit faire relire la liste.
+            val excluded = mapOf(
+                11956622L to "apologized",
+                1399L to "apologized",
+                1404L to "math",
+                2079L to "favorite",
+            )
+            for ((id, spelling) in excluded) {
+                val sentence = requireNotNull(sentences[id]) { "Phrase $id absente du corpus anglais." }
+
+                assertThat(sentence.text).describedAs("phrase $id").contains(spelling)
+            }
+            assertThat(TrainingSentences.BRITISH_EXCLUDED_ENGLISH_IDS).containsExactlyInAnyOrderElementsOf(excluded.keys)
         }
 
         @Test
