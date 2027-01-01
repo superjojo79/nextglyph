@@ -49,6 +49,15 @@ Si une unité n'a vraiment aucun cas d'erreur possible (fonction totale), le gro
 
    Le rapport HTML est dans `engine/build/reports/pitest/index.html`, et en CI dans les artefacts `rapport-pitest-engine-prediction`, `rapport-pitest-engine-reste`, `rapport-pitest-tools-analyses` et `rapport-pitest-tools-reste`. En CI, `engine` et `tools` sont chacun découpés en deux lots parallèles (`-PpitShard`) : les seuils s'appliquent à la somme des deux (`scripts/check-pitest-shards.sh`, jobs « Tests de mutation (PIT, engine) » et « (PIT, tools) »). Chaque lot garde tous les tests du module comme candidats. Le lot `prediction` d'`engine` mute `adapt`, `glide`, `predict` et `training` ; `reste` mute tout le reste, paquets nouveaux compris. En local, sans la propriété, PIT traite tout le module d'un coup.
 
+## Tests d'écrans (Activities)
+
+Les activités Android des écrans d'entraînement et de jeux (`ime/src/test/kotlin/nextglyph/ime/settings/*ActivityTest.kt`) sont éprouvées sur la JVM avec [Robolectric](https://robolectric.org/) (Apache-2.0, dépendance de test seulement) : les vues, le cycle de vie et les préférences sont réels, sans émulateur. La logique pure reste dans `nextglyph.engine.training.screen`, testée sans Android.
+
+- Version `4.19-beta-1` : première version publiée avec l'extension JUnit Platform (`org.robolectric:junit-platform`, `@ExtendWith(RobolectricExtension::class)`), nécessaire puisque le projet est en JUnit 6 (`junit-bom` 6.1.3). À remplacer par la 4.19 stable dès sa sortie.
+- Les ressources Android sont incluses dans les tests (`unitTests.isIncludeAndroidResources = true` dans `ime/build.gradle.kts`). `ScreenTestSupport` lance les activités (`Robolectric.buildActivity(…).setup()`), remet `AppServices` à zéro entre deux tests et simule le clavier courant (`Settings.Secure.DEFAULT_INPUT_METHOD`), le champ servi (`AppServices.trainingField`), TalkBack, les animations coupées et le paysage (`@Config(qualifiers = "fr-rFR-land")`).
+- Robolectric télécharge au premier lancement l'image Android instrumentée (`org.robolectric:android-all-instrumented`, API 37) depuis Maven Central dans `~/.m2/repository` : prévoir l'accès réseau ou un cache pré-rempli.
+- Les tests instrumentés (`androidTest`, émulateur) ne tournent pas en CI ; ils restent pour les vérifications de terrain (`docs/FIELD-TESTS.md`).
+
 ## Tests de fuzzing
 
 Les décodeurs qui lisent des octets ou des chaînes potentiellement corrompus (lexiques `.nglx`, modèle de mot suivant, fichier d'état appris, primitives de `ByteCodec`, carte de chaleur, compteurs de saisie, résultats d'entraînement, records et meilleurs scores des jeux) sont éprouvés par du **fuzzing** avec [Jazzer](https://github.com/CodeIntelligence/jazzer) (Apache-2.0). Un fuzzer génère des entrées en boucle, guidé par la couverture du code, et signale celles qui violent une propriété : seule l'exception documentée de l'API est permise (`LexiconFormatException`, `NgramFormatException`, `IllegalArgumentException`) ; la lecture tolérante de `LearnedDataFile` et des états texte ne doit jamais lever d'exception ; jamais de `OutOfMemoryError`, de boucle infinie ni d'accès hors bornes non maîtrisé.

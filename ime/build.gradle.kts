@@ -79,8 +79,11 @@ android {
         checkDependencies = true
     }
 
+    // Tests unitaires des écrans (Activities) : Robolectric (Apache-2.0, tests seulement) lit les ressources
+    // Android réelles ; voir docs/TESTING.md.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 
     // Les lexiques sont lus par mmap directement dans l'APK : ils ne doivent pas être compressés.
@@ -115,6 +118,8 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
     testImplementation(testFixtures(project(":engine")))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     androidTestImplementation(libs.androidx.test.core)

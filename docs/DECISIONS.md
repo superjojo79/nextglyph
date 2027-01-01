@@ -1002,11 +1002,6 @@ Remplace, dans l'entrée « corrections de revue », le départ à la fin du mot
 - **Retour pendant le mot** : le chronomètre attend la voix, qui le redit ; il repart aussi à son échec ou à la première lettre tapée, pour que l'attente ne donne pas un temps illimité. Le temps compté avant la sortie reste acquis. Limite admise : quitter et revenir laisse, à chaque fois, le court délai du démarrage de la voix pour réfléchir sans écrire.
 - **Graphies indécises** : « cafté » (829656), « elle » (3300) et « explication » (12752851) écartées à leur tour.
 
-## 2026-12-31 — Revue avant version : confidentialité, fiches des stores et logique des écrans
-
-- **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
-- **Documents** : `docs/PRIVACY.md` décrit les données de l'entraînement et des jeux et la transmission des mots dictés au moteur vocal du système ; `docs/PLAY-CONSOLE.md` et les fiches des stores mentionnent les jeux.
-- **Logique des écrans** : les décisions (blocage du mode extrême, fantôme, chute, voix, temps des images, ligne du meilleur score) sont sorties des activités vers `nextglyph.engine.training.screen`, testées et soumises à PIT, sans changement de comportement. Le reste des activités (vues, cycle de vie Android) reste sans test unitaire ; écarté pour l'instant : Robolectric (nouvelle dépendance de test) et tests instrumentés en CI.
 ## 2026-12-30 — Anglais britannique : quatre phrases américaines écartées, rechargement seulement si l'anglais sert (#143)
 
 - **Phrases** : les quatre phrases à graphie américaine (`11956622`, `1399`, `1404`, `2079`) sont écartées en variante UK seulement, par `TrainingSentences.served`, sur la liste servie par l'entraînement et la course avec la variante du moment (`englishVariantFor(locales)`), pas au chargement. `en.tsv` reste inchangé (200 phrases US, records US intacts) ; `TrainingAssetsTest` vérifie que les numéros existent et portent la graphie attendue. « Mots qui tombent » et « Mots dictés » gardent la liste brute ; la dictée admet déjà les deux graphies (#110). Écarté : retirer les phrases du corpus (changerait la variante US et ses records), ou accepter la graphie américaine en UK (hors #107).
@@ -1042,3 +1037,10 @@ Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visu
 - Ne régler que la barre d'état, ou ne compter que sur `windowLightNavigationBar` : icônes illisibles sur le fond hérité.
 - Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
 - Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.
+
+## 2026-12-31 — Revue avant version : confidentialité, fiches des stores et logique des écrans
+
+- **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
+- **Documents** : `docs/PRIVACY.md` décrit les données de l'entraînement et des jeux et la transmission des mots dictés au moteur vocal du système ; `docs/PLAY-CONSOLE.md` et les fiches des stores mentionnent les jeux.
+- **Logique des écrans** : les décisions (blocage du mode extrême, fantôme, chute, voix, temps des images, ligne du meilleur score) sont sorties des activités vers `nextglyph.engine.training.screen`, testées et soumises à PIT, sans changement de comportement.
+- **Tests d'écrans** : les activités n'ont plus de logique propre, mais leur câblage (vues, cycle de vie Android, préférences, saisie) est éprouvé par 50 tests unitaires Robolectric dans `ime` : socle d'entraînement, course, dictée et chute. Robolectric `4.19-beta-1` (Apache-2.0, dépendance de test seulement) est la première version à fournir l'extension JUnit Platform (`org.robolectric:junit-platform`), indispensable au projet resté en JUnit 6 ; les ressources Android sont incluses dans les tests (`unitTests.isIncludeAndroidResources`), et l'image Android instrumentée est téléchargée de Maven Central au premier lancement (voir `docs/TESTING.md`). Les tests instrumentés ne tournent toujours pas en CI.
