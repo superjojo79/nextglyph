@@ -1037,3 +1037,10 @@ Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visu
 - Ne régler que la barre d'état, ou ne compter que sur `windowLightNavigationBar` : icônes illisibles sur le fond hérité.
 - Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
 - Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.
+
+## 2026-12-31 — Revue avant version : confidentialité, fiches des stores et logique des écrans
+
+- **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
+- **Documents** : `docs/PRIVACY.md` décrit les données de l'entraînement et des jeux et la transmission des mots dictés au moteur vocal du système ; `docs/PLAY-CONSOLE.md` et les fiches des stores mentionnent les jeux.
+- **Logique des écrans** : les décisions (blocage du mode extrême, fantôme, chute, voix, temps des images, ligne du meilleur score) sont sorties des activités vers `nextglyph.engine.training.screen`, testées et soumises à PIT, sans changement de comportement.
+- **Tests d'écrans** : les activités n'ont plus de logique propre, mais leur câblage (vues, cycle de vie Android, préférences, saisie) est éprouvé par 50 tests unitaires Robolectric dans `ime` : socle d'entraînement, course, dictée et chute. Robolectric `4.19-beta-1` (Apache-2.0, dépendance de test seulement) est la première version à fournir l'extension JUnit Platform (`org.robolectric:junit-platform`), indispensable au projet resté en JUnit 6 ; les ressources Android sont incluses dans les tests (`unitTests.isIncludeAndroidResources`), et l'image Android instrumentée est téléchargée de Maven Central au premier lancement (voir `docs/TESTING.md`). Les tests instrumentés ne tournent toujours pas en CI.

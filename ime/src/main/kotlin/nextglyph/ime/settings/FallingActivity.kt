@@ -24,6 +24,10 @@ import nextglyph.engine.training.game.PlayedLetters
 import nextglyph.engine.training.game.PoolWord
 import nextglyph.engine.training.game.TypedOutcome
 import nextglyph.engine.training.game.WordPool
+import nextglyph.engine.training.screen.BestLine
+import nextglyph.engine.training.screen.FallingRules
+import nextglyph.engine.training.screen.FrameClock
+import nextglyph.engine.training.screen.ResultRules
 import nextglyph.ime.R
 import nextglyph.ime.SystemLocales
 import kotlin.random.Random
@@ -74,7 +78,7 @@ class FallingActivity : PracticeActivity() {
     private val pool: List<PoolWord> by lazy { WordPool.of(sentencesOf(language)) }
 
     private var looping = false
-    private var lastFrame = 0L
+    private val frameClock = FrameClock()
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) = step(frameTimeNanos)
     }
@@ -147,7 +151,7 @@ class FallingActivity : PracticeActivity() {
 
     private fun tellHiddenKeyboard() {
         val current = game ?: return
-        if (!resumed || keyboardShown || current.state == GameState.PAUSED || current.state == GameState.OVER) return
+        if (!FallingRules.tellsHiddenKeyboard(resumed, keyboardShown, current.state)) return
         toldHidden = true
         say(R.string.falling_keyboard_hidden)
     }
@@ -159,11 +163,13 @@ class FallingActivity : PracticeActivity() {
 
     /** Ni chute quand les animations sont coupées, ni sous TalkBack. */
     private fun shouldFall(): Boolean =
-        ValueAnimator.areAnimatorsEnabled() && !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        FallingRules.canFall(
+            ValueAnimator.areAnimatorsEnabled(),
+            getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled,
+        )
 
-    /** Une partie commencée ne change pas de mode ; une chute arrêtée faute de place reste arrêtée. */
     private fun modeChanged(game: FallingGame): Boolean =
-        if (game.falling) !shouldFall() else !game.cramped && shouldFall()
+        FallingRules.modeChanged(game.falling, game.cramped, shouldFall())
 
     override fun render() {
         stopLoop()
@@ -275,7 +281,8 @@ class FallingActivity : PracticeActivity() {
 
         // En paysage, les deux boutons d'une chute sont côte à côte, pour que « Manqué : … » reste au-dessus du
         // clavier. Pas à texte agrandi : les libellés ne tiendraient pas.
-        val paired = landscape && current.falling && resources.configuration.fontScale <= PAIRED_MAX_FONT_SCALE
+        val paired =
+            FallingRules.pairsButtons(landscape, current.falling, resources.configuration.fontScale, PAIRED_MAX_FONT_SCALE)
         val row = if (paired) LinearLayout(this).also { actions.addView(it, dp(SIDE_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT) } else actions
         if (blocked == null) {
             if (current.falling) {
@@ -430,7 +437,7 @@ class FallingActivity : PracticeActivity() {
         val current = game ?: return
         if (looping || !resumed || !current.falling || !current.moving()) return
         looping = true
-        lastFrame = 0
+        frameClock.reset()
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
@@ -444,14 +451,7 @@ class FallingActivity : PracticeActivity() {
     private fun step(now: Long) {
         val current = game
         if (current == null || !looping) return
-        var elapsed = 0L
-        if (lastFrame != 0L) {
-            elapsed = (now - lastFrame) / NANOS_PER_MS
-            // Le reste de la milliseconde compte à l'image suivante.
-            lastFrame += elapsed * NANOS_PER_MS
-        } else {
-            lastFrame = now
-        }
+        val elapsed = frameClock.elapsedMs(now)
         // Le décompte attend le clavier : rien ne tombe tant qu'on ne peut pas taper.
         if (keyboardShown || current.state != GameState.COUNTDOWN) {
             val spawned = current.spawned
@@ -479,8 +479,7 @@ class FallingActivity : PracticeActivity() {
     /** Vrai si la zone de jeu montre trop peu de lignes (paysage, très grand texte), une fois le clavier installé. */
     private fun cramped(current: FallingGame): Boolean {
         val area = view ?: return false
-        val settled = current.state == GameState.RUNNING ||
-            (current.state == GameState.COUNTDOWN && current.countdownMs <= FallingGame.COUNTDOWN_MS - SETTLE_MS)
+        val settled = FallingRules.settled(current.state, current.countdownMs, FallingGame.COUNTDOWN_MS, SETTLE_MS)
         return settled && noRoom(area)
     }
 
@@ -519,11 +518,11 @@ class FallingActivity : PracticeActivity() {
         if (current.falling) {
             lines += getString(R.string.falling_result, current.hits, current.score)
             val best = submission.bestBefore
-            lines += when {
-                submission.newBest && best != null -> getString(R.string.falling_new_best, best)
-                submission.newBest -> getString(R.string.falling_first_best)
-                best != null -> getString(R.string.falling_best, best)
-                else -> getString(R.string.falling_no_best)
+            lines += when (ResultRules.bestLine(submission.newBest, best)) {
+                BestLine.NEW_BEST -> getString(R.string.falling_new_best, best)
+                BestLine.FIRST_BEST -> getString(R.string.falling_first_best)
+                BestLine.BEST -> getString(R.string.falling_best, best)
+                BestLine.NONE -> getString(R.string.falling_no_best)
             }
         } else {
             lines += getString(R.string.falling_result_still, current.hits, current.missed)
@@ -565,6 +564,5 @@ class FallingActivity : PracticeActivity() {
         /** Le temps que le clavier finisse de monter avant de mesurer la place. */
         const val SETTLE_MS = 500
         const val HIDDEN_KEYBOARD_MS = 1500L
-        const val NANOS_PER_MS = 1_000_000L
     }
 }

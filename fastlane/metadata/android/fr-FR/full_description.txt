@@ -23,6 +23,13 @@ NextGlyph est un clavier Android adaptatif, libre et open source. Il garde une d
 <li>Curseur déplacé en glissant sur l'espace, effacement mot par mot, panneau de navigation et de sélection, historique du presse-papiers.</li>
 </ul>
 
+<b>Progresser, si vous le souhaitez</b>
+<ul>
+<li>Entraînement à la frappe sur des phrases livrées avec l'application.</li>
+<li>Trois jeux : « Bats ton record », « Mots qui tombent » et « Mots dictés » (avec une voix hors ligne installée sur le téléphone).</li>
+<li>Résultats, records et scores restent sur l'appareil.</li>
+</ul>
+
 <b>Votre vie privée</b>
 <ul>
 <li>Rien de ce que vous tapez ne quitte votre téléphone : aucune permission réseau dans la version F-Droid ; la version Google Play ne l'utilise que pour une recherche facultative, à la demande, de nouveaux dictionnaires ou modèles de prédiction.</li>
