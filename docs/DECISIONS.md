@@ -1038,6 +1038,12 @@ Aucun téléphone physique ni autre ROM. API 27 à 32 et 34 non vérifiées visu
 - Laisser `clipToPadding=false` : contenu traversé par la poignée en paysage.
 - Marges fixes écran par écran : ne suivent ni les insets, ni la rotation, ni les découpes.
 
+## 2026-12-31 — Presse-papiers : ne lire que le texte copié (§5.13)
+
+- **Constat** (revue de sécurité avant version, défaut présent depuis avant la v0.4.0) : `coerceToText` ouvre l'URI `content://` copiée et lit le flux de l'application qui la fournit, sur le fil de saisie. Une application lente ou malveillante pouvait figer le clavier. Déduit du code, non reproduit sur appareil.
+- **Choix** : lire seulement `ClipData.Item.text`. Écarté : lire l'URI sur un autre fil avec un délai et une taille bornés, plus complexe pour coller le contenu d'un fichier, ce que l'historique ne promet pas.
+- **Conséquence visible** : un fichier ou une image copiés n'apparaissent plus dans l'historique (auparavant, leur contenu texte ou leur adresse `content://`).
+
 ## 2026-12-31 — Revue avant version : confidentialité, fiches des stores et logique des écrans
 
 - **Constat** : la politique de confidentialité (24 décembre) et les réponses Play Console ne suivaient pas l'entraînement ni les jeux (#107 à #110) ; les écrans portaient des décisions non testées.
