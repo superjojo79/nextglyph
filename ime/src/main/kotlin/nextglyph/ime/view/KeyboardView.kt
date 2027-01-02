@@ -297,6 +297,7 @@ class KeyboardView(context: Context) : View(context) {
     private val letterTextPx = textPx(LETTER_TEXT_SP)
     private val functionTextPx = textPx(FUNCTION_TEXT_SP)
     private val smallTextPx = textPx(SMALL_TEXT_SP)
+    private val enlargedText = context.resources.configuration.fontScale > 1f
     private val barTextPx = textPx(BAR_TEXT_SP)
     private val letterPaint = labelPaint(letterTextPx)
     private val functionPaint = labelPaint(functionTextPx)
@@ -1519,7 +1520,9 @@ class KeyboardView(context: Context) : View(context) {
             else -> null
         }
         var corner = state ?: (if (symbolsShown) symbolHints else mainHints).getOrNull(row)?.getOrNull(index)
-        if (corner != null && reachesCorner(paint, label, x, y, corner)) {
+        // L'indice ne cède la place que si les encres se recouvrent ; un signe d'état garde un écart avec le libellé.
+        val gap = if (state == null && !enlargedText) 0f else CORNER_GAP_DP * density
+        if (corner != null && reachesCorner(paint, label, x, y, corner, gap)) {
             if (state == null) {
                 // Texte agrandi : l'indice cède la place, le menu d'appui long reste.
                 corner = null
@@ -1544,9 +1547,10 @@ class KeyboardView(context: Context) : View(context) {
      * Vrai si [label], centré en [x] sur la ligne de base [y], toucherait le signe [corner]. Compare l'encre des deux
      * textes et laisse dans [cornerInkLeft] le bord gauche de celle du signe.
      */
-    private fun reachesCorner(paint: Paint, label: String, x: Float, y: Float, corner: String): Boolean {
+    private fun reachesCorner(paint: Paint, label: String, x: Float, y: Float, corner: String, gap: Float): Boolean {
         sizeCornerPaint(corner)
-        val origin = keyRect.right - 2 * SMALL_MARGIN_DP * density - smallPaint.measureText(corner)
+        val width = smallPaint.measureText(corner)
+        val origin = cornerCenterX(width) - width / 2
         smallPaint.getTextBounds(corner, 0, corner.length, inkBounds)
         cornerInkLeft = origin + inkBounds.left
         val cornerRight = origin + inkBounds.right
@@ -1555,7 +1559,7 @@ class KeyboardView(context: Context) : View(context) {
         paint.getTextBounds(label, 0, label.length, inkBounds)
         return LabelFit.reachesCorner(
             mainOrigin + inkBounds.left, mainOrigin + inkBounds.right, y + inkBounds.top,
-            cornerInkLeft, cornerRight, cornerBottom, CORNER_GAP_DP * density,
+            cornerInkLeft, cornerRight, cornerBottom, gap,
         )
     }
 
@@ -1569,14 +1573,19 @@ class KeyboardView(context: Context) : View(context) {
 
     /**
      * Petit libellé du coin supérieur droit d'une touche (cadenas, majuscule verrouillée, indice d'appui long) :
-     * aligné à droite et réduit s'il dépasse la largeur de la touche (issue #142).
+     * réduit s'il dépasse la largeur de la touche, et rentré s'il dépasse son bord droit (issue #142).
      */
     private fun drawCornerLabel(canvas: Canvas, label: String, alpha: Int) {
         smallPaint.alpha = alpha
-        smallPaint.textAlign = Paint.Align.RIGHT
         sizeCornerPaint(label)
-        canvas.drawText(label, keyRect.right - 2 * SMALL_MARGIN_DP * density, keyRect.top + smallPaint.textSize, smallPaint)
+        val x = cornerCenterX(smallPaint.measureText(label))
+        canvas.drawText(label, x, keyRect.top + smallPaint.textSize, smallPaint)
     }
+
+    /** Centre d'un signe du coin large de [width] pixels. À texte non agrandi, sa place ne dépend pas de sa largeur. */
+    private fun cornerCenterX(width: Float): Float = LabelFit.cornerCenter(
+        keyRect.right, if (enlargedText) width else 0f, 2 * SMALL_MARGIN_DP * density, KEY_LABEL_MARGIN_DP * density,
+    )
 
     private fun drawSpace(canvas: Canvas) {
         val label = spaceLabel
@@ -1590,8 +1599,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         val language = languageLabel ?: return
         smallPaint.alpha = KeyStyle.LANGUAGE_ALPHA
-        // Le coin des touches a pu laisser le petit pinceau aligné à droite et réduit.
-        smallPaint.textAlign = Paint.Align.CENTER
+        // Le coin des touches a pu laisser le petit pinceau réduit.
         smallPaint.textSize = smallTextPx
         val y = if (label != null) keyRect.bottom - SMALL_MARGIN_DP * density else keyRect.centerY() + baselineOffset(smallPaint)
         canvas.drawText(language, keyRect.centerX(), y, smallPaint)

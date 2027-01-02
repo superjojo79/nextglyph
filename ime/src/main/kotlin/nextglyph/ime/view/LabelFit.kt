@@ -33,6 +33,13 @@ object LabelFit {
     }
 
     /**
+     * Abscisse du centre d'un signe du coin large de [widthPx] : à [anchorInsetPx] du bord droit [keyRight] de la
+     * touche, ou plus à gauche s'il en laisserait dépasser le signe à moins de [edgeInsetPx] de ce bord.
+     */
+    fun cornerCenter(keyRight: Float, widthPx: Float, anchorInsetPx: Float, edgeInsetPx: Float): Float =
+        minOf(keyRight - anchorInsetPx, keyRight - edgeInsetPx - widthPx / 2)
+
+    /**
      * Vrai si le libellé principal (encre de [mainLeft] à [mainRight], haut à [mainTop]) toucherait le signe du coin
      * supérieur droit (encre à partir de [cornerLeft], bas à [cornerBottom]), à moins de [gapPx] près. Le coin étant en
      * haut à droite, ces quatre bords suffisent. Un libellé ou un signe sans encre (largeur nulle) ne touche rien.

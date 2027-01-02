@@ -15,6 +15,11 @@ class LabelFitTest {
     inner class HappyPath {
 
         @Test
+        fun `un signe étroit reste centré à sa place dans le coin`() {
+            assertThat(LabelFit.cornerCenter(100f, 10f, 16f, 3f)).isEqualTo(84f)
+        }
+
+        @Test
         fun `un libellé large qui monte jusqu'au signe du coin le touche`() {
             assertThat(LabelFit.reachesCorner(2f, 40f, 8f, 30f, 36f, 12f, 1f)).isTrue()
         }
@@ -49,6 +54,11 @@ class LabelFitTest {
 
     @Nested
     inner class ErrorCases {
+
+        @Test
+        fun `un signe sans largeur reste à sa place dans le coin`() {
+            assertThat(LabelFit.cornerCenter(100f, 0f, 16f, 3f)).isEqualTo(84f)
+        }
 
         @Test
         fun `un libellé ou un signe sans encre ne touche rien`() {
@@ -103,6 +113,12 @@ class LabelFitTest {
 
     @Nested
     inner class BoundaryValues {
+
+        @Test
+        fun `un signe large est rentré pour ne pas dépasser le bord droit`() {
+            assertThat(LabelFit.cornerCenter(100f, 26f, 16f, 3f)).isEqualTo(84f)
+            assertThat(LabelFit.cornerCenter(100f, 52f, 16f, 3f)).isEqualTo(71f)
+        }
 
         @Test
         fun `à l'écart exact le libellé ne touche pas le coin`() {
