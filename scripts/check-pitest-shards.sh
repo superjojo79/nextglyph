@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Applique les seuils PIT d'un module (engine ou tools) à la somme de ses lots (build.gradle.kts, -PpitShard).
-# Usage : check-pitest-shards.sh <journal du lot 1> <journal du lot 2>
+# Usage : check-pitest-shards.sh <index.html du lot 1> <index.html du lot 2>
+# Lit le rapport HTML et non la sortie de Gradle, qui ne contient aucun résumé quand PIT est repris du cache de build.
 # Les seuils sont ceux d'engine/build.gradle.kts et de tools/build.gradle.kts ; les pourcentages sont tronqués, jamais arrondis au-dessus.
 set -euo pipefail
 
@@ -8,21 +9,24 @@ MUTATION_THRESHOLD=85
 COVERAGE_THRESHOLD=90
 
 if [ "$#" -ne 2 ]; then
-  echo "Il faut exactement deux journaux PIT, reçu : $#." >&2
+  echo "Il faut exactement deux rapports PIT, reçu : $#." >&2
   exit 2
 fi
 
 killed=0 mutations=0 covered=0 lines=0
-for log in "$@"; do
-  m=$(sed -nE 's/^>> Generated ([0-9]+) mutations Killed ([0-9]+) .*/\2 \1/p' "$log")
-  l=$(sed -nE 's/^>> Line Coverage[^:]*: ([0-9]+)\/([0-9]+) .*/\1 \2/p' "$log")
-  if [ "$(grep -c . <<<"$m")" -ne 1 ] || [ "$(grep -c . <<<"$l")" -ne 1 ]; then
-    echo "Résumé PIT absent ou ambigu dans « $log »." >&2
+for report in "$@"; do
+  # Première ligne du tableau « Project Summary » : lignes couvertes, puis mutants détectés, sous la forme n/total.
+  summary=$(tr '\n' ' ' <"$report" | sed -nE 's/.*<h3>Project Summary<\/h3>(.*)<h3>Breakdown by Package<\/h3>.*/\1/p')
+  legends=$(grep -oE 'coverage_legend">[0-9]+\/[0-9]+<' <<<"$summary" | sed -E 's/.*>([0-9]+)\/([0-9]+)</\1 \2/' || true)
+  l=$(sed -n 1p <<<"$legends")
+  m=$(sed -n 2p <<<"$legends")
+  if [ "$(grep -c . <<<"$legends")" -ne 3 ]; then
+    echo "Résumé PIT absent ou ambigu dans « $report »." >&2
     exit 2
   fi
   read -r k n <<<"$m"
   read -r c t <<<"$l"
-  echo "$log : $k/$n mutants détectés, $c/$t lignes couvertes"
+  echo "$report : $k/$n mutants détectés, $c/$t lignes couvertes"
   killed=$((killed + k)) mutations=$((mutations + n)) covered=$((covered + c)) lines=$((lines + t))
 done
 
